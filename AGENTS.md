@@ -75,8 +75,9 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
   `middleware.ts` gates it on Vercel; the build leaves it out of the sidebar,
   prev/next, search, the sitemap, every `llms*.txt`, `.md` twins, OG cards,
   `route-manifest.json`, and the MCP index. After adding or removing the field, run `npm run dev`
-  or `npm run build` to regenerate `signed-in-paths.ts`, commit it, and build
-  again: any Astro command but `dev` fails when it finds the list stale. Never link to a gated page from
+  or `npm run build`: it regenerates `signed-in-paths.ts` and stops before
+  writing any other generated file. Commit the list and run the command again.
+  The repository is public, so a gated page's source is readable on GitHub. Never link to a gated page from
   a public one, or repeat eight consecutive words of it there; the leak check
   fails the build. A generator that publishes docs content must leave gated
   pages out: read the route manifest, filter collection entries with

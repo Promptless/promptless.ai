@@ -29,12 +29,13 @@ or the route manifest.
 
 ## Decision Outcome
 
-Chosen option: **adopt the template package**, vendored unchanged like `starlight-mcp` and
-`starlight-search`. Its Starlight plugin writes the gated routes to the committed
-`signed-in-paths.ts`. The root `middleware.ts` (Vercel Routing Middleware, Node runtime)
-hands every URL form of a gated page to the package's Clerk gate before Markdown content
-negotiation runs, and negotiates only public pages. The site's own generators read the same
-list: `scripts/generate-manifest.ts` leaves gated pages out of `route-manifest.json`, which
+Chosen option: **adopt the template package**, vendored unchanged from the template. Its
+Starlight plugin writes the gated routes to the committed `signed-in-paths.ts`. The root
+`middleware.ts` (Vercel Routing Middleware, Node runtime) lets the package's Clerk gate
+decide every request first, and passes Markdown content negotiation to it as `handlePublic`,
+so only requests the gate passes are negotiated. The site's own generators read the same
+list: `scripts/generate-manifest.ts` derives it from frontmatter, fails when the committed
+`signed-in-paths.ts` is stale, and leaves gated pages out of `route-manifest.json`, which
 feeds the `.md` twins, the `llms.txt` indexes, and the OG cards. The sitemap filter, the
 search `exclude`, and the MCP index (`starlightMcp({ isSignedInPath })`) classify paths with
 the package. The `npm run build` leak check fails on anything the exclusions miss.
@@ -47,10 +48,15 @@ promptless.ai is a Clerk satellite of the dashboard's instance (primary domain
 - Good: gated pages need no SSR; public pages are unchanged.
 - Good: the leak check exercises the middleware and its matcher on every URL form of every
   gated page.
-- Tradeoff: the middleware runs on every request except plain static assets. Public
-  requests only classify the path; `@clerk/backend` loads on the first gated request.
-- Tradeoff: preview deployments on `*.vercel.app` aren't satellite domains, so gated pages
-  are 404s there. `astro dev` and `npm run preview` don't run the middleware and serve gated
-  pages to anyone.
+- Tradeoff: the middleware runs on every request except plain paths under the asset
+  directories (`_astro`, `assets`, `fonts`, `mermaid`, `og`, `site`, `videos`,
+  `~partytown`). Public requests only classify the path; `@clerk/backend` loads on the first
+  gated request.
+- Tradeoff: the Clerk variables belong to the Production environment only, so preview
+  deployments have no keys and gated pages are 404s there. A `*.vercel.app` host isn't a
+  satellite domain, so Clerk couldn't authenticate it anyway. `astro dev` and
+  `npm run preview` don't run the middleware and serve gated pages to anyone.
 - Tradeoff: a public page can't link to a gated page or repeat eight consecutive words of
-  one.
+  one. A gated page therefore can't embed an MDX partial that a public page also embeds.
+- Bad: the site's GitHub repository is public, so a gated page's MDX source is readable
+  there by anyone. The gate keeps the page off promptless.ai, not out of the repository.
