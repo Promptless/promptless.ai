@@ -80,15 +80,18 @@ Pages may declare access metadata in frontmatter:
 
 ```yaml
 ---
-title: Internal runbook
-access: internal      # default: public
-groups: [partners]    # who may see it once auth exists
+title: Partner runbook
+access: signed-in     # default: public
+groups: [partners]    # who may see it once MCP auth exists
 ---
 ```
 
-In v1 (authless), every request is anonymous, so `internal` pages are simply not
-returned. When v2 adds an authenticated identity, `internal` pages become visible to
-users whose groups intersect the page's `groups` — no reindex or schema change.
+`access: signed-in` pages stay in the index, which ships inside the server
+function rather than as a public file. In v1 (authless), every request is
+anonymous, so `signed-in` pages are not returned by any tool or resource. When v2
+adds an authenticated identity, `signed-in` pages become visible to users whose
+groups intersect the page's `groups` — no reindex or schema change. On the website
+itself, `packages/starlight-signed-in` serves these pages only to signed-in users.
 
 ## Connect a client
 

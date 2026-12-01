@@ -151,7 +151,7 @@ export function buildDocsIndex(opts: BuildIndexOptions): DocEntry[] {
       ? data.title.trim()
       : (segments[segments.length - 1] ?? 'Untitled');
 
-    const access: AccessLevel = data.access === 'internal' ? 'internal' : 'public';
+    const access: AccessLevel = data.access === 'signed-in' ? 'signed-in' : 'public';
     const groups = Array.isArray(data.groups) ? data.groups.map((g) => String(g)) : [];
 
     const url = site

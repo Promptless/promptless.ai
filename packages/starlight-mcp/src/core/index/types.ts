@@ -8,7 +8,7 @@
  * frontmatter + supply a non-anonymous identity — no reindex/migration).
  */
 
-export type AccessLevel = 'public' | 'internal';
+export type AccessLevel = 'public' | 'signed-in';
 
 export interface DocEntry {
   /** Page title from frontmatter. */
@@ -21,7 +21,7 @@ export interface DocEntry {
   lang: string;
   /** Visibility tier. v1 emits `public` for everything. */
   access: AccessLevel;
-  /** Groups permitted to see this page when `access` is `internal`. Empty in v1. */
+  /** Groups permitted to see this page when `access` is `signed-in`. Empty in v1. */
   groups: string[];
   /** Plain-text rendition of the body, used for ranking + snippets. */
   text: string;
