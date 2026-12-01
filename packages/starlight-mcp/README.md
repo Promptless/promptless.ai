@@ -73,6 +73,7 @@ Without an adapter the plugin logs a warning and the build fails on the on-deman
 | `serverName` | site title | MCP `serverInfo.name`. |
 | `corsAllowOrigin` | `'*'` | `Access-Control-Allow-Origin` for the endpoint. |
 | `packageDir` | `'packages/starlight-mcp'` | Package location relative to project root (used to resolve the injected route entry). Override if you move the package. |
+| `isSignedInPath` | none | `(path) => boolean`. Marks a route `signed-in` beyond its own frontmatter, such as a translation of a gated page. Pass the site's gated-path classifier from `packages/starlight-signed-in`. |
 
 ## Content gating seam (for v2 auth)
 
@@ -82,7 +83,6 @@ Pages may declare access metadata in frontmatter:
 ---
 title: Partner runbook
 access: signed-in     # default: public
-groups: [partners]    # who may see it once MCP auth exists
 ---
 ```
 
@@ -90,8 +90,9 @@ groups: [partners]    # who may see it once MCP auth exists
 function rather than as a public file. In v1 (authless), every request is
 anonymous, so `signed-in` pages are not returned by any tool or resource. When v2
 adds an authenticated identity, `signed-in` pages become visible to users whose
-groups intersect the page's `groups` — no reindex or schema change. On the website
-itself, `packages/starlight-signed-in` serves these pages only to signed-in users.
+groups intersect the page's `groups` index field — no reindex or schema change.
+On the website itself, `packages/starlight-signed-in` serves these pages to every
+signed-in user, so it rejects a `groups` frontmatter field it can't enforce.
 
 ## Connect a client
 

@@ -36,9 +36,10 @@ const isSitemapPath = createSitemapPathFilter(hiddenSitemapPaths);
 // ---------------------------------------------------------------------------
 // Signed-in pages (packages/starlight-signed-in, ADR 0011). `access: signed-in`
 // in frontmatter restricts a docs page to visitors signed in to Promptless:
-// middleware.ts gates it at the edge, and the build leaves it out of
-// navigation, search, the sitemap, llms*.txt, Markdown twins, and OG cards.
-// signed-in-paths.ts is the generated list both sides use.
+// middleware.ts gates it at the edge, the build leaves it out of navigation,
+// search, the sitemap, llms*.txt, Markdown twins, and OG cards, and the MCP
+// index hides it from anonymous callers. signed-in-paths.ts is the generated
+// list all of them use.
 // ---------------------------------------------------------------------------
 const classifySignedInPath = createPathClassifier(signedInPaths);
 
@@ -431,6 +432,7 @@ export default defineConfig({
         // when MCP_ENABLED=false so the build needs no SSR adapter.
         ...(MCP_ENABLED ? [starlightMcp({
           serverName: 'Promptless Documentation',
+          isSignedInPath: (path) => classifySignedInPath(path) !== 'public',
           // Inline embedded src/partials/ procedures so get_page returns them.
           transformContent: (content, file) =>
             inlineMdxPartials(content, { fromFile: file, root: fileURLToPath(new URL('.', import.meta.url)) }),

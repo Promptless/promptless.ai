@@ -35,9 +35,9 @@ Chosen option: **adopt the template package**, vendored unchanged like `starligh
 hands every URL form of a gated page to the package's Clerk gate before Markdown content
 negotiation runs, and negotiates only public pages. The site's own generators read the same
 list: `scripts/generate-manifest.ts` leaves gated pages out of `route-manifest.json`, which
-feeds the `.md` twins, the `llms.txt` indexes, and the OG cards. The sitemap filter and the
-search `exclude` classify paths with the package. The `npm run build` leak check fails on
-anything the exclusions miss.
+feeds the `.md` twins, the `llms.txt` indexes, and the OG cards. The sitemap filter, the
+search `exclude`, and the MCP index (`starlightMcp({ isSignedInPath })`) classify paths with
+the package. The `npm run build` leak check fails on anything the exclusions miss.
 
 promptless.ai is a Clerk satellite of the dashboard's instance (primary domain
 `gopromptless.ai`, sign-in at `https://app.gopromptless.ai/sign-in`).
@@ -47,8 +47,8 @@ promptless.ai is a Clerk satellite of the dashboard's instance (primary domain
 - Good: gated pages need no SSR; public pages are unchanged.
 - Good: the leak check exercises the middleware and its matcher on every URL form of every
   gated page.
-- Tradeoff: the middleware runs on every request except plain static assets, and loads
-  `@clerk/backend`.
+- Tradeoff: the middleware runs on every request except plain static assets. Public
+  requests only classify the path; `@clerk/backend` loads on the first gated request.
 - Tradeoff: preview deployments on `*.vercel.app` aren't satellite domains, so gated pages
   are 404s there. `astro dev` and `npm run preview` don't run the middleware and serve gated
   pages to anyone.

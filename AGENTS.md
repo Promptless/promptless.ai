@@ -73,8 +73,8 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
 - **Signed-in pages**: `access: signed-in` in a docs page's frontmatter serves
   it only to visitors signed in to Promptless (Clerk; [ADR 0011](adrs/0011-signed-in-pages.md)).
   `middleware.ts` gates it on Vercel; the build leaves it out of the sidebar,
-  prev/next, search, the sitemap, every `llms*.txt`, `.md` twins, OG cards, and
-  `route-manifest.json`. After adding or removing the field, run `npm run dev`
+  prev/next, search, the sitemap, every `llms*.txt`, `.md` twins, OG cards,
+  `route-manifest.json`, and the MCP index. After adding or removing the field, run `npm run dev`
   or `npm run build` to regenerate `signed-in-paths.ts`, commit it, and build
   again: any Astro command but `dev` fails when it finds the list stale. Never link to a gated page from
   a public one, or repeat eight consecutive words of it there; the leak check
