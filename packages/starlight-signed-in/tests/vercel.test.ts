@@ -16,6 +16,22 @@ test('a public page continues to the static file', async () => {
   assert.equal(response.headers.get('x-middleware-next'), '1');
 });
 
+test('handlePublic answers public requests, never gated ones', async () => {
+  const handled: string[] = [];
+  const custom = createVercelMiddleware({
+    gatedPaths: ['/guides/secret/'],
+    env: {},
+    handlePublic: (request) => {
+      handled.push(new URL(request.url).pathname);
+      return new Response('public');
+    },
+  });
+  assert.equal(await (await custom(new Request('https://docs.example.com/guides/other/'))).text(), 'public');
+  const gated = await custom(new Request('https://docs.example.com/guides/secret.md'));
+  assert.equal(gated.headers.get('x-middleware-rewrite'), `https://docs.example.com${NOT_FOUND_PATH}`);
+  assert.deepEqual(handled, ['/guides/other/']);
+});
+
 test('Clerk is unconfigured without keys and invalid with half of them', () => {
   assert.deepEqual(readClerkConfig({}), { status: 'unconfigured' });
   assert.equal(readClerkConfig({ CLERK_PUBLISHABLE_KEY: 'pk_test_x' }).status, 'invalid');

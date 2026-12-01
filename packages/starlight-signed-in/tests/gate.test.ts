@@ -103,3 +103,23 @@ test('bypass forms of the gated path reach the authenticator', async () => {
     assert.deepEqual(decision, { action: 'not-found' }, path);
   }
 });
+
+test('the image endpoint is not found for a gated or unparseable href, under any base', async () => {
+  const authenticator = fakeAuthenticator({ status: 'signed-in', headers: new Headers() });
+  for (const href of ['/guides/secret/', '/GUIDES/%73ecret/index.html', 'guides/secret', '//docs.example.com/guides/secret', 'https://docs.example.com/guides/secret/', 'http://[']) {
+    for (const endpoint of ['/_image', '/docs/_image/']) {
+      const url = `https://docs.example.com${endpoint}?${new URLSearchParams({ href, f: 'svg' })}`;
+      assert.deepEqual(await decideFor(url, authenticator), { action: 'not-found' }, url);
+    }
+  }
+  const twoSources = `https://docs.example.com/_image?href=${encodeURIComponent('/guides/other.png')}&href=${encodeURIComponent('/guides/secret/')}`;
+  assert.deepEqual(await decideFor(twoSources, authenticator), { action: 'not-found' });
+  assert.equal(authenticator.calls, 0);
+});
+
+test('the image endpoint passes public and remote sources', async () => {
+  for (const href of ['/_astro/logo.abc123.png', 'https://images.example.org/guides/secret/']) {
+    const url = `https://docs.example.com/_image?${new URLSearchParams({ href, w: '200' })}`;
+    assert.deepEqual(await decideFor(url, undefined), { action: 'pass' }, href);
+  }
+});

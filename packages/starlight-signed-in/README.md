@@ -15,7 +15,8 @@ prev/next links, search, the sitemap, `llms*.txt`, Markdown copies, or PDF expor
 HTML is never served without a session.
 
 The package is self-contained: copy this directory into another Astro + Starlight site and
-follow [Set up a site](#set-up-a-site). See [ADR 0010](../../adrs/0010-signed-in-pages.md) for
+follow [Set up a site](#set-up-a-site). See Starport's
+[ADR 0010](https://github.com/Promptless/starport-template/blob/main/adrs/0010-signed-in-pages.md) for
 the decision record.
 
 ## How it works
@@ -40,7 +41,7 @@ can't be deployed: commit the regenerated file and run the command again.
 | `sitemap-*.xml` | The `@astrojs/sitemap` `filter` in `astro.config.mjs`. |
 | `llms.txt`, `llms-full.txt`, `llms-small.txt` | `astro:content` resolves to a filtered copy (`public-content.ts`) for `starlight-llms-txt`. |
 | Markdown copies, other twins | Files at a gated URL other than the page's HTML are deleted after generation. The list includes the path a gated page's source file is named after, so a copy named by file path is deleted even when the page has a `slug:` override or is a draft. Page actions are off on gated pages. |
-| PDF exports | `scripts/build-pdfs.ts` excludes gated routes. |
+| PDF exports | Starport's `scripts/build-pdfs.ts` excludes gated routes. |
 | MCP index | `starlightMcp({ isSignedInPath })` in `astro.config.mjs` marks every gated route signed-in, so anonymous callers never get one. The index ships inside the server function, not as a public file. |
 
 ## Gate behavior
@@ -57,12 +58,16 @@ For a request whose path is any URL form of a gated page:
 | Method other than `GET` or `HEAD` | The site's 404 page and status |
 | Undecodable path, or any error in the gate | The site's 404 page and status |
 
+A request to Astro's image endpoint (`/_image`) whose `href` is a URL form of a gated page,
+or isn't a valid URL, also gets the site's 404: the endpoint fetches its `href` with the
+caller's cookies and returns the bytes with a public cache header.
+
 The 404 is a rewrite to a path no route serves, so Vercel answers exactly as for any missing
 page. Paths are compared after percent-decoding (repeatedly), Unicode compatibility folding,
 lowercasing, collapsing `//`, resolving `.` and `..`, treating `\` as `/`, and stripping a
 trailing slash, `/index`, `/index.html`, `.html`, and `.md`.
 
-The matcher runs the middleware on every path except a plain file name directly under
+Starport's matcher runs the middleware on every path except a plain file name directly under
 `/_astro/`, where Astro writes hashed build assets:
 
 ```ts
@@ -120,7 +125,9 @@ To use another identity provider, replace `src/clerk.ts` with an implementation 
    // starlight({ plugins: [starlightSignedIn(), ...] })
    ```
 
-4. Copy `middleware.ts` from the template root to the site root.
+4. Copy `middleware.ts` from the template root to the site root. To add routing of your own,
+   such as content negotiation, pass it to `createVercelMiddleware` as `handlePublic`: the gate
+   decides every request first and hands only public ones to it.
 5. Run `astro dev` or `astro build` once to generate `signed-in-paths.ts`, and commit it.
 6. Run the leak check after every build: `"postbuild": "tsx packages/starlight-signed-in/src/leak-check.ts"`.
    On a site with an Astro `base` other than `/`, pass it: `--base /docs`.
@@ -158,8 +165,8 @@ binary, decompressing `.gz` and `.br` files first. It fails when:
 - a file other than the page's HTML is served at a gated URL, or named after one;
 - a page carrying the signed-in marker is missing from the list, or a listed page's HTML
   lacks the marker;
-- `middleware.ts`'s `config.matcher` skips a URL form of a gated page, or its handler would
-  serve one without a session.
+- `middleware.ts`'s `config.matcher` skips a URL form of a gated page or the image endpoint,
+  or its handler would serve one without a session, directly or through `/_image?href=`.
 
 Flags: `--out`, `--public` (repeatable), `--manifest`, `--middleware`, `--base`.
 

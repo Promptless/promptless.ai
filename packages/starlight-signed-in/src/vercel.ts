@@ -21,6 +21,11 @@ export interface VercelMiddlewareOptions {
   gatedPaths: readonly string[];
   /** Environment to read the identity provider settings from, usually `process.env`. */
   env: ClerkEnv;
+  /**
+   * Answers a request the gate passes, which is never a URL form of a gated page.
+   * Default: continue to the static file or route unchanged (`next()`).
+   */
+  handlePublic?: (request: Request) => Response | Promise<Response>;
 }
 
 function authenticatorFromEnv(env: ClerkEnv): Authenticator | undefined {
@@ -33,11 +38,15 @@ function authenticatorFromEnv(env: ClerkEnv): Authenticator | undefined {
 }
 
 /**
- * Create the Routing Middleware handler. Public paths continue unchanged;
+ * Create the Routing Middleware handler. The gate decides every request first:
  * gated paths are served only to signed-in users and are otherwise a redirect
- * to sign in or the site's 404.
+ * to sign in or the site's 404; public paths go to `handlePublic`.
  */
-export function createVercelMiddleware({ gatedPaths, env }: VercelMiddlewareOptions): (request: Request) => Promise<Response> {
+export function createVercelMiddleware({
+  gatedPaths,
+  env,
+  handlePublic = () => next(),
+}: VercelMiddlewareOptions): (request: Request) => Promise<Response> {
   const classify = createPathClassifier(gatedPaths);
   const authenticator = authenticatorFromEnv(env);
 
@@ -45,7 +54,7 @@ export function createVercelMiddleware({ gatedPaths, env }: VercelMiddlewareOpti
     const decision = await decide(request, { classify, authenticator });
     switch (decision.action) {
       case 'pass':
-        return next();
+        return handlePublic(request);
       case 'serve':
         return next({ headers: decision.headers });
       case 'respond':

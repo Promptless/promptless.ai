@@ -5,7 +5,15 @@
  * the decision into the host's response, and an `Authenticator` (see
  * `clerk.ts`) answers whether the request is signed in.
  */
-import type { PathClassifier } from './paths.js';
+import { pageKey, type PathClassifier } from './paths.js';
+
+/**
+ * Astro's on-demand image endpoint (`/_image`, under any `base`). It fetches the
+ * same-origin `href` it is given with the caller's request headers, cookies
+ * included, and returns the bytes with a public cache header, so a signed-in
+ * user's request for a gated `href` could put the page in a shared cache.
+ */
+const IMAGE_ENDPOINT_KEY = /(?:^|\/)_image$/;
 
 /** An authenticator's answer for a request to a gated page. */
 export type AuthOutcome =
@@ -81,14 +89,31 @@ async function decideGated(request: Request, authenticator: Authenticator | unde
 }
 
 /**
+ * Whether every `href` an image endpoint request names is public: on another
+ * origin, or a same-origin path the classifier calls public.
+ */
+function imageSourcesArePublic(url: URL, classify: PathClassifier): boolean {
+  return url.searchParams.getAll('href').every((href) => {
+    if (!URL.canParse(href, url.origin)) return false;
+    const source = new URL(href, url.origin);
+    return source.origin !== url.origin || classify(source.pathname) === 'public';
+  });
+}
+
+/**
  * Decide what happens to a request. Fails closed: a path that cannot be
- * classified, an unexpected authenticator answer, or any thrown error makes
- * the request not found; nothing but a public path or a signed-in user is served.
+ * classified, an image endpoint request for a page that isn't public, an
+ * unexpected authenticator answer, or any thrown error makes the request not
+ * found; nothing but a public path or a signed-in user is served.
  */
 export async function decide(request: Request, { classify, authenticator }: GateOptions): Promise<GateDecision> {
   try {
-    const pathClass = classify(new URL(request.url).pathname);
-    if (pathClass === 'public') return { action: 'pass' };
+    const url = new URL(request.url);
+    const pathClass = classify(url.pathname);
+    if (pathClass === 'public') {
+      const isImageEndpoint = IMAGE_ENDPOINT_KEY.test(pageKey(url.pathname) ?? '');
+      return isImageEndpoint && !imageSourcesArePublic(url, classify) ? { action: 'not-found' } : { action: 'pass' };
+    }
     if (pathClass === 'unknown') return { action: 'not-found' };
     return await decideGated(request, authenticator);
   } catch (error) {

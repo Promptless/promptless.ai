@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { checkBuildOutput, type MiddlewareUnderTest } from '../src/leak-check.js';
+import { next } from '@vercel/functions/middleware';
 import { createVercelMiddleware } from '../src/vercel.js';
 
 const GATED_BODY = 'Partner pricing tiers unlock volume discounts after the first hundred seats per region.';
@@ -77,6 +78,22 @@ test('a middleware that does not gate the page fails', async () => {
   const open: MiddlewareUnderTest = { handler: createVercelMiddleware({ gatedPaths: [], env: {} }), matcher: '/(.*)' };
   const problems = await check({}, { middleware: open });
   assert.ok(problems.some((problem) => problem.includes('without sign-in')));
+});
+
+test('a middleware that passes the image endpoint without the gate fails', async () => {
+  const gate = createVercelMiddleware({ gatedPaths, env: {} });
+  const bypass: MiddlewareUnderTest = {
+    handler: (request) => (new URL(request.url).pathname === '/_image' ? Promise.resolve(next()) : gate(request)),
+    matcher: '/(.*)',
+  };
+  const problems = await check({}, { middleware: bypass });
+  assert.ok(problems.some((problem) => problem.startsWith('middleware serves /_image?href=')));
+});
+
+test('a matcher that skips the image endpoint fails', async () => {
+  const skipsImages: MiddlewareUnderTest = { handler: middleware.handler, matcher: '/((?!_image).*)' };
+  const problems = await check({}, { middleware: skipsImages });
+  assert.ok(problems.includes('middleware matcher does not run on /_image'));
 });
 
 test('a matcher that skips a URL form fails', async () => {

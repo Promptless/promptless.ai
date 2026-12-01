@@ -185,11 +185,21 @@ async function checkMiddleware(middleware: MiddlewareUnderTest, urlPath: string,
   const matchers = (Array.isArray(middleware.matcher) ? middleware.matcher : [middleware.matcher]).map((matcher) =>
     pathToRegexp(matcher),
   );
-  for (const form of urlForms(urlPath, basePrefix)) {
+  // Astro's image endpoint fetches its `href` with the caller's cookies and returns the bytes.
+  // An `href` starting with `//` names another host, so only the other forms reach the page.
+  const imageEndpoint = `${basePrefix}/_image`;
+  const forms = urlForms(urlPath, basePrefix);
+  const imageRequests = forms
+    .filter((form) => !form.startsWith('//'))
+    .map((form) => `${imageEndpoint}?href=${encodeURIComponent(form)}&f=svg`);
+  const requests = [...forms, ...imageRequests];
+  for (const form of [...forms, imageEndpoint]) {
     if (!matchers.some((matcher) => matcher.test(form))) problems.push(`middleware matcher does not run on ${form}`);
+  }
+  for (const request of requests) {
     // Concatenate, as a server builds the URL from the request line: `//a` is a path here, not a host.
-    const response = await middleware.handler(new Request(`https://leak-check.invalid${form}`));
-    if (response.headers.get('x-middleware-next') !== null) problems.push(`middleware serves ${form} without sign-in`);
+    const response = await middleware.handler(new Request(`https://leak-check.invalid${request}`));
+    if (response.headers.get('x-middleware-next') !== null) problems.push(`middleware serves ${request} without sign-in`);
   }
   return problems;
 }
