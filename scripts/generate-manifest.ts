@@ -6,8 +6,11 @@
  *   - route-manifest.json, used by the [...slug].md.ts endpoint to serve
  *     markdown versions, by the llms.txt indexes, and by the OG cards.
  *
- * Signed-in docs pages (`access: signed-in`, listed in signed-in-paths.ts) are
- * left out, so none of those generators publishes them.
+ * Signed-in docs pages (`access: signed-in`) are left out, so none of those
+ * generators publishes them. The script first derives the signed-in list from
+ * frontmatter. When the committed signed-in-paths.ts differs, it rewrites that
+ * file and fails before writing anything else, so `npm run dev` and
+ * `npm run build` never put a newly gated page into a generated file.
  *
  * The docs navigation is no longer generated here. As of the Starport
  * migration (Phase 3, ADR 0003) the Starlight sidebar is built by
@@ -23,11 +26,17 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import matter from 'gray-matter';
 import type { ContentType, RouteManifestEntry } from '../src/lib/route-manifest';
+import { writeManifest } from '../packages/starlight-signed-in/src/manifest.js';
+import { collectSignedInPaths } from '../packages/starlight-signed-in/src/pages.js';
 import { createPathClassifier } from '../packages/starlight-signed-in/src/paths.js';
-import { signedInPaths } from '../signed-in-paths.js';
 
 const CONTENT_ROOT = path.join(process.cwd(), 'src', 'content');
 const OUTPUT_PATH = path.join(process.cwd(), 'src', 'lib', 'generated', 'route-manifest.json');
+const SIGNED_IN_PATHS_FILE = path.join(process.cwd(), 'signed-in-paths.ts');
+
+// The site has one language and Astro `base` `/` (astro.config.mjs), so this is
+// the list the starlight-signed-in plugin derives too.
+const signedInPaths = collectSignedInPaths({ docsDir: path.join(CONTENT_ROOT, 'docs'), localePrefixes: [''], base: '/' });
 const classifySignedInPath = createPathClassifier(signedInPaths);
 
 interface DocsFrontmatter {
@@ -237,6 +246,13 @@ async function processChangelogContent(): Promise<RouteManifestEntry[]> {
 }
 
 async function main() {
+  if (writeManifest(SIGNED_IN_PATHS_FILE, signedInPaths)) {
+    throw new Error(
+      'signed-in-paths.ts was stale and has been regenerated. Commit it and run the command again: ' +
+        'the deployed middleware reads the committed file.',
+    );
+  }
+
   console.log('Generating route manifest...');
 
   const [docsEntries, blogEntries, changelogEntries] = await Promise.all([
