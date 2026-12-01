@@ -4,7 +4,10 @@
  * This script scans src/content/{docs,blog,changelog} directories,
  * reads frontmatter from each .mdx file, and generates:
  *   - route-manifest.json, used by the [...slug].md.ts endpoint to serve
- *     markdown versions.
+ *     markdown versions, by the llms.txt indexes, and by the OG cards.
+ *
+ * Signed-in docs pages (`access: signed-in`, listed in signed-in-paths.ts) are
+ * left out, so none of those generators publishes them.
  *
  * The docs navigation is no longer generated here. As of the Starport
  * migration (Phase 3, ADR 0003) the Starlight sidebar is built by
@@ -20,9 +23,12 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import matter from 'gray-matter';
 import type { ContentType, RouteManifestEntry } from '../src/lib/route-manifest';
+import { createPathClassifier } from '../packages/starlight-signed-in/src/paths.js';
+import { signedInPaths } from '../signed-in-paths.js';
 
 const CONTENT_ROOT = path.join(process.cwd(), 'src', 'content');
 const OUTPUT_PATH = path.join(process.cwd(), 'src', 'lib', 'generated', 'route-manifest.json');
+const classifySignedInPath = createPathClassifier(signedInPaths);
 
 interface DocsFrontmatter {
   title: string;
@@ -121,13 +127,16 @@ async function processDocsContent(): Promise<RouteManifestEntry[]> {
         continue;
       }
 
+      const routePath = `/${fm.slug}`;
+      if (classifySignedInPath(routePath) !== 'public') continue;
+
       const relativePath = path.relative(docsDir, filePath);
       const sourcePath = `src/content/docs/docs/${relativePath}`;
 
       entries.push({
         sourcePath,
         contentType: 'docs' as ContentType,
-        routePath: `/${fm.slug}`,
+        routePath,
         title: fm.title,
         hidden: fm.sidebar?.hidden ?? false,
         order: fm.sidebar?.order ?? 999,
