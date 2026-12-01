@@ -3,11 +3,12 @@
  * pages from the sidebar and prev/next pagination; on signed-in pages it adds
  * `noindex` (which also keeps them out of the search index), the access
  * `<meta>` the leak check looks for, and turns off page actions, whose
- * Markdown copy does not exist for a gated page.
+ * Markdown copy does not exist for a gated page. A page whose entry is
+ * `access: signed-in` at a path the gated list leaves public fails the build.
  */
 import { defineRouteMiddleware, type StarlightRouteData } from '@astrojs/starlight/route-data';
 import { gatedPaths } from 'virtual:starlight-signed-in/config';
-import { ACCESS_META_NAME, SIGNED_IN } from './access.js';
+import { ACCESS_META_NAME, assertSignedInEntryGated, SIGNED_IN } from './access.js';
 import { createPathClassifier } from './paths.js';
 
 type SidebarEntry = StarlightRouteData['sidebar'][number];
@@ -45,8 +46,10 @@ function publicNeighbor(sidebarLinks: SidebarLink[], from: number, step: 1 | -1)
 
 export const onRequest = defineRouteMiddleware((context) => {
   const route = context.locals.starlightRoute;
+  const pathClass = classify(context.url.pathname);
+  assertSignedInEntryGated(route.entry.data, pathClass, context.url.pathname);
 
-  if (classify(context.url.pathname) !== 'public') {
+  if (pathClass !== 'public') {
     route.head.push(
       { tag: 'meta', attrs: { name: 'robots', content: 'noindex, nofollow' }, content: '' },
       { tag: 'meta', attrs: { name: ACCESS_META_NAME, content: SIGNED_IN }, content: '' },

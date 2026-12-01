@@ -7,8 +7,8 @@
  * ```
  */
 import { z } from 'astro/zod';
-import { SIGNED_IN } from './access.js';
+import { ACCESS_VALUES } from './access.js';
 
 export const accessSchema = z.object({
-  access: z.enum(['public', SIGNED_IN]).default('public'),
+  access: z.enum(ACCESS_VALUES).default('public'),
 });

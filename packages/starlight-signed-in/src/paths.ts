@@ -91,11 +91,3 @@ export function createPathClassifier(gatedPaths: readonly string[]): PathClassif
     return keys.has(key) ? 'gated' : 'public';
   };
 }
-
-/**
- * Whether `pathname` must not be served without authentication: it is a URL
- * form of a gated page, or it cannot be classified.
- */
-export function isGatedPath(pathname: string, gatedPaths: readonly string[]): boolean {
-  return createPathClassifier(gatedPaths)(pathname) !== 'public';
-}

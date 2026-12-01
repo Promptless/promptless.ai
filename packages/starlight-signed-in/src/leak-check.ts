@@ -13,6 +13,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { load } from 'cheerio';
 import { pathToRegexp } from 'path-to-regexp';
 import { filesUnder, isSignedInHtml, urlPathOf } from './integration.js';
@@ -21,7 +22,8 @@ import { createPathClassifier, pageKey, type PathClassifier } from './paths.js';
 /** Consecutive words that make a passage distinctive enough to count as leaked. */
 const SHINGLE_WORDS = 8;
 
-const TEXT_FILE = /\.(?:html?|txt|md|mdx|xml|json|js|mjs|css|svg|webmanifest|map)$/i;
+/** Bytes inspected for a NUL to tell binary content from text. */
+const BINARY_SNIFF_BYTES = 8000;
 
 /** The edge middleware as the leak check exercises it. */
 export interface MiddlewareUnderTest {
@@ -54,6 +56,13 @@ function shingles(tokens: string[]): string[] {
   return result;
 }
 
+/** A published file's text, decompressing `.gz` and `.br` first; `undefined` for binary content. */
+function publishedText(file: string): string | undefined {
+  const raw = readFileSync(file);
+  const bytes = file.endsWith('.gz') ? gunzipSync(raw) : file.endsWith('.br') ? brotliDecompressSync(raw) : raw;
+  return bytes.subarray(0, BINARY_SNIFF_BYTES).includes(0) ? undefined : bytes.toString('utf8');
+}
+
 /** The body text of a rendered Starlight page. */
 function bodyText(html: string): string {
   const $ = load(html);
@@ -61,12 +70,72 @@ function bodyText(html: string): string {
   return (content.length > 0 ? content : $('main')).text();
 }
 
-/** Link targets in a public file, resolved to URL paths. */
+/** An HTML start tag: its name, then its attribute text, which may hold `>` inside quotes. */
+const HTML_TAG = /<([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>/gi;
+
+/** One attribute of a start tag: its name, then its double-quoted, single-quoted, or unquoted value. */
+const HTML_ATTRIBUTE = /([^\s"'=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+
+/**
+ * Attributes whose whole value is one URL: the HTML URL attributes, Astro island
+ * script URLs, and `data-*` attributes named for a URL or path (`data-url`, `data-path`).
+ */
+const URL_ATTRIBUTE =
+  /^(?:href|xlink:href|src|action|formaction|poster|cite|component-url|renderer-url|data-(?:[\w-]+-)?(?:href|src|url|path|redirect))$/;
+
+/** Attributes holding a comma-separated list of `URL descriptor` candidates. */
+const SRCSET_ATTRIBUTE = /^(?:srcset|imagesrcset)$/;
+
+/** `<meta>` `property` or `name` values whose `content` is a URL (Open Graph and Twitter cards). */
+const URL_META_NAMES = new Set([
+  'og:url',
+  'og:image',
+  'og:image:url',
+  'og:image:secure_url',
+  'og:video',
+  'og:video:url',
+  'og:video:secure_url',
+  'og:audio',
+  'og:audio:url',
+  'og:audio:secure_url',
+  'twitter:url',
+  'twitter:image',
+  'twitter:image:src',
+  'twitter:player',
+]);
+
+/** The target in a `<meta http-equiv="refresh">` `content` value, such as `0; url=/next/`. */
+const REFRESH_TARGET = /;\s*url\s*=\s*["']?([^"']+)/i;
+
+/** The URLs one start tag names: its URL attributes, and `content` on a `<meta>` whose value is a URL. */
+function tagUrls(tagName: string, attributeText: string): string[] {
+  const attributes = new Map<string, string>();
+  for (const [, name = '', doubleQuoted, singleQuoted, unquoted] of attributeText.matchAll(HTML_ATTRIBUTE)) {
+    attributes.set(name.toLowerCase(), doubleQuoted ?? singleQuoted ?? unquoted ?? '');
+  }
+  const urls: string[] = [];
+  for (const [name, value] of attributes) {
+    if (URL_ATTRIBUTE.test(name)) urls.push(value);
+    else if (SRCSET_ATTRIBUTE.test(name)) urls.push(...value.split(',').map((candidate) => candidate.trim().split(/\s+/)[0] ?? ''));
+  }
+  const content = attributes.get('content');
+  if (tagName.toLowerCase() === 'meta' && content !== undefined) {
+    if (URL_META_NAMES.has((attributes.get('property') ?? attributes.get('name') ?? '').toLowerCase())) urls.push(content);
+    if (attributes.get('http-equiv')?.toLowerCase() === 'refresh') urls.push(content.match(REFRESH_TARGET)?.[1] ?? '');
+  }
+  return urls.map((url) => url.trim()).filter((url) => url !== '');
+}
+
+/**
+ * Link targets in a public file, resolved to same-origin URL paths: the URL-valued
+ * attributes of HTML tags and the targets of Markdown links. Prose, such as a meta
+ * description, is not a link; the gated-path text check covers it.
+ */
 function linkedPaths(text: string, urlPath: string): string[] {
   const targets = [
-    ...text.matchAll(/\s(?:href|src|action|content|srcset)\s*=\s*["']([^"']+)["']/gi),
-    ...text.matchAll(/\]\(\s*<?([^)\s>]+)/g),
-  ].map((match) => match[1] ?? '');
+    ...[...text.matchAll(HTML_TAG)].flatMap(([, tagName = '', attributeText = '']) => tagUrls(tagName, attributeText)),
+    ...[...text.matchAll(/\]\(\s*<?([^)\s>]+)/g)].map((match) => match[1] ?? ''),
+  ];
   const base = new URL(urlPath, 'https://leak-check.invalid');
   return targets.flatMap((target) => {
     try {
@@ -78,10 +147,14 @@ function linkedPaths(text: string, urlPath: string): string[] {
   });
 }
 
-/** The URL forms a request for `urlPath` can take, including bypass attempts the gate must catch. */
-function urlForms(urlPath: string): string[] {
+/**
+ * The URL forms a request for `urlPath` can take, including bypass attempts the gate must catch.
+ * `basePrefix` is Astro `base` without a trailing slash; Astro's hashed assets live under `${basePrefix}/_astro/`.
+ */
+function urlForms(urlPath: string, basePrefix: string): string[] {
   const page = urlPath.replace(/index\.html$/, '');
   const stem = page === '/' ? '/index' : page.replace(/\/$/, '');
+  const assets = `${basePrefix}/_astro`;
   return [
     urlPath,
     page,
@@ -93,6 +166,10 @@ function urlForms(urlPath: string): string[] {
     `/${stem}`,
     stem.replace(/\//g, '//'),
     stem.replace(/[a-z]/, (letter) => `%${letter.charCodeAt(0).toString(16)}`),
+    // Dot segments under the asset prefix, which a matcher may exclude.
+    `${assets}/..${stem}`,
+    `${assets}/%2e%2e${stem}`,
+    `${assets}/..%2f${stem.slice(1)}`,
   ];
 }
 
@@ -103,12 +180,12 @@ function gatedPathPattern(gatedPaths: readonly string[]): RegExp {
   return new RegExp(`(?:${alternatives.join('|') || '(?!)'})(?![\\p{L}\\p{N}_-])`, 'iu');
 }
 
-async function checkMiddleware(middleware: MiddlewareUnderTest, urlPath: string): Promise<string[]> {
+async function checkMiddleware(middleware: MiddlewareUnderTest, urlPath: string, basePrefix: string): Promise<string[]> {
   const problems: string[] = [];
   const matchers = (Array.isArray(middleware.matcher) ? middleware.matcher : [middleware.matcher]).map((matcher) =>
     pathToRegexp(matcher),
   );
-  for (const form of urlForms(urlPath)) {
+  for (const form of urlForms(urlPath, basePrefix)) {
     if (!matchers.some((matcher) => matcher.test(form))) problems.push(`middleware matcher does not run on ${form}`);
     // Concatenate, as a server builds the URL from the request line: `//a` is a path here, not a host.
     const response = await middleware.handler(new Request(`https://leak-check.invalid${form}`));
@@ -135,7 +212,7 @@ export async function checkBuildOutput({ outDir, publicDirs, gatedPaths, base, m
     gatedFiles.add(file);
     const urlPath = urlPathOf(file, outDir, base);
     if (classify(urlPath) === 'public') problems.push(`${urlPath} is a signed-in page missing from the gated list`);
-    problems.push(...(await checkMiddleware(middleware, urlPath)));
+    problems.push(...(await checkMiddleware(middleware, urlPath, base.replace(/\/+$/, ''))));
     for (const shingle of shingles(words(bodyText(html)))) gatedShingles.add(shingle);
   }
 
@@ -149,13 +226,13 @@ export async function checkBuildOutput({ outDir, publicDirs, gatedPaths, base, m
     if (file.startsWith(outDir) && (classify(urlPath) !== 'public' || namesGatedPath.test(urlPath))) {
       problems.push(`${urlPath} is a twin of a signed-in page`);
     }
-    if (!TEXT_FILE.test(file)) continue;
-    const text = readFileSync(file, 'utf8');
+    const text = publishedText(file);
+    if (text === undefined) continue;
     if (namesGatedPath.test(text)) problems.push(`${file} names a signed-in page path`);
     if (linkedPaths(text, urlPath).some((path) => classify(path) !== 'public')) {
       problems.push(`${file} links to a signed-in page`);
     }
-    const plain = file.endsWith('.html') ? text.replace(/<[^>]*>/g, ' ') : text;
+    const plain = /\.html?(?:\.gz|\.br)?$/i.test(file) ? text.replace(/<[^>]*>/g, ' ') : text;
     if (shingles(words(plain)).some((shingle) => gatedShingles.has(shingle))) {
       problems.push(`${file} contains text from a signed-in page`);
     }

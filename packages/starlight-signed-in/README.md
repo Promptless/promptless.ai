@@ -21,9 +21,11 @@ the decision record.
 ## How it works
 
 One list drives everything. At config time the Starlight plugin reads every docs file's
-frontmatter and derives each route a gated page is served at, in every locale
-(`collectSignedInPaths`). It writes that list to the committed `signed-in-paths.ts`, which
-the edge middleware imports, and applies every build-time exclusion from the same list.
+frontmatter and derives each route a gated page is served at, and the path its source file
+is named after, in every locale (`collectSignedInPaths`). It writes that list to the committed `signed-in-paths.ts`, which
+the edge middleware imports, and applies every build-time exclusion from the same list. The
+route middleware checks the list against Astro's own routing: rendering an `access: signed-in`
+entry at a path the list leaves public fails the build.
 
 Vercel compiles `middleware.ts` before it runs the framework build, so the middleware can't
 read a file the build produces. That's why the list is a committed file. `astro dev` rewrites
@@ -37,9 +39,9 @@ can't be deployed: commit the regenerated file and run the command again.
 | Search, site assistant | Gated pages carry `<meta name="robots" content="noindex, nofollow">`, which `starlight-search` excludes. |
 | `sitemap-*.xml` | The `@astrojs/sitemap` `filter` in `astro.config.mjs`. |
 | `llms.txt`, `llms-full.txt`, `llms-small.txt` | `astro:content` resolves to a filtered copy (`public-content.ts`) for `starlight-llms-txt`. |
-| Markdown copies, other twins | Files at a gated URL other than the page's HTML are deleted after generation. Page actions are off on gated pages. |
+| Markdown copies, other twins | Files at a gated URL other than the page's HTML are deleted after generation. The list includes the path a gated page's source file is named after, so a copy named by file path is deleted even when the page has a `slug:` override or is a draft. Page actions are off on gated pages. |
 | PDF exports | `scripts/build-pdfs.ts` excludes gated routes. |
-| MCP index | Keeps gated entries and hides them from anonymous callers. It ships inside the server function, not as a public file. |
+| MCP index | `starlightMcp({ isSignedInPath })` in `astro.config.mjs` marks every gated route signed-in, so anonymous callers never get one. The index ships inside the server function, not as a public file. |
 
 ## Gate behavior
 
@@ -58,9 +60,20 @@ For a request whose path is any URL form of a gated page:
 The 404 is a rewrite to a path no route serves, so Vercel answers exactly as for any missing
 page. Paths are compared after percent-decoding (repeatedly), Unicode compatibility folding,
 lowercasing, collapsing `//`, resolving `.` and `..`, treating `\` as `/`, and stripping a
-trailing slash, `/index`, `/index.html`, `.html`, and `.md`. The matcher runs the middleware
-on every path, so it can't miss a URL form and never goes stale. The cost is a middleware
-invocation on every request, including assets.
+trailing slash, `/index`, `/index.html`, `.html`, and `.md`.
+
+The matcher runs the middleware on every path except a plain file name directly under
+`/_astro/`, where Astro writes hashed build assets:
+
+```ts
+export const config = { matcher: '/((?!_astro/[\\w-][\\w.-]*$).*)', runtime: 'nodejs' };
+```
+
+A skipped path has no `%`, `/`, `\`, or leading dot, so no decoding or dot-segment resolution
+turns it into a page path, and the matcher never goes stale as pages are added. Every other
+request, including `/_astro/../<page>`, runs the middleware. The leak check proves the matcher
+covers every URL form of every gated page. The gate loads Clerk on the first request for a
+gated page; public requests only classify the path.
 
 ## Clerk configuration
 
@@ -75,7 +88,7 @@ standard names.
 | `CLERK_IS_SATELLITE` | For a satellite | `true` when the docs domain is a Clerk satellite of the app's primary domain. |
 | `CLERK_DOMAIN` | For a satellite | The docs site's own domain, such as `docs.example.com`. |
 | `CLERK_SIGN_IN_URL` | For a satellite | Absolute sign-in URL on the primary domain. Optional otherwise; defaults to the Account Portal. |
-| `CLERK_AUTHORIZED_PARTIES` | No | Comma-separated origins accepted as a session's `azp`. Defaults to the request's own origin. |
+| `CLERK_AUTHORIZED_PARTIES` | No, recommended | Comma-separated origins accepted as a session's `azp`, at least one. Defaults to the request's own origin, which on Vercel is a domain assigned to the project. |
 
 Without both keys, gated pages are not found. With only one, or an incomplete satellite
 setup, the middleware logs the problem and gated pages are not found. A satellite uses
@@ -110,6 +123,7 @@ To use another identity provider, replace `src/clerk.ts` with an implementation 
 4. Copy `middleware.ts` from the template root to the site root.
 5. Run `astro dev` or `astro build` once to generate `signed-in-paths.ts`, and commit it.
 6. Run the leak check after every build: `"postbuild": "tsx packages/starlight-signed-in/src/leak-check.ts"`.
+   On a site with an Astro `base` other than `/`, pass it: `--base /docs`.
 
 Plugin options: `manifest` (default `signed-in-paths.ts`) and `publicContentPackages`
 (default `['starlight-llms-txt']`).
@@ -120,7 +134,9 @@ Anything that publishes docs content must leave gated pages out:
 
 - Inside Astro (routes, endpoints), filter collection entries with `isPublicEntry` from
   `src/content.ts`.
-- A third-party package that reads `getCollection()`: add it to `publicContentPackages`.
+- A third-party package that reads `getCollection()`: add it to `publicContentPackages`. The
+  build fails if a listed package never imports `astro:content` from its `node_modules`
+  directory, or imports anything from it other than `getCollection` and `render`.
 - Anywhere else (config, scripts), classify URL paths with
   `createPathClassifier(signedInPaths)` from `src/paths.ts`, using the committed list.
   At config time, `collectSignedInPaths({ docsDir, localePrefixes, base })` derives the
@@ -131,10 +147,14 @@ The leak check fails the build if a generator misses one.
 ## Leak check
 
 `src/leak-check.ts` inspects the static output (the newer of `.vercel/output/static` and
-`dist`) and the site assistant's corpus (`.starport/search`). It fails when:
+`dist`) and the site assistant's corpus (`.starport/search`). It reads every file that isn't
+binary, decompressing `.gz` and `.br` files first. It fails when:
 
 - a public file names a gated page's path, links to it (absolute or relative), or repeats
-  eight consecutive words of its body text;
+  eight consecutive words of its body text. A link is a Markdown link target or a URL-valued
+  HTML attribute: `href`, `src`, `srcset`, `action`, `poster`, `data-*-url`-style attributes,
+  Open Graph and Twitter URL `<meta>` content, and a refresh target. A link whose path can't
+  be decoded counts as a link to a gated page;
 - a file other than the page's HTML is served at a gated URL, or named after one;
 - a page carrying the signed-in marker is missing from the list, or a listed page's HTML
   lacks the marker;
@@ -151,6 +171,18 @@ Flags: `--out`, `--public` (repeatable), `--manifest`, `--middleware`, `--base`.
   gated pages.
 - A public page can't repeat eight consecutive words of a gated page's body, even shared
   boilerplate; reword one of them.
+- The leak check matches text eight words at a time, so a shorter passage copied into a public
+  file, such as a price or a key, goes undetected. Keep the exclusions above as the guarantee.
+- Images and other files a gated page imports are hashed public files under `/_astro/`, and
+  the leak check skips binary content. Keep confidential material out of images.
+- The server function bundle holds gated content (Astro's content store, the MCP index). It
+  isn't served as files, and the leak check doesn't inspect it.
 - Any language version marked `access: signed-in` gates the page in every language.
+- Every signed-in user of the Clerk instance can open every gated page, including users who
+  sign up on their own. A signed-in page that sets `groups` fails the build, because the gate
+  doesn't enforce it.
+- A signed-out browser navigation to a gated page is redirected to sign in, while a missing
+  page is a 404, so anyone can confirm that a gated path exists. Keep confidential details out
+  of slugs.
 - Relative imports use `.js` specifiers: Vercel compiles the middleware file by file and
   doesn't rewrite `.ts` specifiers.

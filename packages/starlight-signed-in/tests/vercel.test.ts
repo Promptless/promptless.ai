@@ -21,6 +21,12 @@ test('Clerk is unconfigured without keys and invalid with half of them', () => {
   assert.equal(readClerkConfig({ CLERK_PUBLISHABLE_KEY: 'pk_test_x' }).status, 'invalid');
 });
 
+test('authorized parties that list no origin are invalid, not an empty allowlist', () => {
+  const keys = { CLERK_PUBLISHABLE_KEY: 'pk_live_x', CLERK_SECRET_KEY: 'sk_live_x' };
+  assert.equal(readClerkConfig({ ...keys, CLERK_AUTHORIZED_PARTIES: ' , ' }).status, 'invalid');
+  assert.equal(readClerkConfig({ ...keys, CLERK_AUTHORIZED_PARTIES: '' }).status, 'configured');
+});
+
 test('a satellite needs its domain and an absolute sign-in URL', () => {
   const keys = { CLERK_PUBLISHABLE_KEY: 'pk_live_x', CLERK_SECRET_KEY: 'sk_live_x', CLERK_IS_SATELLITE: 'true' };
   assert.equal(readClerkConfig(keys).status, 'invalid');
@@ -51,4 +57,15 @@ test('a misconfigured Clerk leaves gated pages not found', async () => {
   const misconfigured = createVercelMiddleware({ gatedPaths: ['/guides/secret/'], env: { CLERK_SECRET_KEY: 'sk_test_x' } });
   const response = await misconfigured(new Request('https://docs.example.com/guides/secret/'));
   assert.equal(response.headers.get('x-middleware-rewrite'), `https://docs.example.com${NOT_FOUND_PATH}`);
+});
+
+test('a Clerk error on a gated page is not found, and public pages are unaffected', async () => {
+  const broken = createVercelMiddleware({
+    gatedPaths: ['/guides/secret/'],
+    env: { CLERK_PUBLISHABLE_KEY: 'pk_live_not-a-key', CLERK_SECRET_KEY: 'sk_live_x' },
+  });
+  const gated = await broken(new Request('https://docs.example.com/guides/secret/', { headers: { accept: 'text/html' } }));
+  assert.equal(gated.headers.get('x-middleware-rewrite'), `https://docs.example.com${NOT_FOUND_PATH}`);
+  const open = await broken(new Request('https://docs.example.com/guides/other/'));
+  assert.equal(open.headers.get('x-middleware-next'), '1');
 });

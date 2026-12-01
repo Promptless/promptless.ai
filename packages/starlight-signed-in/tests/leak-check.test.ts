@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { checkBuildOutput, type MiddlewareUnderTest } from '../src/leak-check.js';
 import { createVercelMiddleware } from '../src/vercel.js';
 
@@ -14,7 +15,7 @@ const gatedPaths = ['/guides/secret/'];
 const middleware: MiddlewareUnderTest = { handler: createVercelMiddleware({ gatedPaths, env: {} }), matcher: '/(.*)' };
 
 /** Check a build output holding `files` (path → content) next to a clean gated page. */
-async function check(files: Record<string, string>, overrides: Partial<Parameters<typeof checkBuildOutput>[0]> = {}): Promise<string[]> {
+async function check(files: Record<string, string | Buffer>, overrides: Partial<Parameters<typeof checkBuildOutput>[0]> = {}): Promise<string[]> {
   const outDir = mkdtempSync(join(tmpdir(), 'signed-in-out-'));
   try {
     for (const [path, content] of Object.entries({ 'guides/secret/index.html': gatedHtml, 'index.html': publicHtml('<p>Home</p>'), ...files })) {
@@ -46,6 +47,17 @@ test('gated body text in a public file fails', async () => {
   assert.ok(problems.some((problem) => problem.includes('contains text from a signed-in page')));
 });
 
+test('gated body text in a compressed or unusually named public file fails; binary files are skipped', async () => {
+  const problems = await check({
+    'search/index.json.gz': gzipSync(`{"body":"${GATED_BODY}"}`),
+    'feeds/partners.yaml': `body: ${GATED_BODY}`,
+    'logo.png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]),
+  });
+  assert.ok(problems.some((problem) => problem.endsWith('index.json.gz contains text from a signed-in page')));
+  assert.ok(problems.some((problem) => problem.endsWith('partners.yaml contains text from a signed-in page')));
+  assert.equal(problems.length, 2);
+});
+
 test('a Markdown twin of a gated page fails', async () => {
   const problems = await check({ 'guides/secret.md': '# Secret' });
   assert.ok(problems.some((problem) => problem.includes('twin')));
@@ -71,4 +83,48 @@ test('a matcher that skips a URL form fails', async () => {
   const narrow: MiddlewareUnderTest = { handler: middleware.handler, matcher: '/guides/secret/' };
   const problems = await check({}, { middleware: narrow });
   assert.ok(problems.some((problem) => problem.includes('matcher does not run')));
+});
+
+test('a matcher that skips plain asset file names passes; one that skips the whole asset prefix fails', async () => {
+  const assetFiles: MiddlewareUnderTest = { handler: middleware.handler, matcher: '/((?!_astro/[\\w-][\\w.-]*$).*)' };
+  assert.deepEqual(await check({}, { middleware: assetFiles }), []);
+  const assetPrefix: MiddlewareUnderTest = { handler: middleware.handler, matcher: '/((?!_astro/).*)' };
+  const problems = await check({}, { middleware: assetPrefix });
+  assert.ok(problems.some((problem) => problem.includes('matcher does not run on /_astro/../guides/secret')));
+});
+
+/** A public page whose `<head>` holds `head` and whose body holds `body`. */
+const publicHtmlWithHead = (head: string, body: string) => publicHtml(body).replace('<head>', `<head>${head}`);
+
+/** The problems that come from the link scan alone. */
+const linkProblems = (problems: string[]) => problems.filter((problem) => problem.endsWith('links to a signed-in page'));
+
+test('prose in a meta description is not a link, even where it is not valid percent-encoding', async () => {
+  const head = '<meta name="description" content="Over 50% of teams ship late."/><meta property="og:description" content="Up 50% of"/>';
+  assert.deepEqual(await check({ 'blog/survey/index.html': publicHtmlWithHead(head, '<p>Over 50% of teams ship late.</p>') }), []);
+});
+
+test('a link whose path cannot be decoded fails', async () => {
+  const problems = await check({ 'guides/other/index.html': publicHtml('<a href="/reports/50%-off/">x</a>') });
+  assert.equal(linkProblems(problems).length, 1);
+});
+
+test('a URL-valued meta content or srcset naming a gated page fails', async () => {
+  for (const head of [
+    '<meta property="og:url" content="../secret/"/>',
+    '<meta property="og:image" content="../secret/index.html"/>',
+    '<meta name="twitter:image" content="../SECRET/"/>',
+    '<meta http-equiv="refresh" content="0; url=../secret/"/>',
+    '<link rel="preload" as="image" imagesrcset="/a.png 1x, ../secret/ 2x"/>',
+  ]) {
+    const problems = await check({ 'guides/other/index.html': publicHtmlWithHead(head, '<p>Other</p>') });
+    assert.equal(linkProblems(problems).length, 1, head);
+  }
+});
+
+test('a gated path mentioned as plain text fails wherever it appears', async () => {
+  const inMeta = await check({ 'guides/other/index.html': publicHtmlWithHead('<meta name="description" content="See /guides/secret for tiers."/>', '<p>Other</p>') });
+  assert.ok(inMeta.some((problem) => problem.includes('names a signed-in page path')));
+  const inProse = await check({ 'guides/other/index.html': publicHtml('<p>Read /Guides/Secret/ next.</p>') });
+  assert.ok(inProse.some((problem) => problem.includes('names a signed-in page path')));
 });

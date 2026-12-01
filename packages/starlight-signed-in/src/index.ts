@@ -13,7 +13,7 @@ import { writeManifest } from './manifest.js';
 import { collectSignedInPaths } from './pages.js';
 
 export { collectSignedInPaths, type CollectSignedInPathsOptions } from './pages.js';
-export { createPathClassifier, isGatedPath, pageKey, type PathClass, type PathClassifier } from './paths.js';
+export { createPathClassifier, pageKey, type PathClass, type PathClassifier } from './paths.js';
 
 export interface StarlightSignedInOptions {
   /** Generated manifest module, relative to the project root. Default `signed-in-paths.ts`. */

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { collectSignedInPaths } from '../src/pages.js';
+import { createPathClassifier } from '../src/paths.js';
 
 /** Run `fn` against a docs directory holding `files` (path → content). */
 function withDocs(files: Record<string, string>, fn: (docsDir: string) => void): void {
@@ -43,7 +44,7 @@ test('a gated translation gates every language version of the page', () => {
   });
 });
 
-test('routes follow Astro ids: slugified segments, index pages, slug overrides, base, drafts', () => {
+test('routes follow Astro ids (slugified segments, index pages, slug overrides, base, drafts), plus source file paths', () => {
   withDocs(
     {
       'Guides/My Page.mdx': page('access: signed-in'),
@@ -54,10 +55,12 @@ test('routes follow Astro ids: slugified segments, index pages, slug overrides, 
     },
     (docsDir) => {
       assert.deepEqual(collectSignedInPaths({ docsDir, localePrefixes: [''], base: '/docs/' }), [
+        '/docs/Guides/My%20Page/',
         '/docs/custom/path/',
         '/docs/draft/',
         '/docs/guides/my-page/',
         '/docs/partners/',
+        '/docs/renamed/',
       ]);
     },
   );
@@ -72,5 +75,26 @@ test('a gated root index gates the home page', () => {
 test('an invalid access value fails instead of leaving the page public', () => {
   withDocs({ 'guides/typo.md': page('access: signedin') }, (docsDir) => {
     assert.throws(() => collectSignedInPaths({ docsDir, localePrefixes: [''], base: '/' }), /access/);
+  });
+});
+
+test('a copy named after the source file of a renamed or draft gated page is gated', () => {
+  withDocs(
+    {
+      'guides/Partner Deal.md': page('access: signed-in\nslug: partners/deal\ndraft: true'),
+      'es/guides/Partner Deal.md': page('slug: es/partners/deal'),
+    },
+    (docsDir) => {
+      const classify = createPathClassifier(collectSignedInPaths({ docsDir, localePrefixes: ['', 'es'], base: '/' }));
+      for (const path of ['/partners/deal/', '/es/partners/deal/', '/guides/Partner%20Deal.md', '/es/guides/Partner%20Deal.md']) {
+        assert.equal(classify(path), 'gated', path);
+      }
+    },
+  );
+});
+
+test('a signed-in page that restricts groups fails, because every signed-in user can open it', () => {
+  withDocs({ 'guides/partners.md': page('access: signed-in\ngroups: [partners]') }, (docsDir) => {
+    assert.throws(() => collectSignedInPaths({ docsDir, localePrefixes: [''], base: '/' }), /groups/);
   });
 });

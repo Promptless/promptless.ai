@@ -10,7 +10,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { slug as githubSlug } from 'github-slugger';
 import matter from 'gray-matter';
-import { ACCESS_VALUES, SIGNED_IN } from './access.js';
+import { ACCESS_VALUES, isAccess, SIGNED_IN, type Access } from './access.js';
+import { pageKey } from './paths.js';
 
 /** Extensions Starlight's `docsLoader()` reads (plus Markdoc's, which it adds when that integration is present). */
 const DOC_EXTENSIONS = new Set(['.markdown', '.mdown', '.mkdn', '.mkd', '.mdwn', '.md', '.mdx', '.mdoc']);
@@ -50,14 +51,26 @@ function entryId(file: string, docsDir: string, frontmatterSlug: unknown): strin
 }
 
 /**
+ * The path a copy of a docs file's source is named after: its docs-relative
+ * path without extension or trailing `index`, segments percent-encoded but not
+ * slugified. Tools that publish sources, such as `starlight-page-actions`'
+ * Markdown copies, name files this way whatever the page's slug.
+ */
+function sourceId(file: string, docsDir: string): string {
+  const segments = relative(docsDir, file).slice(0, -extname(file).length).split(sep);
+  if (segments.at(-1)?.toLowerCase() === 'index') segments.pop();
+  return segments.map(encodeURIComponent).join('/');
+}
+
+/**
  * Read the `access` value of a docs file.
  *
  * @throws Error when `access` is set to anything other than `public` or
  *   `signed-in`, so a typo can never leave a page public.
  */
-function readAccess(file: string, data: Record<string, unknown>): string {
+function readAccess(file: string, data: Record<string, unknown>): Access {
   const access = data.access ?? 'public';
-  if (typeof access !== 'string' || !ACCESS_VALUES.includes(access)) {
+  if (!isAccess(access)) {
     throw new Error(
       `${file}: frontmatter \`access\` must be one of ${ACCESS_VALUES.join(', ')}; got ${JSON.stringify(access)}.`,
     );
@@ -66,7 +79,9 @@ function readAccess(file: string, data: Record<string, unknown>): string {
 }
 
 /**
- * Every route path a signed-in page is served at, sorted.
+ * Every route path a signed-in page is served at, sorted, plus the path its
+ * source file is named after when that differs (a `slug:` override, or a file
+ * name that slugifies differently), so copies of the source are gated too.
  *
  * A page is gated in every locale when any of its language versions sets
  * `access: signed-in`: Starlight serves the default-locale entry as the
@@ -74,23 +89,34 @@ function readAccess(file: string, data: Record<string, unknown>): string {
  * translation from exposing a gated page. Draft pages are included, because
  * `astro dev` serves them.
  *
- * @throws Error when a docs file has invalid frontmatter or an invalid `access` value.
+ * @throws Error when a docs file has invalid frontmatter or an invalid `access`
+ *   value, or a signed-in page sets `groups`, which the gate does not enforce.
  */
 export function collectSignedInPaths({ docsDir, localePrefixes, base }: CollectSignedInPathsOptions): string[] {
   const prefixes = new Set(localePrefixes.filter((prefix) => prefix !== ''));
-  const gatedSlugs = new Set<string>();
+  // Keyed by page key, so a source path that differs from the route only in case adds nothing.
+  const gatedSlugs = new Map<string, string>();
 
   for (const file of docFiles(docsDir)) {
     const { data } = matter(readFileSync(file, 'utf8'));
     if (readAccess(file, data) !== SIGNED_IN) continue;
-    const id = entryId(file, docsDir, data.slug).replace(/^\/+|\/+$/g, '');
-    const [first = '', ...rest] = id.split('/');
-    gatedSlugs.add(prefixes.has(first) ? rest.join('/') : id);
+    if (data.groups !== undefined) {
+      throw new Error(
+        `${file}: the gate serves a signed-in page to every signed-in user and does not enforce \`groups\`; remove it.`,
+      );
+    }
+    for (const id of [entryId(file, docsDir, data.slug), sourceId(file, docsDir)]) {
+      const trimmed = id.replace(/^\/+|\/+$/g, '');
+      const [first = '', ...rest] = trimmed.split('/');
+      const slug = prefixes.has(first) ? rest.join('/') : trimmed;
+      const key = pageKey(`/${slug}`) ?? slug;
+      if (!gatedSlugs.has(key)) gatedSlugs.set(key, slug);
+    }
   }
 
   const basePrefix = base.replace(/\/+$/, '');
   const paths = new Set<string>();
-  for (const slug of gatedSlugs) {
+  for (const slug of gatedSlugs.values()) {
     for (const prefix of localePrefixes) {
       const route = [prefix, slug].filter((part) => part !== '').join('/');
       paths.add(`${basePrefix}/${route}${route === '' ? '' : '/'}`);

@@ -7,8 +7,6 @@
  * Satellite domains:
  * https://clerk.com/docs/guides/dashboard/dns-domains/satellite-domains
  */
-import { createClerkClient } from '@clerk/backend';
-import { AuthStatus, createRedirect } from '@clerk/backend/internal';
 import type { Authenticator, AuthOutcome } from './gate.js';
 
 /** Environment variables this adapter reads. Values are trimmed; empty counts as unset. */
@@ -73,6 +71,10 @@ export function readClerkConfig(env: ClerkEnv): ClerkConfig {
 
   const parties = read(env, 'CLERK_AUTHORIZED_PARTIES');
   const authorizedParties = parties?.split(',').map((party) => party.trim()).filter((party) => party !== '');
+  // Clerk skips the `azp` check for an empty list.
+  if (authorizedParties?.length === 0) {
+    return { status: 'invalid', problem: 'CLERK_AUTHORIZED_PARTIES must list at least one origin.' };
+  }
 
   return {
     status: 'configured',
@@ -90,17 +92,34 @@ function returnUrl(request: Request): string {
 }
 
 /**
- * Create an `Authenticator` backed by Clerk. Only gated paths call it, so
- * `satelliteAutoSync` (a handshake with the primary domain on first visit)
- * costs nothing on public pages.
+ * Load `@clerk/backend` and construct its client. `createRedirect` comes from
+ * `@clerk/backend/internal`, the subpath Clerk's framework SDKs build their
+ * sign-in redirects with; the public entry point has no equivalent.
+ */
+async function loadClerk({ publishableKey, secretKey, jwtKey }: ClerkSettings) {
+  const [{ createClerkClient }, { createRedirect }] = await Promise.all([
+    import('@clerk/backend'),
+    import('@clerk/backend/internal'),
+  ]);
+  return { client: createClerkClient({ publishableKey, secretKey, jwtKey }), createRedirect };
+}
+
+/**
+ * Create an `Authenticator` backed by Clerk. Clerk is loaded and its client
+ * constructed on the first request for a gated page, so public requests never
+ * load it, and a construction error fails that request closed instead of the
+ * whole middleware. Only gated paths call it, so `satelliteAutoSync` (a
+ * handshake with the primary domain on first visit) costs nothing on public pages.
  */
 export function createClerkAuthenticator(settings: ClerkSettings): Authenticator {
-  const { publishableKey, secretKey, jwtKey, isSatellite, domain, signInUrl } = settings;
-  const clerk = createClerkClient({ publishableKey, secretKey, jwtKey });
+  const { publishableKey, isSatellite, domain, signInUrl } = settings;
+  let clerk: ReturnType<typeof loadClerk> | undefined;
 
   return {
     async authenticate(request: Request): Promise<AuthOutcome> {
-      const state = await clerk.authenticateRequest(request, {
+      clerk ??= loadClerk(settings);
+      const { client, createRedirect } = await clerk;
+      const state = await client.authenticateRequest(request, {
         isSatellite,
         domain,
         signInUrl,
@@ -110,10 +129,10 @@ export function createClerkAuthenticator(settings: ClerkSettings): Authenticator
 
       // A Location means Clerk wants a round trip first, including a
       // development instance stripping handshake parameters after signing in.
-      if (state.status === AuthStatus.Handshake || state.headers.has('location')) {
+      if (state.status === 'handshake' || state.headers.has('location')) {
         return { status: 'handshake', headers: state.headers };
       }
-      if (state.status === AuthStatus.SignedIn) return { status: 'signed-in', headers: state.headers };
+      if (state.status === 'signed-in') return { status: 'signed-in', headers: state.headers };
 
       const { redirectToSignIn } = createRedirect({
         publishableKey,
