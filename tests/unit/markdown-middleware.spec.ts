@@ -66,6 +66,8 @@ test('every URL form of a signed-in page is not found without Clerk', async () =
     GATED.replace('docs', '%64ocs'),
     GATED.replace('/security/', '/security%2F'),
     '/docs/for-docs/security/../security/signed-in-access-test',
+    `/_astro/..${GATED}`,
+    `/og/%2e%2e${GATED}`,
   ];
   for (const pathname of forms) {
     for (const accept of ['text/html', 'text/markdown']) {
@@ -74,10 +76,49 @@ test('every URL form of a signed-in page is not found without Clerk', async () =
   }
 });
 
-test('the matcher runs on every page path and skips plain static assets', () => {
+test('the image endpoint is not found for a signed-in page and passes public images', async () => {
+  for (const href of [`${GATED}/`, `${GATED}.md`, GATED.toUpperCase()]) {
+    const query = new URLSearchParams({ href, f: 'svg' });
+    assert.equal(await rewriteTarget(`/_image?${query}`), NOT_FOUND, href);
+  }
+  const response = await middleware(new Request(`${SITE}/_image?href=%2F_astro%2Flogo.abc123.png&w=200`));
+  assert.equal(response.headers.get('x-middleware-next'), '1');
+});
+
+test('an undecodable path is not found', async () => {
+  assert.equal(await rewriteTarget('/docs/for-docs/%E0%A4%A'), NOT_FOUND);
+});
+
+test('the matcher runs on every page path and skips plain paths under asset directories', () => {
   const matcher = pathToRegexp(config.matcher);
-  const pages = ['/', '/pricing', '/jobs', '/agent-score/docs.stripe.com', `${GATED}.md`, `${GATED}/index.html`, '/%64ocs/x.png'];
-  for (const pathname of pages) assert.ok(matcher.test(pathname), `matcher skips ${pathname}`);
-  const assets = ['/_astro/page.abc123.js', '/og/docs/for-docs/start-here/welcome.png', '/fonts/InterVariable.woff2', '/llms.txt'];
-  for (const pathname of assets) assert.ok(!matcher.test(pathname), `matcher runs on ${pathname}`);
+  const runs = [
+    '/',
+    '/pricing',
+    '/jobs',
+    '/llms.txt',
+    '/_image',
+    '/agent-score/docs.stripe.com/og.png',
+    `${GATED}.md`,
+    `${GATED}/index.html`,
+    `${GATED}/index.html/x.png`,
+    `${GATED}/index.html;.png`,
+    '/%64ocs/x.png',
+    `/og/..${GATED}`,
+    `/og/./..${GATED}`,
+    `/og/%2e%2e${GATED}`,
+    `/og/x\\..${GATED}`,
+    `/og//..${GATED}`,
+    `/og/.hidden/x.png`,
+    '/og',
+    '/og/',
+  ];
+  for (const pathname of runs) assert.ok(matcher.test(pathname), `matcher skips ${pathname}`);
+  const skipped = [
+    '/_astro/page.abc123.js',
+    '/og/docs/for-docs/start-here/welcome.png',
+    '/fonts/InterVariable.woff2',
+    '/assets/logo_darkbg.svg',
+    '/~partytown/partytown-sw.js',
+  ];
+  for (const pathname of skipped) assert.ok(!matcher.test(pathname), `matcher runs on ${pathname}`);
 });

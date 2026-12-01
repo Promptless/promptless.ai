@@ -2,23 +2,19 @@
  * Vercel Routing Middleware (file convention). It runs before Vercel's cache
  * and static files and does two things, in this order:
  *
- * 1. Gates `access: signed-in` docs pages (packages/starlight-signed-in): any
- *    URL form of a gated page goes to the gate alone, which serves it only to a
- *    signed-in Promptless user and otherwise redirects to sign-in or answers
- *    with the site's 404.
- * 2. Markdown content negotiation for public pages: a request that accepts
- *    `text/markdown` is rewritten to the page's `.md` twin.
+ * 1. Gates `access: signed-in` docs pages (packages/starlight-signed-in): the
+ *    gate decides every request first. It serves any URL form of a gated page
+ *    only to a signed-in Promptless user and otherwise redirects to sign-in or
+ *    answers with the site's 404.
+ * 2. Markdown content negotiation for the requests the gate passes: a request
+ *    that accepts `text/markdown` is rewritten to the page's `.md` twin.
  *
  * Relative imports use `.js` specifiers because Vercel compiles this file
  * without rewriting `.ts` specifiers.
  */
 import { next, rewrite } from '@vercel/functions/middleware';
-import { createPathClassifier } from './packages/starlight-signed-in/src/paths.js';
 import { createVercelMiddleware } from './packages/starlight-signed-in/src/vercel.js';
 import { signedInPaths } from './signed-in-paths.js';
-
-const classifySignedInPath = createPathClassifier(signedInPaths);
-const gate = createVercelMiddleware({ gatedPaths: signedInPaths, env: process.env });
 
 /** Pages with a `.md` twin, beyond the sections below. Paths have no trailing slash. */
 const MARKDOWN_PAGES = new Set(['/', '/demo', '/pricing', '/free-tools', '/agent-score', '/docs', '/blog', '/changelog']);
@@ -52,26 +48,26 @@ function markdownTwin(request: Request): URL | undefined {
 }
 
 /**
- * Gate signed-in pages, then negotiate Markdown for public ones. A rewrite
- * target is classified too, so a public request is never rewritten to a
- * signed-in page.
+ * Markdown content negotiation for a request the gate passed. The twin of a
+ * public path is public too: the gate compares paths with `.md` and
+ * `/index.md` endings stripped, so a twin is the same page as its request.
  */
-export default async function middleware(request: Request): Promise<Response> {
-  if (classifySignedInPath(new URL(request.url).pathname) !== 'public') return gate(request);
-
+function negotiateMarkdown(request: Request): Response {
   const twin = markdownTwin(request);
-  if (twin === undefined || classifySignedInPath(twin.pathname) !== 'public') return next();
-  return rewrite(twin);
+  return twin === undefined ? next() : rewrite(twin);
 }
 
+export default createVercelMiddleware({ gatedPaths: signedInPaths, env: process.env, handlePublic: negotiateMarkdown });
+
 // Vercel reads this literal statically. The middleware runs on every path
-// except one without a `%` that ends in a static-asset extension. The gate
-// classifies each skipped path as public: it strips only `.html`, `.md`, and
-// `index` endings, and without a `%` no decoding can change the ending. The
-// leak check (`npm run check:signed-in`) fails the build if the matcher skips
-// any URL form of a gated page.
+// except one under an asset directory that holds no pages, made only of
+// segments of ASCII word characters, `-`, and `.` that don't start with a dot.
+// Such a path has no `%`, `\`, `;`, `//`, or dot segment, so no decoding or
+// normalization moves it out of its asset directory, and every file Vercel
+// could answer it with lies in that directory. The leak check
+// (`npm run check:signed-in`) fails the build if the matcher skips any URL
+// form of a gated page or the image endpoint.
 export const config = {
-  matcher:
-    '/((?![^%]*\\.(?:avif|css|gif|ico|ics|jpe?g|js|json|map|mjs|mp4|pdf|png|svg|ttf|txt|webm|webp|woff2?|xml|ya?ml)$).*)',
+  matcher: '/((?!(?:_astro|assets|fonts|mermaid|og|site|videos|~partytown)(?:/[\\w-][\\w.-]*)+$).*)',
   runtime: 'nodejs',
 };
