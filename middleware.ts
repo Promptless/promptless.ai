@@ -17,10 +17,10 @@ import { createVercelMiddleware } from './packages/starlight-signed-in/src/verce
 import { signedInPaths } from './signed-in-paths.js';
 
 /** Pages with a `.md` twin, beyond the sections below. Paths have no trailing slash. */
-const MARKDOWN_PAGES = new Set(['/', '/demo', '/pricing', '/free-tools', '/agent-score', '/docs', '/blog', '/changelog']);
+export const MARKDOWN_PAGES = new Set(['/', '/demo', '/pricing', '/free-tools', '/agent-score', '/docs', '/blog', '/changelog']);
 
 /** Sections whose pages each have a `.md` twin. */
-const MARKDOWN_SECTIONS = ['/free-tools/', '/agent-score/', '/docs/', '/blog/', '/changelog/'];
+export const MARKDOWN_SECTIONS = ['/free-tools/', '/agent-score/', '/docs/', '/blog/', '/changelog/'];
 
 /**
  * The `.md` twin to serve for a request that accepts Markdown, or `undefined`
@@ -65,7 +65,8 @@ export default createVercelMiddleware({ gatedPaths: signedInPaths, env: process.
 // not; see packages/starlight-signed-in/README.md → Matcher.
 export const config = {
   matcher: [
-    // Markdown content negotiation: MARKDOWN_PAGES and MARKDOWN_SECTIONS.
+    // Markdown content negotiation: MARKDOWN_PAGES and MARKDOWN_SECTIONS. These
+    // also cover every signed-in page, which all live under /docs/.
     '/',
     '/demo',
     '/pricing',
@@ -83,8 +84,6 @@ export const config = {
     '/((?!(?:(?:_astro|assets|fonts|mermaid|og|site|videos|~partytown)(?:/[\\w-][\\w.-]*)+|(?:[a-z0-9_~-][a-z0-9._~-]*(?:/[a-z0-9_~-][a-z0-9._~-]*)*)?/?)$).*)',
     // Astro's image endpoint, which fetches its `href` with the caller's cookies.
     '/_image',
-    // Each path in signed-in-paths.ts; `(.*)` covers its `index.html`, `.html`, and `.md` forms.
-    '/docs/for-docs/security/signed-in-access-test(.*)',
   ],
   runtime: 'nodejs',
 };

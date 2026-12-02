@@ -8,7 +8,7 @@ import { NOT_FOUND_PATH } from '../../packages/starlight-signed-in/src/vercel';
 for (const name of Object.keys(process.env)) {
   if (name.startsWith('CLERK_')) delete process.env[name];
 }
-const { default: middleware, config } = await import('../../middleware');
+const { default: middleware, config, MARKDOWN_PAGES, MARKDOWN_SECTIONS } = await import('../../middleware');
 
 const SITE = 'https://promptless.ai';
 const NOT_FOUND = `${SITE}${NOT_FOUND_PATH}`;
@@ -127,4 +127,10 @@ test('the matcher runs on negotiated pages, signed-in pages, and odd paths, and 
     '/~partytown/partytown-sw.js',
   ];
   for (const pathname of skipped) assert.ok(!matches(pathname), `matcher runs on ${pathname}`);
+});
+
+test('the matcher runs on every page and section that Markdown negotiation serves', () => {
+  const matchers = (Array.isArray(config.matcher) ? config.matcher : [config.matcher]).map((pattern) => pathToRegexp(pattern));
+  const negotiated = [...MARKDOWN_PAGES, ...MARKDOWN_SECTIONS.flatMap((section) => [section, `${section}any-page`, `${section}a/b`])];
+  for (const pathname of negotiated) assert.ok(matchers.some((matcher) => matcher.test(pathname)), `matcher skips ${pathname}`);
 });
