@@ -77,9 +77,9 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
   `route-manifest.json`, and the MCP index. After adding or removing the field, run `npm run dev`
   or `npm run build`: it regenerates `signed-in-paths.ts` and stops before
   writing any other generated file. Commit the list and run the command again.
-  A gated page outside `/docs/for-docs/security/` also needs its path in
-  `middleware.ts`'s `config.matcher`; the leak check fails the build until it
-  has one. The repository is public, so a gated page's source is readable on GitHub. Never link to a gated page from
+  `middleware.ts`'s `config.matcher` covers gated pages under `/docs/`; a gated
+  page anywhere else needs its own matcher entry, and the leak check fails the
+  build until it has one. The repository is public, so a gated page's source is readable on GitHub. Never link to a gated page from
   a public one, or repeat eight consecutive words of it there; the leak check
   fails the build. A generator that publishes docs content must leave gated
   pages out: read the route manifest, filter collection entries with

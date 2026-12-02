@@ -51,14 +51,17 @@ promptless.ai is a Clerk satellite of the dashboard's instance (primary domain
 - Good: gated pages need no SSR; public pages are unchanged.
 - Good: the leak check exercises the middleware and its matcher on every URL form of every
   gated page.
-- Good: a workflow probes every Vercel deployment for a gated URL served without a session,
-  so a deployment where Vercel doesn't run `middleware.ts` fails a check. Production is probed
-  at promptless.ai once it is live; preview deployments need the project's automation bypass
-  secret in the repository's secrets.
-- Tradeoff: the middleware runs on the Markdown-negotiated sections, the gated pages, the image
-  endpoint, and any path that isn't plain lowercase segments or a plain file under an asset
-  directory. A gated page outside those sections needs its own `config.matcher` entry, which
-  the leak check enforces. `@clerk/backend` loads on the first gated request.
+- Good: a workflow probes each production deployment for a gated URL served without a
+  session, so a deployment where Vercel doesn't run `middleware.ts` fails a check. It runs the
+  probe from the deployed `main` commit, never from a pull request's code.
+- Tradeoff: the probe runs after the deployment is live. With the project's automation bypass
+  secret in the repository's secrets it probes the deployment's own URL; without it, it probes
+  promptless.ai, which may still point at the previous deployment.
+- Tradeoff: the middleware runs on the Markdown-negotiated sections, the image endpoint, and any
+  path that isn't plain lowercase segments or a plain file under an asset directory. The
+  `/docs/` section covers the gated pages; a gated page elsewhere needs its own
+  `config.matcher` entry, which the leak check enforces. `@clerk/backend` loads on the first
+  gated request.
 - Tradeoff: the Clerk variables belong to the Production environment only, so preview
   deployments have no keys and gated pages are 404s there. A `*.vercel.app` host isn't a
   satellite domain, so Clerk couldn't authenticate it anyway. `astro dev` and
