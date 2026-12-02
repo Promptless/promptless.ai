@@ -1,0 +1,53 @@
+name: signed-in-probe
+
+# Vercel's Git integration deploys promptless.ai and reports each deployment to
+# GitHub. This job requests every signed-in page from the deployment without a
+# session and fails if any is served, which proves Vercel ran middleware.ts on
+# it (see packages/starlight-signed-in/README.md → Deploy probe). Production is
+# probed at https://promptless.ai. Preview deployments sit behind Vercel
+# Authentication, so they're probed only when the VERCEL_AUTOMATION_BYPASS_SECRET
+# repo secret holds the project's Protection Bypass for Automation secret.
+
+on: deployment_status
+
+jobs:
+  probe:
+    if: ${{ github.event.deployment_status.state == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      ENVIRONMENT: ${{ github.event.deployment.environment }}
+      DEPLOYMENT_URL: ${{ github.event.deployment_status.environment_url }}
+    steps:
+      - name: Choose the URL to probe
+        id: target
+        run: |
+          if [ "$ENVIRONMENT" = Production ]; then
+            echo "url=https://promptless.ai" >> "$GITHUB_OUTPUT"
+          elif [ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]; then
+            echo "url=$DEPLOYMENT_URL" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping the $ENVIRONMENT deployment: it is behind Vercel Authentication and VERCEL_AUTOMATION_BYPASS_SECRET is not set."
+          fi
+
+      - name: Checkout the deployed commit
+        if: ${{ steps.target.outputs.url != '' }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha }}
+
+      - name: Setup Node.js
+        if: ${{ steps.target.outputs.url != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: ${{ steps.target.outputs.url != '' }}
+        run: npm ci --no-audit --no-fund
+
+      - name: Probe signed-in pages without a session
+        if: ${{ steps.target.outputs.url != '' }}
+        run: npm run probe:signed-in -- "${{ steps.target.outputs.url }}"
