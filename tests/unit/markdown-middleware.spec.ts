@@ -89,36 +89,42 @@ test('an undecodable path is not found', async () => {
   assert.equal(await rewriteTarget('/docs/for-docs/%E0%A4%A'), NOT_FOUND);
 });
 
-test('the matcher runs on every page path and skips plain paths under asset directories', () => {
-  const matcher = pathToRegexp(config.matcher);
+test('the matcher runs on negotiated pages, signed-in pages, and odd paths, and skips the rest', () => {
+  const matchers = (Array.isArray(config.matcher) ? config.matcher : [config.matcher]).map((pattern) => pathToRegexp(pattern));
+  const matches = (pathname: string) => matchers.some((matcher) => matcher.test(pathname));
   const runs = [
     '/',
     '/pricing',
-    '/jobs',
-    '/llms.txt',
+    '/docs',
+    '/blog/technical/post',
     '/_image',
     '/agent-score/docs.stripe.com/og.png',
+    GATED,
     `${GATED}.md`,
     `${GATED}/index.html`,
     `${GATED}/index.html/x.png`,
     `${GATED}/index.html;.png`,
     '/%64ocs/x.png',
+    GATED.toUpperCase(),
     `/og/..${GATED}`,
     `/og/./..${GATED}`,
     `/og/%2e%2e${GATED}`,
     `/og/x\\..${GATED}`,
     `/og//..${GATED}`,
     `/og/.hidden/x.png`,
-    '/og',
-    '/og/',
   ];
-  for (const pathname of runs) assert.ok(matcher.test(pathname), `matcher skips ${pathname}`);
+  for (const pathname of runs) assert.ok(matches(pathname), `matcher skips ${pathname}`);
   const skipped = [
+    '/jobs',
+    '/llms.txt',
+    '/sitemap-index.xml',
+    '/favicon.svg',
     '/_astro/page.abc123.js',
+    '/_astro/Page.B1c2D3.css',
     '/og/docs/for-docs/start-here/welcome.png',
     '/fonts/InterVariable.woff2',
     '/assets/logo_darkbg.svg',
     '/~partytown/partytown-sw.js',
   ];
-  for (const pathname of skipped) assert.ok(!matcher.test(pathname), `matcher runs on ${pathname}`);
+  for (const pathname of skipped) assert.ok(!matches(pathname), `matcher runs on ${pathname}`);
 });

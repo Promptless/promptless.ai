@@ -59,15 +59,32 @@ function negotiateMarkdown(request: Request): Response {
 
 export default createVercelMiddleware({ gatedPaths: signedInPaths, env: process.env, handlePublic: negotiateMarkdown });
 
-// Vercel reads this literal statically. The middleware runs on every path
-// except one under an asset directory that holds no pages, made only of
-// segments of ASCII word characters, `-`, and `.` that don't start with a dot.
-// Such a path has no `%`, `\`, `;`, `//`, or dot segment, so no decoding or
-// normalization moves it out of its asset directory, and every file Vercel
-// could answer it with lies in that directory. The leak check
-// (`npm run check:signed-in`) fails the build if the matcher skips any URL
-// form of a gated page or the image endpoint.
+// Vercel reads this literal statically, so it lists both jobs' paths. The
+// leak check (`npm run check:signed-in`) fails the build if it skips any URL
+// form of a signed-in page or the image endpoint, matched case-sensitively or
+// not; see packages/starlight-signed-in/README.md → Matcher.
 export const config = {
-  matcher: '/((?!(?:_astro|assets|fonts|mermaid|og|site|videos|~partytown)(?:/[\\w-][\\w.-]*)+$).*)',
+  matcher: [
+    // Markdown content negotiation: MARKDOWN_PAGES and MARKDOWN_SECTIONS.
+    '/',
+    '/demo',
+    '/pricing',
+    '/free-tools',
+    '/free-tools/:path*',
+    '/agent-score',
+    '/agent-score/:path*',
+    '/docs/:path*',
+    '/blog/:path*',
+    '/changelog/:path*',
+    // The gate: any path other than plain lowercase segments or a plain file
+    // path under an asset directory that holds no pages. Percent-encoding,
+    // capitals, `//`, `\`, `;`, and dot segments run the gate, because
+    // decoding or normalization could turn them into a signed-in page's path.
+    '/((?!(?:(?:_astro|assets|fonts|mermaid|og|site|videos|~partytown)(?:/[\\w-][\\w.-]*)+|(?:[a-z0-9_~-][a-z0-9._~-]*(?:/[a-z0-9_~-][a-z0-9._~-]*)*)?/?)$).*)',
+    // Astro's image endpoint, which fetches its `href` with the caller's cookies.
+    '/_image',
+    // Each path in signed-in-paths.ts; `(.*)` covers its `index.html`, `.html`, and `.md` forms.
+    '/docs/for-docs/security/signed-in-access-test(.*)',
+  ],
   runtime: 'nodejs',
 };
