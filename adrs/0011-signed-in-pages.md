@@ -6,9 +6,12 @@
 
 ## Context and Problem Statement
 
-Some docs pages are for Promptless customers only. An author marks such a page with
-`access: signed-in`, and promptless.ai serves it only to a visitor signed in to the
-Promptless dashboard (Clerk). The rest of the site stays static and public. A gated page
+Some docs pages are for Promptless customers only. promptless.ai adopts signed-in pages
+because Starport offers them: a team that runs Starport on a private docs repository expects
+to control which pages its site shows to whom, and promptless.ai runs the same capability it
+ships. An author marks such a page with `access: signed-in`, and promptless.ai serves it only
+to a visitor signed in to the Promptless dashboard (Clerk). Because this site's repository is
+public, the gate hides a page's rendered output, not its source. The rest of the site stays static and public. A gated page
 must never reach a signed-out visitor through its HTML or through anything the build
 generates: navigation, search, the sitemap, the `llms*.txt` indexes, `.md` twins, OG cards,
 or the route manifest.
@@ -48,10 +51,14 @@ promptless.ai is a Clerk satellite of the dashboard's instance (primary domain
 - Good: gated pages need no SSR; public pages are unchanged.
 - Good: the leak check exercises the middleware and its matcher on every URL form of every
   gated page.
-- Tradeoff: the middleware runs on every request except plain paths under the asset
-  directories (`_astro`, `assets`, `fonts`, `mermaid`, `og`, `site`, `videos`,
-  `~partytown`). Public requests only classify the path; `@clerk/backend` loads on the first
-  gated request.
+- Good: a workflow probes every Vercel deployment for a gated URL served without a session,
+  so a deployment where Vercel doesn't run `middleware.ts` fails a check. Production is probed
+  at promptless.ai once it is live; preview deployments need the project's automation bypass
+  secret in the repository's secrets.
+- Tradeoff: the middleware runs on the Markdown-negotiated sections, the gated pages, the image
+  endpoint, and any path that isn't plain lowercase segments or a plain file under an asset
+  directory. A gated page outside those sections needs its own `config.matcher` entry, which
+  the leak check enforces. `@clerk/backend` loads on the first gated request.
 - Tradeoff: the Clerk variables belong to the Production environment only, so preview
   deployments have no keys and gated pages are 404s there. A `*.vercel.app` host isn't a
   satellite domain, so Clerk couldn't authenticate it anyway. `astro dev` and
