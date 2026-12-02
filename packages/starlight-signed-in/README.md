@@ -214,11 +214,12 @@ The leak check runs the middleware in-process, so it can't tell whether the host
 including `/_image?href=` requests and raw `..` and `//` paths, and fails if any answers 2xx:
 
 ```sh
-tsx packages/starlight-signed-in/src/probe.ts https://my-deployment.vercel.app [--base /docs]
+tsx packages/starlight-signed-in/src/probe.ts https://my-deployment.vercel.app [--base /docs] [--control /docs/welcome/]
 ```
 
-It first requests the site root and fails unless that answers 2xx, so a login wall in front of
-the whole deployment can't pass for the gate. Behind Vercel Deployment Protection, set
+It first requests a public page, the base path unless `--control` names another, and fails
+unless that answers 2xx, so a login wall in front of the whole deployment can't pass for the
+gate. A request that gets no response within 15 seconds fails the probe. Behind Vercel Deployment Protection, set
 `VERCEL_AUTOMATION_BYPASS_SECRET` to the project's
 [Protection Bypass for Automation](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
 secret. With no signed-in pages it sends no requests and passes. Starport's `publish.yml`

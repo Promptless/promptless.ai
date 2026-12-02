@@ -9,8 +9,8 @@ import { join } from 'node:path';
 /** The adapter whose build Vercel deploys next to the root Routing Middleware. */
 export const VERCEL_ADAPTER = '@astrojs/vercel';
 
-/** File names Vercel's Routing Middleware file convention accepts at the project root. */
-export const MIDDLEWARE_FILES = ['middleware.ts', 'middleware.js'];
+/** The root Routing Middleware file (Vercel's file convention), which the leak check also exercises. */
+export const MIDDLEWARE_FILE = 'middleware.ts';
 
 export interface HostRequirementsInput {
   /** Number of signed-in routes. */
@@ -34,7 +34,7 @@ export function unmetHostRequirement({ gatedCount, adapterName, rootDir }: HostR
       'or remove `access: signed-in` from every page. On any other host the pages would be public.'
     );
   }
-  if (!MIDDLEWARE_FILES.some((name) => existsSync(join(rootDir, name)))) {
+  if (!existsSync(join(rootDir, MIDDLEWARE_FILE))) {
     return (
       `${gatedCount} signed-in route(s), but the project root has no middleware.ts, so nothing gates them. ` +
       'Add it as packages/starlight-signed-in/README.md describes.'

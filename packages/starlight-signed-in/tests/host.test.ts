@@ -30,13 +30,13 @@ test('signed-in pages need the Vercel adapter, whatever else is present', () => 
   });
 });
 
-test('signed-in pages need a root middleware file', () => {
-  withRoot([], (rootDir) => {
-    assert.match(unmetHostRequirement({ gatedCount: 2, adapterName: VERCEL_ADAPTER, rootDir }) ?? '', /no middleware\.ts/);
-  });
-  for (const file of ['middleware.ts', 'middleware.js']) {
-    withRoot([file], (rootDir) => {
-      assert.equal(unmetHostRequirement({ gatedCount: 2, adapterName: VERCEL_ADAPTER, rootDir }), undefined);
+test('signed-in pages need a root middleware.ts, the file the leak check exercises', () => {
+  for (const files of [[], ['middleware.js']]) {
+    withRoot(files, (rootDir) => {
+      assert.match(unmetHostRequirement({ gatedCount: 2, adapterName: VERCEL_ADAPTER, rootDir }) ?? '', /no middleware\.ts/);
     });
   }
+  withRoot(['middleware.ts'], (rootDir) => {
+    assert.equal(unmetHostRequirement({ gatedCount: 2, adapterName: VERCEL_ADAPTER, rootDir }), undefined);
+  });
 });

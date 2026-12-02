@@ -57,6 +57,22 @@ test('a login wall in front of the whole site fails instead of passing every gat
   assert.deepEqual(await probeServer(wall, 'secret'), []);
 });
 
+test('a host that never answers fails instead of hanging', async () => {
+  const silent = createServer(() => undefined);
+  await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = silent.address();
+    if (address === null || typeof address === 'string') throw new Error('The test server has no TCP port.');
+    await assert.rejects(
+      probeDeployment({ gatedPaths, base: '/', fetch: deploymentFetch(`http://127.0.0.1:${address.port}`, undefined, 100) }),
+      /sent no response/,
+    );
+  } finally {
+    silent.closeAllConnections();
+    await new Promise((resolve) => silent.close(resolve));
+  }
+});
+
 test('a site with no signed-in pages sends no requests', async () => {
   const problems = await probeDeployment({
     gatedPaths: [],

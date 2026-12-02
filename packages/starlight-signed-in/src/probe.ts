@@ -6,6 +6,7 @@
  * Usage: tsx packages/starlight-signed-in/src/probe.ts <deployment-url>
  *   [--manifest <file>]  default: signed-in-paths.ts
  *   [--base <path>]      Astro base; default: /
+ *   [--control <path>]   a public page that answers 2xx; default: the base path
  *
  * Set VERCEL_AUTOMATION_BYPASS_SECRET to reach a deployment behind Vercel
  * Deployment Protection:
@@ -32,8 +33,13 @@ export interface ProbeOptions {
   gatedPaths: readonly string[];
   /** Astro `base`. */
   base: string;
+  /** A public page that answers 2xx. Default: the base path. */
+  controlPath?: string;
   fetch: ProbeFetch;
 }
+
+/** How long one request may take before the probe fails. */
+const REQUEST_TIMEOUT_MS = 15_000;
 
 /** Request headers of a signed-out browser navigation, the case most likely to be served a page. */
 const NAVIGATION_HEADERS = { accept: 'text/html', 'sec-fetch-dest': 'document', 'user-agent': 'starlight-signed-in-probe' };
@@ -42,8 +48,9 @@ const NAVIGATION_HEADERS = { accept: 'text/html', 'sec-fetch-dest': 'document', 
  * Create a `ProbeFetch` for the deployment at `origin`.
  *
  * @param bypassSecret Vercel Protection Bypass for Automation secret, sent as `x-vercel-protection-bypass`.
+ * @param timeoutMs How long one request may go without a response before it fails.
  */
-export function deploymentFetch(origin: string, bypassSecret: string | undefined): ProbeFetch {
+export function deploymentFetch(origin: string, bypassSecret: string | undefined, timeoutMs = REQUEST_TIMEOUT_MS): ProbeFetch {
   const url = new URL(origin);
   const request = url.protocol === 'http:' ? httpRequest : httpsRequest;
   const headers = { ...NAVIGATION_HEADERS, ...(bypassSecret ? { 'x-vercel-protection-bypass': bypassSecret } : {}) };
@@ -53,6 +60,7 @@ export function deploymentFetch(origin: string, bypassSecret: string | undefined
         response.resume();
         resolvePromise({ status: response.statusCode ?? 0, location: response.headers.location });
       });
+      outgoing.setTimeout(timeoutMs, () => outgoing.destroy(new Error(`${path} sent no response in ${timeoutMs} ms`)));
       outgoing.on('error', reject);
       outgoing.end();
     });
@@ -67,15 +75,16 @@ export function deploymentFetch(origin: string, bypassSecret: string | undefined
  *
  * @returns One message per problem; empty when every gated request was refused.
  */
-export async function probeDeployment({ gatedPaths, base, fetch }: ProbeOptions): Promise<string[]> {
+export async function probeDeployment({ gatedPaths, base, controlPath, fetch }: ProbeOptions): Promise<string[]> {
   if (gatedPaths.length === 0) return [];
   const basePrefix = base.replace(/\/+$/, '');
-  const root = `${basePrefix}/`;
-  const control = await fetch(root);
-  if (control.status < 200 || control.status >= 300) {
+  const control = controlPath ?? `${basePrefix}/`;
+  const { status, location } = await fetch(control);
+  if (status < 200 || status >= 300) {
     return [
-      `${root} answered ${control.status}${control.location ? ` (to ${control.location})` : ''}, so the probe can't see ` +
-        'the site. Behind Vercel Deployment Protection, set VERCEL_AUTOMATION_BYPASS_SECRET.',
+      `The public page ${control} answered ${status}${location ? ` (to ${location})` : ''}, so the probe can't see the ` +
+        'site. Pass the Astro base with --base or a public page with --control; behind Vercel Deployment ' +
+        'Protection, set VERCEL_AUTOMATION_BYPASS_SECRET.',
     ];
   }
   const problems: string[] = [];
@@ -94,15 +103,17 @@ async function main(): Promise<void> {
     options: {
       manifest: { type: 'string', default: 'signed-in-paths.ts' },
       base: { type: 'string', default: '/' },
+      control: { type: 'string' },
     },
   });
   const [origin] = positionals;
-  if (origin === undefined) throw new Error('Usage: probe.ts <deployment-url> [--manifest <file>] [--base <path>]');
+  if (origin === undefined) throw new Error('Usage: probe.ts <deployment-url> [--manifest <file>] [--base <path>] [--control <path>]');
   const { signedInPaths } = (await import(pathToFileURL(resolve(values.manifest)).href)) as { signedInPaths: readonly string[] };
 
   const problems = await probeDeployment({
     gatedPaths: signedInPaths,
     base: values.base,
+    controlPath: values.control,
     fetch: deploymentFetch(origin, process.env.VERCEL_AUTOMATION_BYPASS_SECRET),
   });
   if (problems.length > 0) {
