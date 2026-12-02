@@ -110,6 +110,34 @@ test('a matcher that skips plain asset file names passes; one that skips the who
   assert.ok(problems.some((problem) => problem.includes('matcher does not run on /_astro/../guides/secret')));
 });
 
+/** The matcher packages/starlight-signed-in/README.md recommends, for the gated page `/guides/secret/`. */
+const recommendedMatcher = [
+  '/((?!(?:_astro/[\\w-][\\w.-]*|(?:[a-z0-9_~-][a-z0-9._~-]*(?:/[a-z0-9_~-][a-z0-9._~-]*)*)?/?)$).*)',
+  '/_image',
+  '/guides/secret(.*)',
+];
+
+test('the recommended narrow matcher passes', async () => {
+  assert.deepEqual(await check({}, { middleware: { handler: middleware.handler, matcher: recommendedMatcher } }), []);
+});
+
+test('a matcher that covers a URL form only when matched case-insensitively fails', async () => {
+  const lowercaseOnly: MiddlewareUnderTest = { handler: middleware.handler, matcher: ['/((?!(?:[\\w~-][\\w.~-]*/?)*$).*)', '/_image', '/guides/secret(.*)'] };
+  const problems = await check({}, { middleware: lowercaseOnly });
+  assert.ok(problems.includes('middleware matcher does not run on /GUIDES/SECRET'));
+});
+
+test('every gated path must be covered, including a source-file path with no HTML', async () => {
+  const pageOnly: MiddlewareUnderTest = { handler: middleware.handler, matcher: recommendedMatcher };
+  const problems = await check({}, { gatedPaths: ['/guides/secret/', '/guides/source-name/'], middleware: pageOnly });
+  assert.ok(problems.includes('middleware matcher does not run on /guides/source-name/'));
+});
+
+test('signed-in pages without middleware fail; a site without them needs none', async () => {
+  assert.ok((await check({}, { middleware: undefined })).includes('no middleware.ts gates the signed-in pages'));
+  assert.deepEqual(await check({ 'guides/secret/index.html': publicHtml('<p>Public now.</p>') }, { gatedPaths: [], middleware: undefined }), []);
+});
+
 /** A public page whose `<head>` holds `head` and whose body holds `body`. */
 const publicHtmlWithHead = (head: string, body: string) => publicHtml(body).replace('<head>', `<head>${head}`);
 

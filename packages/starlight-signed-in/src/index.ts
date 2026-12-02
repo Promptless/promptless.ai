@@ -8,6 +8,7 @@
  */
 import { fileURLToPath } from 'node:url';
 import type { StarlightPlugin } from '@astrojs/starlight/types';
+import { unmetHostRequirement } from './host.js';
 import { signedInIntegration } from './integration.js';
 import { writeManifest } from './manifest.js';
 import { collectSignedInPaths } from './pages.js';
@@ -52,6 +53,16 @@ export default function starlightSignedIn(options: StarlightSignedInOptions = {}
             );
           }
           logger.info(`Updated ${manifest}.`);
+        }
+
+        const unmet = unmetHostRequirement({
+          gatedCount: gatedPaths.length,
+          adapterName: astroConfig.adapter?.name,
+          rootDir: fileURLToPath(astroConfig.root),
+        });
+        if (unmet !== undefined) {
+          if (command !== 'dev') throw new Error(`starlight-signed-in: ${unmet}`);
+          logger.warn(unmet);
         }
 
         addRouteMiddleware({ entrypoint: fileURLToPath(new URL('./route-middleware.ts', import.meta.url)), order: 'post' });

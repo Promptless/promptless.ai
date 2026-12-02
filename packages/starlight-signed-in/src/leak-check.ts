@@ -6,7 +6,7 @@
  *   [--out <dir>]          static output; default: the newer of .vercel/output/static and dist
  *   [--public <dir>]...    more public files; default: .starport/search (the site assistant's corpus)
  *   [--manifest <file>]    default: signed-in-paths.ts
- *   [--middleware <file>]  default: middleware.ts
+ *   [--middleware <file>]  default: middleware.ts; may be absent only while no page is signed in
  *   [--base <path>]        Astro base; default: /
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -40,8 +40,11 @@ export interface LeakCheckOptions {
   gatedPaths: readonly string[];
   /** Astro `base`. */
   base: string;
-  /** The deployed middleware; checked to gate every URL form of every gated file. */
-  middleware: MiddlewareUnderTest;
+  /**
+   * The deployed middleware, checked to gate every URL form of every gated path;
+   * `undefined` when the site has none, which fails the check if any path is gated.
+   */
+  middleware: MiddlewareUnderTest | undefined;
 }
 
 function words(text: string): string[] {
@@ -155,7 +158,7 @@ function urlForms(urlPath: string, basePrefix: string): string[] {
   const page = urlPath.replace(/index\.html$/, '');
   const stem = page === '/' ? '/index' : page.replace(/\/$/, '');
   const assets = `${basePrefix}/_astro`;
-  return [
+  const forms = [
     urlPath,
     page,
     stem,
@@ -171,6 +174,25 @@ function urlForms(urlPath: string, basePrefix: string): string[] {
     `${assets}/%2e%2e${stem}`,
     `${assets}/..%2f${stem.slice(1)}`,
   ];
+  return [...new Set(forms)];
+}
+
+/** The image endpoint under `basePrefix`, which fetches its `href` with the caller's cookies and returns the bytes. */
+export function imageEndpoint(basePrefix: string): string {
+  return `${basePrefix}/_image`;
+}
+
+/**
+ * Every request path that must not serve the gated page at `urlPath` without a session:
+ * its URL forms, and the image endpoint asked for each form. An `href` starting with `//`
+ * names another host, so only the other forms reach the page through the image endpoint.
+ */
+export function gatedRequestPaths(urlPath: string, basePrefix: string): string[] {
+  const forms = urlForms(urlPath, basePrefix);
+  const imageRequests = forms
+    .filter((form) => !form.startsWith('//'))
+    .map((form) => `${imageEndpoint(basePrefix)}?href=${encodeURIComponent(form)}&f=svg`);
+  return [...forms, ...imageRequests];
 }
 
 /** A pattern matching any gated page path in text, case-insensitively and not as a prefix of a longer slug. */
@@ -180,23 +202,25 @@ function gatedPathPattern(gatedPaths: readonly string[]): RegExp {
   return new RegExp(`(?:${alternatives.join('|') || '(?!)'})(?![\\p{L}\\p{N}_-])`, 'iu');
 }
 
+/**
+ * The matcher as Vercel may apply it. Vercel compiles it with path-to-regexp; whether its
+ * router then compares case-sensitively is undocumented, so a path must match either way.
+ */
+function compileMatchers(matcher: string | string[]): RegExp[][] {
+  const matchers = Array.isArray(matcher) ? matcher : [matcher];
+  return [false, true].map((sensitive) => matchers.map((pattern) => pathToRegexp(pattern, [], { sensitive })));
+}
+
 async function checkMiddleware(middleware: MiddlewareUnderTest, urlPath: string, basePrefix: string): Promise<string[]> {
   const problems: string[] = [];
-  const matchers = (Array.isArray(middleware.matcher) ? middleware.matcher : [middleware.matcher]).map((matcher) =>
-    pathToRegexp(matcher),
-  );
-  // Astro's image endpoint fetches its `href` with the caller's cookies and returns the bytes.
-  // An `href` starting with `//` names another host, so only the other forms reach the page.
-  const imageEndpoint = `${basePrefix}/_image`;
+  const modes = compileMatchers(middleware.matcher);
   const forms = urlForms(urlPath, basePrefix);
-  const imageRequests = forms
-    .filter((form) => !form.startsWith('//'))
-    .map((form) => `${imageEndpoint}?href=${encodeURIComponent(form)}&f=svg`);
-  const requests = [...forms, ...imageRequests];
-  for (const form of [...forms, imageEndpoint]) {
-    if (!matchers.some((matcher) => matcher.test(form))) problems.push(`middleware matcher does not run on ${form}`);
+  for (const form of [...forms, imageEndpoint(basePrefix)]) {
+    if (!modes.every((matchers) => matchers.some((matcher) => matcher.test(form)))) {
+      problems.push(`middleware matcher does not run on ${form}`);
+    }
   }
-  for (const request of requests) {
+  for (const request of gatedRequestPaths(urlPath, basePrefix)) {
     // Concatenate, as a server builds the URL from the request line: `//a` is a path here, not a host.
     const response = await middleware.handler(new Request(`https://leak-check.invalid${request}`));
     if (response.headers.get('x-middleware-next') !== null) problems.push(`middleware serves ${request} without sign-in`);
@@ -215,6 +239,13 @@ export async function checkBuildOutput({ outDir, publicDirs, gatedPaths, base, m
   const gatedFiles = new Set<string>();
   const gatedShingles = new Set<string>();
 
+  const basePrefix = base.replace(/\/+$/, '');
+  if (middleware !== undefined) {
+    for (const path of gatedPaths) problems.push(...(await checkMiddleware(middleware, path, basePrefix)));
+  } else if (gatedPaths.length > 0) {
+    problems.push('no middleware.ts gates the signed-in pages');
+  }
+
   const staticFiles = filesUnder(outDir);
   for (const file of staticFiles.filter((file) => file.endsWith('.html'))) {
     const html = readFileSync(file, 'utf8');
@@ -222,7 +253,6 @@ export async function checkBuildOutput({ outDir, publicDirs, gatedPaths, base, m
     gatedFiles.add(file);
     const urlPath = urlPathOf(file, outDir, base);
     if (classify(urlPath) === 'public') problems.push(`${urlPath} is a signed-in page missing from the gated list`);
-    problems.push(...(await checkMiddleware(middleware, urlPath, base.replace(/\/+$/, ''))));
     for (const shingle of shingles(words(bodyText(html)))) gatedShingles.add(shingle);
   }
 
@@ -249,7 +279,7 @@ export async function checkBuildOutput({ outDir, publicDirs, gatedPaths, base, m
   }
 
   for (const path of gatedPaths) {
-    const file = resolve(outDir, `.${path.slice(base.replace(/\/+$/, '').length)}index.html`);
+    const file = resolve(outDir, `.${path.slice(basePrefix.length)}index.html`);
     if (existsSync(file) && !gatedFiles.has(file)) problems.push(`${path} is gated but its HTML lacks the access marker`);
   }
   return problems;
@@ -276,17 +306,20 @@ async function main(): Promise<void> {
   const outDir = resolve(values.out ?? defaultOutDir());
   const publicDirs = (values.public ?? ['.starport/search']).filter((dir) => existsSync(dir)).map((dir) => resolve(dir));
   const { signedInPaths } = (await import(pathToFileURL(resolve(values.manifest)).href)) as { signedInPaths: readonly string[] };
-  const middlewareModule = (await import(pathToFileURL(resolve(values.middleware)).href)) as {
-    default: MiddlewareUnderTest['handler'];
-    config: { matcher: MiddlewareUnderTest['matcher'] };
-  };
+  const middlewareFile = resolve(values.middleware);
+  const middlewareModule = existsSync(middlewareFile)
+    ? ((await import(pathToFileURL(middlewareFile).href)) as {
+        default: MiddlewareUnderTest['handler'];
+        config: { matcher: MiddlewareUnderTest['matcher'] };
+      })
+    : undefined;
 
   const problems = await checkBuildOutput({
     outDir,
     publicDirs,
     gatedPaths: signedInPaths,
     base: values.base,
-    middleware: { handler: middlewareModule.default, matcher: middlewareModule.config.matcher },
+    middleware: middlewareModule && { handler: middlewareModule.default, matcher: middlewareModule.config.matcher },
   });
   if (problems.length > 0) {
     console.error(`starlight-signed-in leak check failed for ${outDir}:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);

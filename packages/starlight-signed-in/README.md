@@ -67,18 +67,38 @@ page. Paths are compared after percent-decoding (repeatedly), Unicode compatibil
 lowercasing, collapsing `//`, resolving `.` and `..`, treating `\` as `/`, and stripping a
 trailing slash, `/index`, `/index.html`, `.html`, and `.md`.
 
-Starport's matcher runs the middleware on every path except a plain file name directly under
-`/_astro/`, where Astro writes hashed build assets:
+## Matcher
+
+Vercel reads `config.matcher` in `middleware.ts` statically, so it must be a literal. The
+middleware runs only on requests that could reach a gated page; every other request goes
+straight to the CDN:
 
 ```ts
-export const config = { matcher: '/((?!_astro/[\\w-][\\w.-]*$).*)', runtime: 'nodejs' };
+export const config = {
+  matcher: [
+    // Any path other than plain lowercase segments or a hashed asset name directly
+    // under /_astro/: percent-encoding, capitals, `//`, `\`, and dot segments, which
+    // decoding or normalization could turn into a gated page's path.
+    '/((?!(?:_astro/[\\w-][\\w.-]*|(?:[a-z0-9_~-][a-z0-9._~-]*(?:/[a-z0-9_~-][a-z0-9._~-]*)*)?/?)$).*)',
+    // Astro's image endpoint.
+    '/_image',
+    // One entry per path in signed-in-paths.ts, or one per section that holds them.
+    // `(.*)` covers the trailing slash, `index.html`, `.html`, and `.md` forms.
+    '/guides/partner-pricing(.*)',
+  ],
+  runtime: 'nodejs',
+};
 ```
 
-A skipped path has no `%`, `/`, `\`, or leading dot, so no decoding or dot-segment resolution
-turns it into a page path, and the matcher never goes stale as pages are added. Every other
-request, including `/_astro/../<page>`, runs the middleware. The leak check proves the matcher
-covers every URL form of every gated page. The gate loads Clerk on the first request for a
-gated page; public requests only classify the path.
+Under an Astro `base`, prefix `_astro/` and `/_image` with it; the paths in `signed-in-paths.ts`
+already include it. Vercel compiles
+the matcher with path-to-regexp and doesn't document whether it then compares paths
+case-sensitively, so the leak check requires every URL form to match either way: a capital
+letter is caught by the first entry when matching is case-sensitive, and by the page's own
+entry when it isn't. The leak check fails the build when the matcher skips any URL form of
+any path in `signed-in-paths.ts`, including the path a source file is named after, or the
+image endpoint. The gate loads Clerk on the first request for a gated page; other requests
+the matcher sends it only classify the path.
 
 ## Clerk configuration
 
@@ -125,12 +145,27 @@ To use another identity provider, replace `src/clerk.ts` with an implementation 
    // starlight({ plugins: [starlightSignedIn(), ...] })
    ```
 
-4. Copy `middleware.ts` from the template root to the site root. To add routing of your own,
-   such as content negotiation, pass it to `createVercelMiddleware` as `handlePublic`: the gate
-   decides every request first and hands only public ones to it.
+4. Deploy with the `@astrojs/vercel` adapter, and add `middleware.ts` at the site root, next
+   to `package.json`, with the [matcher](#matcher) for your gated paths:
+
+   ```ts
+   import { createVercelMiddleware } from './packages/starlight-signed-in/src/vercel.js';
+   import { signedInPaths } from './signed-in-paths.js';
+
+   export const config = { matcher: [/* see Matcher */], runtime: 'nodejs' };
+
+   export default createVercelMiddleware({ gatedPaths: signedInPaths, env: process.env });
+   ```
+
+   While any page is signed in, every Astro command but `dev` fails without this file or with
+   another adapter: on any other host the pages would be public. A site with no signed-in
+   pages needs neither, and runs no middleware. To add routing of your own, such as content
+   negotiation, pass it to `createVercelMiddleware` as `handlePublic` and add its paths to the
+   matcher: the gate decides every request first and hands only public ones to it.
 5. Run `astro dev` or `astro build` once to generate `signed-in-paths.ts`, and commit it.
 6. Run the leak check after every build: `"postbuild": "tsx packages/starlight-signed-in/src/leak-check.ts"`.
    On a site with an Astro `base` other than `/`, pass it: `--base /docs`.
+7. Run the [deploy probe](#deploy-probe) against every deployment.
 
 Plugin options: `manifest` (default `signed-in-paths.ts`) and `publicContentPackages`
 (default `['starlight-llms-txt']`).
@@ -165,15 +200,36 @@ binary, decompressing `.gz` and `.br` files first. It fails when:
 - a file other than the page's HTML is served at a gated URL, or named after one;
 - a page carrying the signed-in marker is missing from the list, or a listed page's HTML
   lacks the marker;
-- `middleware.ts`'s `config.matcher` skips a URL form of a gated page or the image endpoint,
-  or its handler would serve one without a session, directly or through `/_image?href=`.
+- a page is signed in and there is no `middleware.ts`;
+- `middleware.ts`'s `config.matcher` skips a URL form of a gated path or the image endpoint,
+  matched case-sensitively or not, or its handler would serve one without a session, directly
+  or through `/_image?href=`.
 
 Flags: `--out`, `--public` (repeatable), `--manifest`, `--middleware`, `--base`.
+
+## Deploy probe
+
+The leak check runs the middleware in-process, so it can't tell whether the host runs it.
+`src/probe.ts` asks a live deployment for every URL form of every gated path without a session,
+including `/_image?href=` requests and raw `..` and `//` paths, and fails if any answers 2xx:
+
+```sh
+tsx packages/starlight-signed-in/src/probe.ts https://my-deployment.vercel.app [--base /docs]
+```
+
+It first requests the site root and fails unless that answers 2xx, so a login wall in front of
+the whole deployment can't pass for the gate. Behind Vercel Deployment Protection, set
+`VERCEL_AUTOMATION_BYPASS_SECRET` to the project's
+[Protection Bypass for Automation](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
+secret. With no signed-in pages it sends no requests and passes. Starport's `publish.yml`
+deploys production without the site's domains, probes the deployment, and promotes it only
+when the probe passes. The probe doesn't sign in, so check the signed-in response by hand once
+per site: the page renders, and its `Cache-Control` is `private, no-store`.
 
 ## Limits
 
 - `astro dev` and `astro preview` don't run Vercel middleware, so gated pages are visible
-  locally. Only a Vercel deployment enforces the gate.
+  locally. Only a Vercel deployment enforces the gate, and the build fails on any other adapter.
 - A public page can't link to a gated page; the leak check fails on it. Link from other
   gated pages.
 - A public page can't repeat eight consecutive words of a gated page's body, even shared
