@@ -26,9 +26,9 @@ const index: DocEntry[] = [
     url: 'https://x/secret/',
     path: '/secret/',
     lang: 'en',
-    access: 'internal',
+    access: 'signed-in',
     groups: ['partners'],
-    text: 'secret internal partner content',
+    text: 'secret signed-in partner content',
     markdown: '# Secret\n\nshh',
   },
 ];
@@ -84,7 +84,7 @@ test('tools/list (stateless, no prior initialize) exposes search + get_page', as
   assert.deepEqual(json.result.tools.map((t: { name: string }) => t.name).sort(), ['get_page', 'search']);
 });
 
-test('search returns ranked results with source URLs; internal hidden from anon', async () => {
+test('search returns ranked results with source URLs; signed-in hidden from anon', async () => {
   const ok = await rpcJson(call(3, 'search', { query: 'welcome' }));
   assert.match(ok.json.result.content[0].text, /Welcome/);
   assert.match(ok.json.result.content[0].text, /https:\/\/x\/welcome\//);
@@ -93,7 +93,7 @@ test('search returns ranked results with source URLs; internal hidden from anon'
   assert.match(hidden.json.result.content[0].text, /No documentation matched/);
 });
 
-test('gating seam: internal page visible to a user in the group', async () => {
+test('gating seam: signed-in page visible to a user in the group', async () => {
   const user: Identity = { kind: 'user', subject: 'u1', groups: ['partners'] };
   const { json } = await rpcJson(call(5, 'search', { query: 'secret' }), user);
   assert.match(json.result.content[0].text, /Secret/);
