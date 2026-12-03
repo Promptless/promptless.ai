@@ -42,14 +42,14 @@ sample-questions:
 sidebar:
   label: Check screenshots with your agent
   hidden: false
-  order: 29
+  order: 30
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
 ## Overview
 
-Promptless can capture or check a screenshot only of a product it can reach. When your product is on a private network, or your security policy keeps Promptless out, your own coding agent can do those two steps. The agent, such as Claude Code, runs where your product is reachable. It connects to the Promptless [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server and gets the docs images that are due for a check. Then it compares each one with the product. It records what it found and uploads a fresh capture of each image that's out of date. Promptless crops each capture, puts it in your docs, and opens a docs PR for you to review.
+When Promptless can't reach your product, it can't capture or check your docs screenshots. Your product might be on a private network, or your security policy might keep Promptless out. Your own coding agent, such as Claude Code, runs where your product is reachable, so it can do those two steps instead. The agent connects to the Promptless [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server and compares each docs image that's due for a check with the product. It uploads a fresh capture of each image that's out of date. Promptless crops each capture, puts it in your docs, and opens a docs PR for you to review.
 
 To have Promptless capture screenshots from your product itself, see [Keep screenshots current](/docs/for-docs/get-the-most-out/screenshots).
 
@@ -58,7 +58,7 @@ To have Promptless capture screenshots from your product itself, see [Keep scree
 - A Promptless organization with a doc collection in a Git repository, and an active membership in that organization.
 - An MCP client that supports HTTP transport and OAuth sign-in, such as Claude Code.
 - A way for the agent to open your product and take screenshots, such as a browser tool.
-- A product account for the agent whose screens show no secrets or personal data.
+- A product account for the agent to sign in with. Choose one whose screens show what your docs show, as [Know the limits on captures](#know-the-limits-on-captures) describes.
 - `curl` on the machine where the agent runs, or another way for the agent to send a multipart HTTP POST.
 
 ## Connect your agent
@@ -67,19 +67,23 @@ To have Promptless capture screenshots from your product itself, see [Keep scree
   Screenshot checks are a pilot on their own server URLs, which can change. `https://api.gopromptless.ai/mcp` doesn't serve the screenshot tools.
 </Aside>
 
+### Choose a URL
+
 Choose the URL by what else the agent does for you:
 
-| URL                                                | Use it when                                                                                                                                                                                                                  |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `https://api.gopromptless.ai/mcp/with-screenshots` | The agent also starts and follows documentation tasks and works on suggestions. The URL serves every tool on `/mcp`, plus the screenshot tools.                                                                              |
-| `https://api.gopromptless.ai/mcp/only-screenshots` | The agent works only on screenshots. The URL serves the screenshot tools and the tools that follow the work a capture starts. The agent can't start other documentation tasks or change suggestions through this connection. |
+| URL                                                | Use it when                                                                                                                                                                                      |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `https://api.gopromptless.ai/mcp/with-screenshots` | The agent also starts and follows documentation tasks and works on suggestions. The URL serves every tool on `/mcp`, plus the screenshot tools.                                                  |
+| `https://api.gopromptless.ai/mcp/only-screenshots` | The agent works only on screenshots. The URL serves the screenshot tools and the tools that follow the tasks its captures start. It can't start other documentation tasks or change suggestions. |
 
-Promptless recommends `/mcp/with-screenshots`, unless your organization wants the agent limited to screenshot work. Each URL is a separate connection, so a token for `/mcp` doesn't work on either screenshot URL.
+Use `/mcp/with-screenshots` unless your organization wants the agent limited to screenshot work. Each URL is a separate connection, so a token for `/mcp` doesn't work on either screenshot URL.
 
-These steps connect Claude Code. Another MCP client can connect when it names the server URL as the OAuth resource it signs in to. Add an HTTP server with the screenshot URL in that client, then start its OAuth login.
+### Connect Claude Code
+
+These steps use `/mcp/with-screenshots`. For `/mcp/only-screenshots`, use that URL in step 2.
 
 <Steps>
-  1. Optional. If you already added a `promptless` server with `https://api.gopromptless.ai/mcp`, remove it, because `/mcp/with-screenshots` serves the same tools:
+  1. Optional. If you already added a server named `promptless`, remove it so the name is free. `/mcp/with-screenshots` serves every tool that `/mcp` serves.
 
      ```bash
      claude mcp remove promptless
@@ -91,26 +95,47 @@ These steps connect Claude Code. Another MCP client can connect when it names th
      claude mcp add --transport http promptless https://api.gopromptless.ai/mcp/with-screenshots
      ```
 
-  3. In Claude Code, run `/mcp` and select **promptless**. A browser tab opens to the Promptless approval page.
+  3. In Claude Code, run `/mcp` and select **promptless**. A browser tab opens to the consent page.
 
-  4. On the approval page, choose your organization, check the **Returns to** row as [Authorize in the browser](/docs/for-docs/connect/triggers/mcp#authorize-in-the-browser) describes, and select **Authorize as \{your email}**. The tab returns you to Claude Code.
+  4. On the consent page, choose your organization and check the **Returns to** row, as [Authorize in the browser](/docs/for-docs/connect/triggers/mcp#authorize-in-the-browser) describes.
+
+  5. Select **Authorize as \{your email}**. The tab returns you to Claude Code.
 </Steps>
 
-On `/mcp/only-screenshots`, the approval page lists what the agent can do there. It can see the images in your documentation repositories and the pages that show them, and record whether each screenshot still matches your product. It can also upload screenshots, and follow and reply to the work they start. The connection acts with your Promptless access in the organization you chose, and it lasts 90 days, like other [MCP connections](/docs/for-docs/reference/mcp-server#authentication).
+For another MCP client, add an HTTP server named `promptless` with the screenshot URL, then start the client's OAuth login. The client must request access for that exact URL. See [Other MCP clients](/docs/for-docs/connect/triggers/mcp#other-mcp-clients).
 
-To test the connection, enter this prompt in your client:
+On `/mcp/only-screenshots`, the consent page lists what the agent can do. It can see the images in your documentation repositories and the pages that show them. It can record whether each screenshot still matches your product, upload screenshots, and follow and reply to the tasks they start.
+
+On either URL, the connection acts with your Promptless access in the organization you chose. It lasts 90 days, like other [MCP connections](/docs/for-docs/reference/mcp-server#authentication).
+
+### Test the connection
+
+Enter this prompt in your client:
 
 ```text
 Which docs screenshots are due for a check?
 ```
 
-The agent calls `list_screenshots`, a read-only tool, and lists images from your doc collections with the pages that embed them. If a collection has never been scanned for images, the agent starts a scan. Ask again in a few minutes.
+The agent calls `list_screenshots`, a read-only tool. The connection works when the agent lists images from your doc collections with the pages that embed them. If a collection has never been scanned for images, the agent starts a scan. Ask again in a few minutes.
 
-## Check and replace screenshots
+## Know the limits on captures
 
 <Aside type="caution">
   Before the agent captures a screen, make sure the screen shows no secrets, tokens, or personal data. Promptless keeps the whole uncropped capture as the source of the docs image, and it can end up in public docs storage.
 </Aside>
+
+These limits apply to every check and every capture:
+
+| Limit          | What it means                                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Annotations    | Promptless doesn't draw highlights, boxes, or callouts. The agent draws them on the capture before it uploads it. |
+| File type      | PNG, JPEG, or WebP. Each upload link accepts the one type that the agent requested it for.                        |
+| Size           | 10 MB or less for each capture.                                                                                   |
+| Upload link    | Works for 15 minutes. After that, the agent requests a new link.                                                  |
+| Batch size     | Up to 10 captures in one submission. Promptless handles each submission as one task.                              |
+| Check validity | A `matches` verdict counts for 90 days, or until the image changes. The image is then due for a check again.      |
+
+## Check and replace screenshots
 
 <Steps>
   1. In your client, ask the agent to check the screenshots and to replace the ones that are out of date. Name a docs folder to limit the check to one product area. For example:
@@ -119,45 +144,32 @@ The agent calls `list_screenshots`, a read-only tool, and lists images from your
      Check the docs screenshots under docs/billing/ against the product, and replace any that are out of date.
      ```
 
-     When you ask only for a check, the agent records what it found and replaces nothing.
+     When you ask only for a check, the agent records what it found and replaces nothing. Approve the tool calls that your client asks about.
 
-  2. Approve each tool call that your client asks about.
+  2. If the agent relays a question from Promptless, answer it.
 
-  3. When the agent reports the review link and the docs PR link, review the docs PR as you would any Promptless PR. See [Review and edit Promptless PRs](/docs/for-docs/work-the-queue/reviewing-prs).
+  3. When the agent reports the link to the suggestion and the docs PR link, review the docs PR as you would any Promptless PR. See [Review and edit Promptless PRs](/docs/for-docs/work-the-queue/reviewing-prs).
 </Steps>
 
-### What the agent does
+### What the agent does after you ask
 
-The server gives the agent a `check-screenshots` skill that carries this workflow, so your request needs to name only the scope and whether to replace images.
+You don't run these steps. The agent does. The server gives it a `check-screenshots` skill that carries this workflow, so your request needs to name only the scope and whether to replace images.
 
 1. **Gets the images due for a check.** `list_screenshots` returns, oldest first, the images that a page embeds and that no recent check confirms. For each image it gives a preview link and the pages that embed it. Each page's title and alt text tell the agent what the image shows. Promptless rescans each repository for images daily. When a collection's scan is missing or out of date, the agent calls `refresh_screenshot_inventory` and lists again when the scan finishes.
 2. **Compares each image with the product.** The agent opens the same screen and judges what a reader would notice, such as layout, labels, controls, navigation, and the steps the page describes. It ignores differences that come from its account or the moment, such as sample data, names, and dates.
-3. **Records a verdict for each image.** `report_screenshot_checks` stores `matches`, `differs` with a note on what changed, or `capture_failed` when the agent couldn't reach the screen. The agent leaves out any image it didn't compare. A `matches` verdict counts for 90 days, or until the image changes, and the image then comes due again. A `capture_failed` verdict leaves the image due.
+3. **Records a verdict for each image.** `report_screenshot_checks` stores `matches`, `differs` with a note on what changed, or `capture_failed` when the agent couldn't reach the screen. The agent leaves out any image it didn't compare. A `capture_failed` verdict leaves the image due.
 4. **Captures and uploads each image that differs.** The agent captures the whole screen region at the size and state the old image shows, because Promptless crops it. When the old image has a highlight or callout, the agent draws it on the capture. `request_screenshot_upload` returns one signed upload link for each capture, with a `curl` command that uploads the file.
-5. **Hands the captures to Promptless.** `submit_screenshot_captures` sends the captures with instructions for each one, such as what it shows, what changed, and which image it replaces. For a screenshot your docs don't have yet, the instructions name the page and section. Promptless crops each capture, commits it in place of the image it replaces, and opens a docs PR.
-6. **Follows the work until it finishes.** `get_screenshot_task` reports progress and the links to review the change and its docs PR. If Promptless asks a question, the agent asks you and sends your answer with `answer_screenshot_task_question`. To add instructions while the work runs, tell the agent, and it sends them with `message_screenshot_task`.
+5. **Hands the captures to Promptless.** `submit_screenshot_captures` sends the captures with instructions for each one, such as what it shows, what changed, and which image it replaces. For a screenshot your docs don't have yet, the instructions name the page and section. Promptless crops each capture and opens a docs PR. It commits a capture at the path of the repository image it replaces. A capture for an image embedded by URL, or for a new image, follows your repository's image conventions.
+6. **Follows the task until it finishes.** `get_screenshot_task` reports progress, a link to the suggestion in the Promptless dashboard, and the docs PR link. If Promptless asks a question, the agent asks you and sends your answer with `answer_screenshot_task_question`. To add instructions while the task runs, tell the agent, and it sends them with `message_screenshot_task`.
 
-While the docs PR is open, the agent's next check skips the images it replaces. After the PR merges, the next scan finds the new images, and they're due for a check after 90 days.
-
-## Prepare captures that Promptless can use
-
-Promptless works only with what the agent uploads, so check these limits before the agent captures:
-
-| Limit       | What to do                                                                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Annotations | Promptless doesn't draw highlights, boxes, or callouts on a capture. Draw them on the capture before you upload it.                         |
-| Privacy     | Keep secrets, tokens, and personal data out of the frame. The uncropped capture is kept as the image's source and can be publicly readable. |
-| File type   | Upload PNG, JPEG, or WebP. Each upload link accepts the one type that the agent requested it for.                                           |
-| Size        | Keep each capture at 10 MB or less.                                                                                                         |
-| Link expiry | Upload within 15 minutes of requesting the link. After that, request a new link.                                                            |
-| Batch size  | Hand over up to 10 captures at a time. Promptless handles each batch as one piece of work.                                                  |
+While the docs PR is open, the next check skips the repository images it replaces. After the PR merges, the next scan finds each replacement, and it's due for a check 90 days after the merge.
 
 ## Troubleshoot screenshot checks
 
 <details>
   <summary>The agent has no screenshot tools</summary>
 
-  The client is connected to a URL that doesn't serve them, such as `https://api.gopromptless.ai/mcp`. Connect to a screenshot URL as [Connect your agent](#connect-your-agent) describes, then start a new conversation so the client loads the new tool list.
+  The client is connected to a URL that doesn't serve the screenshot tools. Reconnect as [Connect your agent](#connect-your-agent) describes, then start a new conversation so the client loads the new tool list.
 </details>
 
 <details>
@@ -169,8 +181,10 @@ Promptless works only with what the agent uploads, so check these limits before 
 <details>
   <summary>An upload fails, or Promptless rejects a capture</summary>
 
-  Promptless rejects a capture that's missing, larger than 10 MB, or not an image of the type its link was requested for. It then starts no work for that batch. The rejection names the capture. An upload link also stops working 15 minutes after the agent requests it. Ask the agent to request new links and upload the capture again.
+  Promptless rejects a capture that's missing, larger than 10 MB, or not an image of the type its link was requested for. It then starts no task for that submission. The rejection names the capture. An upload link also stops working 15 minutes after the agent requests it. Ask the agent to request new links and upload the capture again.
 </details>
+
+For sign-in problems, or a connection to the wrong organization, see [MCP triggers troubleshooting](/docs/for-docs/connect/triggers/mcp#troubleshooting).
 
 ## See also
 
