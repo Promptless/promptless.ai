@@ -1,0 +1,185 @@
+---
+title: "Example: Review your docs assistant's questions every day"
+description: Teach Promptless a daily schedule that checks the questions readers asked your docs site's AI assistant against your docs, opens suggestions for doc gaps, and files product problems as Jira issues.
+id: for-docs-get-the-most-out-teach-promptless-a-custom-task-assistant-questions-review
+slug: docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/assistant-questions-review
+type: how-to
+tags:
+  - get-the-most-out
+  - guide
+keywords:
+  - AI assistant questions
+  - Ask AI
+  - chatbot conversations
+  - unanswered questions
+  - reader sentiment
+  - Mintlify
+  - GitBook
+  - daily schedule trigger
+language: en
+audiences:
+  - aud-scaleup-docs-team
+  - aud-enterprise-docs-team
+intent: set up a daily schedule trigger and workflow so Promptless checks the previous day's docs assistant questions against the docs, opens doc-gap suggestions, and files product problems in Jira
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - integration:gitbook
+  - integration:mintlify
+concepts:
+  - custom task
+  - schedule
+  - analytics
+  - documentation gaps
+prerequisites:
+  - for-docs-get-the-most-out-docs-platform-analytics
+related-pages:
+  - for-docs-get-the-most-out-teach-promptless-a-custom-task
+  - for-docs-get-the-most-out-teach-promptless-a-custom-task-search-terms-review
+  - for-docs-connect-triggers-schedule
+  - for-docs-reference-integrations-atlassian
+risks:
+  - privileged
+  - open-world
+sample-questions:
+  - How do I have Promptless review my docs assistant's conversations every day?
+  - Can Promptless find the questions my AI assistant answered vaguely?
+  - Can Promptless file a Jira issue when a reader's question points to a product bug?
+  - Can Promptless read my Mintlify or GitBook assistant's answers?
+sidebar:
+  hidden: false
+  order: 38
+  label: "Example: Daily assistant review"
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+## Overview
+
+When readers ask your docs site's AI assistant a question, they tell you in their own words what they came to the docs for. A question the docs don't answer is a doc gap. A reader who reports an error the docs say shouldn't happen points to a product problem. Each conversation is one reader's need, so a single question can be worth acting on. A daily review catches a gap while the product change behind it is still recent.
+
+This example teaches Promptless to review the previous day's assistant questions every morning. It follows the process in [Teach Promptless a custom task](/docs/for-docs/get-the-most-out/teach-promptless-a-custom-task), pairing a written workflow with a schedule trigger. Promptless reads the questions through your Mintlify Analytics or GitBook Analytics connection and checks each one against your docs source. It opens a suggestion for each doc gap and a Jira issue for each product problem.
+
+Each platform reports its assistant questions differently, which changes what the workflow can judge:
+
+| Platform | What Promptless reads about the assistant's questions                                                                                                                       |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mintlify | Each question as the reader typed it, and whether the assistant marked it answered. The reader's rating of the answer. The page where the conversation started.             |
+| GitBook  | GitBook's grouped version of each question, and readers' ratings of its answers. How many answers GitBook judged as resolving it, partly resolving it, or not resolving it. |
+
+Neither platform reports the assistant's answer text or the pages it cited. The workflow checks whether your docs answer each question. It also catches a question the assistant marked answered that your docs don't answer. The assistant may have hedged or sent the reader to support. Fluid Topics reports no assistant questions. On a Fluid Topics portal, review search terms instead. See [Example: Review your docs search terms every month](/docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/search-terms-review).
+
+<Aside type="tip">
+  Try the review once before you schedule it. In Slack, Microsoft Teams, or the [dashboard](https://app.gopromptless.ai/new-task), ask: "@Promptless which of yesterday's docs assistant questions do our docs not answer?" When the result is useful, reply in the same conversation: "Run this every morning at 9am." Promptless adds the workflow and the schedule trigger for you.
+
+  See [Ask Promptless to update your configuration](/docs/for-docs/get-the-most-out/ask-promptless-to-update-config).
+</Aside>
+
+## Before you start
+
+- Mintlify Analytics or GitBook Analytics, connected to Promptless. See [Connect your docs platform](/docs/for-docs/get-the-most-out/docs-platform-analytics#connect-your-docs-platform).
+- A doc collection that holds the source of the docs your site publishes, so Promptless can check each question against it.
+- To file product problems, Atlassian connected to Promptless and a Jira project for the issues. See [Create a Jira issue on request](/docs/for-docs/reference/integrations/atlassian#create-a-jira-issue-on-request).
+- An admin role in your Promptless organization, to edit the Knowledge Base and Configuration page. Alternatively, ask Promptless in Slack, Microsoft Teams, or the [dashboard](https://app.gopromptless.ai/new-task) to make the edits for you.
+
+## Write the workflow
+
+The workflow tells Promptless which questions to read, how to sort them, and what to open for each kind.
+
+<Steps>
+  1. In your [Agent Knowledge Base](/docs/for-docs/get-the-most-out/agent-knowledge-base), create a workflow file under `doc_workflow/`. For example, name it `doc_workflow/assistant-questions-review.md`.
+
+  2. Write the workflow body. Adapt this example to your docs and your Jira project:
+
+     ```markdown
+     # Daily docs assistant review
+
+     When the daily docs assistant review schedule runs:
+
+     1. Read all docs assistant questions from the previous UTC day,
+        including the unanswered and poorly rated ones.
+
+     2. Don't rely on the assistant's own answered status. For each question
+        about our product, search our docs for its subject, synonyms, and
+        product names, and decide whether the docs answer it.
+
+     3. Sort each question:
+
+        - **Doc gap:** no page answers it, readers can't find the page that
+          does, or the page that answers it is wrong or unclear. Open a
+          suggestion, and group questions about the same subject into one
+          suggestion.
+        - **Product problem:** the reader describes an error or behavior that
+          our docs say shouldn't happen, and the docs are correct. Create an
+          issue in the Jira project PROD. You may create Jira issues in PROD
+          for this workflow.
+        - **Neither:** leave it.
+
+     4. Rank doc gaps by reader impact. A question that several readers
+        asked, that a reader rated negatively, or that a reader worded in
+        frustration ranks higher.
+
+     5. Quote only the words of a question that identify the gap. Leave out
+        names, email addresses, and account details.
+     ```
+
+  3. In `PROMPTLESS.md`, add an "If, then" hook that points to the workflow:
+
+     ```text
+     If the daily docs assistant review schedule runs, then follow the workflow in `doc_workflow/assistant-questions-review.md`.
+     ```
+
+  4. Select **Save** on each file. You can also ask Promptless to make these edits, and it commits them for you.
+</Steps>
+
+When Atlassian is connected as a person and not as a service account, keep the sentence that permits Jira issues in `PROD`. Promptless creates an issue as that person only when your Knowledge Base or the request permits it. Before it creates an issue, Promptless searches the project for an issue that already covers the problem. When it finds one, it reuses that issue.
+
+## Add the schedule trigger
+
+<Steps>
+  1. On the [Configuration page](https://app.gopromptless.ai/configuration), open the **Triggers** tab.
+
+  2. Select **Add an automatic or scheduled trigger**. Under **On a schedule**, select **A recurring schedule**.
+
+  3. Under **When should Promptless run?**, select **Every day at 9am**.
+
+  4. Under **In which timezone?**, choose your timezone.
+
+  5. Under **What should Promptless do each time?**, enter a short pointer to the workflow file. For example: "Follow the daily docs assistant review workflow in doc\_workflow/assistant-questions-review\.md."
+
+  6. Select **Add trigger**.
+</Steps>
+
+In `promptless.yaml`, the trigger looks like this:
+
+```yaml
+triggers:
+  assistant-questions-review:
+    trigger_type: schedule
+    match:
+      - cron: "0 9 * * *"
+        timezone: America/Los_Angeles   # optional; defaults to UTC
+    instructions: |
+      Follow the daily docs assistant review workflow in
+      doc_workflow/assistant-questions-review.md.
+```
+
+For every schedule option, see [Schedule triggers](/docs/for-docs/connect/triggers/schedule).
+
+## Check what each daily run produced
+
+Each run's suggestions appear in your review queue, and Promptless announces them in the notification channel your [policies](/docs/for-docs/tune/notifications) set. When your policies turn on automatic PR creation, each suggestion also opens a docs PR. Product problems appear as issues in the Jira project your workflow names. A day with no questions worth acting on ends with no suggestion and no notification.
+
+If Promptless can't read the analytics, for example because the key or token stopped working, it sends an escalation instead. Set an [escalation channel](/docs/for-docs/tune/notifications#escalation-channel) to catch a broken connection. To fix the connection, see [Troubleshooting](/docs/for-docs/get-the-most-out/docs-platform-analytics#troubleshooting).
+
+## Example
+
+Your docs site runs on Mintlify. On Tuesday, three readers ask the assistant how to rotate a webhook signing secret. Mintlify marks two of the questions answered, and one reader rates the answer negatively. A fourth reader writes that exporting a report fails with a server error, even though the "Export reports" page describes the steps correctly.
+
+At 9am on Wednesday, the run finds that the "Webhooks" page in your doc collection never mentions rotating a secret. It opens one suggestion that adds a rotation procedure to the page and cites the three questions as its reader evidence. It also creates a Jira issue in `PROD` for the export error. The issue describes the failure the reader reported and links the "Export reports" page.
+
+## See also
+
+- [Find documentation gaps with your docs platform's analytics](/docs/for-docs/get-the-most-out/docs-platform-analytics), for what Promptless reads from each platform and how it classifies gaps
+- [Example: Review your docs search terms every month](/docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/search-terms-review), for the same pattern with search data
+- [Customize notifications](/docs/for-docs/tune/notifications), to route suggestion alerts and problem alerts to separate channels
