@@ -235,6 +235,7 @@ export default defineConfig({
                     { label: 'Keep screenshots current', slug: 'docs/for-docs/get-the-most-out/screenshots' },
                     { label: 'Pay down docs debt', slug: 'docs/for-docs/get-the-most-out/pay-down-docs-debt' },
                     { label: 'Doc gaps from docs analytics', slug: 'docs/for-docs/get-the-most-out/docs-platform-analytics' },
+                    { label: 'Pylon doc gaps', slug: 'docs/for-docs/get-the-most-out/pylon-support-issues' },
                     { label: 'Localized docs', slug: 'docs/for-docs/get-the-most-out/localization' },
                     { label: 'Changelogs & release notes', slug: 'docs/for-docs/get-the-most-out/release-notes' },
                     { label: 'Passive channel listening', slug: 'docs/for-docs/get-the-most-out/passive-channel-listening' },
@@ -366,8 +367,8 @@ export default defineConfig({
             },
           ],
           {
-            // Generated OpenAPI pages and hidden self-hosting pages belong to
-            // Promptless for Docs even though autogenerate cannot discover them.
+            // Generated OpenAPI pages belong to Promptless for Docs even though
+            // autogenerate cannot discover them.
             // The referral program page stays out of the nav (sidebar.hidden)
             // but renders with the Promptless for Docs sidebar.
             topics: {
@@ -377,8 +378,6 @@ export default defineConfig({
                 '/docs/for-docs/audit/model-provider-keys',
                 '/docs/for-docs/api',
                 '/docs/for-docs/api/**/*',
-                '/docs/for-docs/security/self-hosting',
-                '/docs/for-docs/security/self-hosting/**/*',
                 // Out of the nav (ADR adrs/0007) but still in the Promptless for Docs topic.
                 '/docs/for-docs/reference/integrations',
                 '/docs/for-docs/reference/integrations/**/*',
