@@ -233,8 +233,10 @@ export default defineConfig({
                   // Same explicit-subgroup pattern as Connect and Reference above.
                   items: [
                     { label: 'Keep screenshots current', slug: 'docs/for-docs/get-the-most-out/screenshots' },
+                    { label: 'Screenshots with your agent', slug: 'docs/for-docs/get-the-most-out/screenshots-with-your-agent' },
                     { label: 'Pay down docs debt', slug: 'docs/for-docs/get-the-most-out/pay-down-docs-debt' },
                     { label: 'Fluid Topics doc gaps', slug: 'docs/for-docs/get-the-most-out/fluid-topics-analytics' },
+                    { label: 'Pylon doc gaps', slug: 'docs/for-docs/get-the-most-out/pylon-support-issues' },
                     { label: 'Localized docs', slug: 'docs/for-docs/get-the-most-out/localization' },
                     { label: 'Changelogs & release notes', slug: 'docs/for-docs/get-the-most-out/release-notes' },
                     { label: 'Passive channel listening', slug: 'docs/for-docs/get-the-most-out/passive-channel-listening' },
