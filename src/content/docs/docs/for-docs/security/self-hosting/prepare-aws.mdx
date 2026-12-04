@@ -1,0 +1,672 @@
+---
+title: Prepare AWS for self-hosted Promptless
+description: Provision the EKS cluster, PostgreSQL database, S3 buckets, Bedrock role, Clerk application, GitHub App, and Kubernetes Secrets that the self-hosted Promptless for Docs chart needs.
+id: for-docs-security-self-hosting-prepare-aws
+slug: docs/for-docs/security/self-hosting/prepare-aws
+type: how-to
+tags:
+  - security
+  - deployment
+keywords:
+  - self-hosted Promptless prerequisites
+  - EKS cluster
+  - eksctl
+  - AWS Load Balancer Controller
+  - PostgreSQL 17
+  - Amazon Bedrock inference profiles
+  - GitHub App manifest
+  - Clerk Organizations
+  - Amazon ECR mirror
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: provision the AWS resources, app registrations, and Kubernetes Secrets that self-hosted Promptless for Docs needs before the first Helm install
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+  - cloud:aws
+concepts:
+  - self-hosting
+  - kubernetes
+  - postgresql
+  - object storage
+  - github app
+prerequisites:
+  - for-docs-security-self-hosting
+next-steps:
+  - for-docs-security-self-hosting-install
+related-pages:
+  - for-docs-reference-self-hosting-configuration
+  - for-docs-security-self-hosting-connect-slack
+risks:
+  - cost-incurring
+  - privileged
+  - open-world
+sample-questions:
+  - What do I need to provision before installing self-hosted Promptless for Docs?
+  - How do I mirror the self-hosted Promptless images into my own ECR?
+  - Which PostgreSQL roles and grants does self-hosted Promptless need?
+  - Which GitHub App permissions does self-hosted Promptless request?
+  - Which Kubernetes Secrets does the self-hosted Promptless chart read?
+sidebar:
+  label: Prepare AWS
+  order: 1
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+## Overview
+
+The Helm chart for self-hosted Promptless for Docs installs only Kubernetes workloads. It reads its configuration and credentials from objects that already exist in the namespace. Before the first install, your platform team provisions those objects and the AWS resources behind them. Promptless builds your dashboard image for your hostnames and Clerk application, so you choose those first and send them with your release request. While Promptless prepares the release, you build the cluster, database, storage, and model access. You then register your GitHub App and create the Secrets the chart reads. For how the parts fit together, see [Self-hosted Promptless for Docs](/docs/for-docs/security/self-hosting).
+
+<Aside type="note" title="Pilot">
+  Self-hosted Promptless for Docs is in a pilot for Enterprise customers that Promptless approves. [Contact us](mailto\:hello@gopromptless.ai) to request access.
+</Aside>
+
+## Before you begin
+
+Install these tools on the operator's machine:
+
+- AWS CLI v2, eksctl, kubectl, and Helm
+- crane and yq v4, to copy and retarget the release images
+- jq, Python 3, and OpenSSL
+
+Arrange this access:
+
+- Administrator access to the AWS account that hosts the installation, with model access to Claude Opus, Sonnet, and Haiku in Amazon Bedrock.
+- An owner of the GitHub.com organization that holds your source, docs, and Knowledge Base repositories.
+- Administrator access to a Clerk account.
+- A private Knowledge Base repository in that GitHub organization, with a `main` branch.
+
+## Choose names for the installation
+
+Several resources embed the installation's names, so choose them before you start:
+
+| Name               | Example                   | Where it's used                                                                                                                              |
+| ------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Namespace          | `promptless-docs`         | Every Kubernetes object, and the Bedrock role's trust policy                                                                                 |
+| Helm release       | `docs`                    | Object names and the Bedrock role's trust policy. Use `docs`, which the kit's commands and templates assume.                                 |
+| AWS Region         | `us-east-2`               | The cluster, buckets, database, and certificates                                                                                             |
+| Dashboard hostname | `docs.example.com`        | The dashboard image, the GitHub App, and the optional Slack app                                                                              |
+| API hostname       | `api.docs.example.com`    | The dashboard image and the GitHub App's sign-in callback                                                                                    |
+| Webhook hostname   | `hooks.docs.example.com`  | GitHub App and Slack event delivery                                                                                                          |
+| Bucket prefix      | `example-promptless-docs` | The three bucket names. It must be globally unique, 3 to 50 lowercase letters, digits, or hyphens, and start and end with a letter or digit. |
+
+The webhook hostname is public, because GitHub delivers events to it. The dashboard and API hostnames accept connections only from IPv4 addresses that you list at install time.
+
+Set these shell variables in the shell you use for the whole page:
+
+```bash
+export AWS_REGION=us-east-2
+export NAMESPACE=promptless-docs
+export CLUSTER_NAME=promptless-docs
+export DASHBOARD_ORIGIN=https://docs.example.com
+export API_ORIGIN=https://api.docs.example.com
+export WEBHOOK_ORIGIN=https://hooks.docs.example.com
+export BUCKET_PREFIX=example-promptless-docs
+export STATE_DIR="$HOME/.config/promptless/docs"
+umask 077
+mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"
+```
+
+`STATE_DIR` holds the cluster configuration, kubeconfig, and credential files on the operator's machine. Keep it outside Git.
+
+## Create the Clerk application
+
+Dashboard users sign in through a Clerk application that your organization owns, and the runtime checks their membership in a Clerk organization. Create the application before you request the release, because Promptless builds its publishable key into your dashboard image.
+
+<Steps>
+  1. In the Clerk Dashboard, create an application for this installation only.
+
+  2. In the application's settings, turn on **Organizations**.
+
+  3. On the **API keys** page, copy the publishable key. You send it to Promptless in the next section.
+
+  4. On the same page, save the secret key in your secret manager. The dashboard and the runtime both use it.
+
+  5. Save the application's public key for session verification, in PEM format, in your secret manager. The runtime verifies dashboard sessions with it.
+</Steps>
+
+## Request the release
+
+Promptless delivers each release through an AWS IAM download role that only your importer can assume. The importer is the IAM role in your account that your operators use to download releases.
+
+<Steps>
+  1. Choose or create the importer role in the installation's AWS account.
+
+  2. Send Promptless your dashboard origin, API hostname, and Clerk publishable key, with your AWS account ID and the importer role's ARN.
+
+  3. Wait for the release handoff. It contains the download role ARN, its Region, the kit bucket, the release version, and the digests of the runtime and dashboard images.
+
+  4. Save this policy as `download-policy.json`, with the download role ARN from the handoff:
+
+     ```json title="download-policy.json"
+     {
+       "Version": "2012-10-17",
+       "Statement": [
+         {
+           "Effect": "Allow",
+           "Action": "sts:AssumeRole",
+           "Resource": "<download-role-arn>"
+         }
+       ]
+     }
+     ```
+
+  5. Attach the policy to the importer role:
+
+     ```bash
+     aws iam put-role-policy --role-name <importer-role-name> \
+       --policy-name PromptlessDocsDownload --policy-document file://download-policy.json
+     ```
+</Steps>
+
+The dashboard image works only with the hostnames and Clerk application it was built for. If you change any of them later, ask Promptless for a new build.
+
+## Download the kit and mirror the images
+
+The installation runs from copies of the release images in your own Amazon ECR. The kit archive `promptless-docs-<version>.tar.gz` contains the Helm chart, the image references in `images.yaml`, an example values file, and the helper scripts and templates that this guide uses.
+
+You need an AWS CLI profile for the importer role and a profile that can push to ECR repositories in your account. This procedure calls them `<importer-profile>` and `<publisher-profile>`.
+
+<Steps>
+  1. Add a `docs-download` profile to `~/.aws/config` with the values from the handoff:
+
+     ```ini title="~/.aws/config"
+     [profile docs-download]
+     role_arn = <download-role-arn>
+     source_profile = <importer-profile>
+     region = <release-region>
+     ```
+
+  2. Create the two mirror repositories in your registry:
+
+     ```bash
+     aws --profile <publisher-profile> ecr create-repository --region "$AWS_REGION" --repository-name promptless-docs/runtime
+     aws --profile <publisher-profile> ecr create-repository --region "$AWS_REGION" --repository-name promptless-docs/dashboard
+     ```
+
+  3. In a new, empty working directory, set the handoff values and the mirror repository URIs. Each digest includes its `sha256:` prefix.
+
+     ```bash
+     version=<version>
+     bucket=<kit-bucket>
+     release_region=<release-region>
+     runtime_digest=<runtime-digest>
+     dashboard_digest=<dashboard-digest>
+     runtime_mirror=<account-id>.dkr.ecr.$AWS_REGION.amazonaws.com/promptless-docs/runtime
+     dashboard_mirror=<account-id>.dkr.ecr.$AWS_REGION.amazonaws.com/promptless-docs/dashboard
+     ```
+
+  4. Download the kit and its checksum, and verify the archive:
+
+     ```bash
+     kit="promptless-docs-$version.tar.gz"
+     for file in "$kit" "$kit.sha256"; do
+       aws --profile docs-download s3api get-object --bucket "$bucket" \
+         --key "releases/$version/$file" "$file" >/dev/null
+     done
+     shasum -a 256 -c "$kit.sha256"
+     ```
+
+     The check prints `promptless-docs-<version>.tar.gz: OK`. Stop if it reports a mismatch.
+
+  5. Extract the kit and check that its image references match the handoff digests:
+
+     ```bash
+     tar -xzf "$kit"
+     cd "promptless-docs-$version"
+     runtime=$(yq -r '.runtimeImage' images.yaml)
+     dashboard=$(yq -r '.browser.dashboardImage' images.yaml)
+     test "${runtime##*@}" = "$runtime_digest"
+     test "${dashboard##*@}" = "$dashboard_digest"
+     ```
+
+     Stop if either `test` command fails.
+
+  6. Sign in to the release registry and your registry:
+
+     ```bash
+     aws --profile docs-download ecr get-login-password --region "$release_region" | \
+       crane auth login "${runtime%%/*}" --username AWS --password-stdin
+     aws --profile <publisher-profile> ecr get-login-password --region "$AWS_REGION" | \
+       crane auth login "${runtime_mirror%%/*}" --username AWS --password-stdin
+     ```
+
+  7. Copy both images, and confirm that the mirrored digests match:
+
+     ```bash
+     crane copy "$runtime" "$runtime_mirror:$version"
+     crane copy "$dashboard" "$dashboard_mirror:$version"
+     test "$(crane digest "$runtime_mirror:$version")" = "${runtime##*@}"
+     test "$(crane digest "$dashboard_mirror:$version")" = "${dashboard##*@}"
+     ```
+
+  8. Write `mirror-images.yaml`, which points the chart at your mirrors by digest:
+
+     ```bash
+     export mirrored_runtime="$runtime_mirror@${runtime##*@}"
+     export mirrored_dashboard="$dashboard_mirror@${dashboard##*@}"
+     yq '.runtimeImage = strenv(mirrored_runtime) |
+         .browser.dashboardImage = strenv(mirrored_dashboard)' images.yaml > mirror-images.yaml
+     ```
+</Steps>
+
+Run the rest of this guide and the [Helm installation](/docs/for-docs/security/self-hosting/install) from the extracted `promptless-docs-<version>` directory.
+
+## Create the EKS cluster
+
+The kit's eksctl configuration, `tools/self-hosted-docs/cluster.yaml`, creates a dedicated VPC with one NAT gateway and an EKS control plane. Its public API endpoint accepts only the address you give it. It also creates an IAM OIDC provider for workload identity and two managed node groups on private subnets:
+
+| Node group    | Instances                                                          | Runs                                                                      |
+| ------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `system`      | Two `m5.large` nodes                                               | The runtime, the dashboard, the migration Job, and maintenance CronJobs   |
+| `job-runners` | Up to three `m5.xlarge` nodes with 80 GiB disks, starting with one | Agent Jobs only. Nodes carry the `workload=job-runners:NoSchedule` taint. |
+
+Both node groups turn off IMDSv1 and block pod access to the instance metadata service.
+
+<Steps>
+  1. Set the IPv4 address, as a `/32`, from which operators reach the Kubernetes API:
+
+     ```bash
+     export OPERATOR_CIDR=203.0.113.10/32
+     ```
+
+  2. Write the cluster configuration with your cluster name, Region, operator address, and a VPC CIDR that doesn't overlap your other networks:
+
+     ```bash
+     export VPC_CIDR=10.84.0.0/16
+     yq '.metadata.name = strenv(CLUSTER_NAME) | .metadata.region = strenv(AWS_REGION) |
+         .vpc.cidr = strenv(VPC_CIDR) | .vpc.publicAccessCIDRs = [strenv(OPERATOR_CIDR)]' \
+       tools/self-hosted-docs/cluster.yaml > "$STATE_DIR/cluster.yaml"
+     ```
+
+  3. Create the cluster and write its kubeconfig to a dedicated file:
+
+     ```bash
+     eksctl create cluster --config-file "$STATE_DIR/cluster.yaml" --kubeconfig "$STATE_DIR/kubeconfig"
+     ```
+
+  4. Point kubectl and Helm at the new cluster:
+
+     ```bash
+     export KUBECONFIG="$STATE_DIR/kubeconfig"
+     ```
+
+  5. List the nodes with their workload label:
+
+     ```bash
+     kubectl get nodes -L workload
+     ```
+
+     The output shows two nodes without a label and one node labeled `job-runners`.
+
+  6. Grant the node groups' IAM role pull access to the two mirror repositories, if it doesn't have it.
+</Steps>
+
+The cluster, NAT gateway, load balancers, and database incur charges while they run. To remove an installation, uninstall the Helm release and wait for its load balancers to disappear. Then delete the database and its security group, and run `eksctl delete cluster --config-file "$STATE_DIR/cluster.yaml" --wait`. GitHub repositories and app registrations stay until you delete them.
+
+## Install the load balancer controller and create the namespace
+
+The chart's Ingresses use the `alb` IngressClass of the AWS Load Balancer Controller. The controller creates one Application Load Balancer for webhooks and one for the dashboard. In a namespace that carries its label, it also injects pod readiness gates. During a rollout, the gates keep the old runtime pod serving until its replacement is healthy.
+
+<Steps>
+  1. Install the controller with the [AWS Load Balancer Controller Helm instructions](https://docs.aws.amazon.com/eks/latest/userguide/lbc-helm.html). Give it the cluster's Region, VPC, and an IAM role for its service account.
+
+  2. Check that the controller Deployment is available:
+
+     ```bash
+     kubectl get deployment aws-load-balancer-controller --namespace kube-system
+     ```
+
+  3. Check that the `alb` IngressClass exists:
+
+     ```bash
+     kubectl get ingressclass alb
+     ```
+
+  4. Create the installation namespace:
+
+     ```bash
+     kubectl create namespace "$NAMESPACE"
+     ```
+
+  5. Label the namespace for readiness gate injection:
+
+     ```bash
+     kubectl label namespace "$NAMESPACE" elbv2.k8s.aws/pod-readiness-gate-inject=enabled --overwrite
+     ```
+</Steps>
+
+## Create the PostgreSQL database
+
+The installation needs a dedicated PostgreSQL 17 database with the `pgcrypto` and `pg_stat_statements` extensions. Two login roles connect to it:
+
+- The migration role owns the database and runs the schema migrations. Migrations create extensions, schemas, and roles, so this role needs `CREATEROLE`.
+- The application role reads and writes data and owns nothing.
+
+The commands below connect through a PostgreSQL connection service for your database administrator, such as an entry in `~/.pg_service.conf`. The service keeps the password out of the command line. Set `DB_ADMIN_SERVICE` to its name, such as `export DB_ADMIN_SERVICE=docs-admin`. The examples name the roles `docs_migrator` and `docs_app`, and the database `docs`.
+
+<Steps>
+  1. Create a PostgreSQL 17 instance, such as Amazon RDS for PostgreSQL, in the cluster VPC's private subnets.
+
+  2. Allow inbound PostgreSQL traffic to the instance from both node groups. Agent Jobs on the runner nodes also connect to the database.
+
+  3. Check that `pg_stat_statements` is preloaded:
+
+     ```bash
+     psql "service=$DB_ADMIN_SERVICE" -XAt -c 'SHOW shared_preload_libraries'
+     ```
+
+     If the output doesn't include `pg_stat_statements`, add it to the instance's parameter group and restart the instance.
+
+  4. Create the roles and the database:
+
+     ```bash
+     psql "service=$DB_ADMIN_SERVICE" -X -v ON_ERROR_STOP=1 <<'SQL'
+     CREATE ROLE docs_migrator LOGIN CREATEROLE;
+     CREATE ROLE docs_app LOGIN;
+     GRANT docs_migrator TO CURRENT_USER;
+     CREATE DATABASE docs OWNER docs_migrator;
+     SQL
+     ```
+
+     The administrator's membership in `docs_migrator` lets it create the database for that owner and set default privileges for it in step 7.
+
+  5. Set each role's password at the prompt, so the passwords stay out of shell history:
+
+     ```bash
+     psql "service=$DB_ADMIN_SERVICE" -X -c '\password docs_migrator'
+     psql "service=$DB_ADMIN_SERVICE" -X -c '\password docs_app'
+     ```
+
+  6. Create both extensions in the new database:
+
+     ```bash
+     psql "service=$DB_ADMIN_SERVICE dbname=docs" -X -v ON_ERROR_STOP=1 <<'SQL'
+     CREATE EXTENSION IF NOT EXISTS pgcrypto;
+     CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public;
+     SQL
+     ```
+
+  7. Grant the application role access to the tables and sequences in the `public` schema, including those that later migrations create:
+
+     ```bash
+     psql "service=$DB_ADMIN_SERVICE dbname=docs" -X -v ON_ERROR_STOP=1 \
+       -v migration_role=docs_migrator -v app_role=docs_app <<'SQL'
+     BEGIN;
+     GRANT USAGE ON SCHEMA public TO :"app_role";
+     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"app_role";
+     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"app_role";
+     ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
+       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"app_role";
+     ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
+       GRANT USAGE, SELECT ON SEQUENCES TO :"app_role";
+     COMMIT;
+     SQL
+     ```
+
+  8. Download the regional CA bundle that verifies the database certificate:
+
+     ```bash
+     curl -fsSL -o "$STATE_DIR/ca.pem" \
+       "https://truststore.pki.rds.amazonaws.com/$AWS_REGION/$AWS_REGION-bundle.pem"
+     ```
+</Steps>
+
+The default privileges in step 7 cover objects that `docs_migrator` creates in `public`. The chart's migration Job grants the application role access to the `screenshots_service` schema after each migration. The application role gets no access to the audit schema. Run the step 7 block again before each upgrade.
+
+## Create the buckets and Bedrock role
+
+Two CloudFormation templates in the kit create the installation's storage and model access. `bedrock-role.yaml` creates one IAM role that three of the chart's service accounts assume through the cluster's OIDC provider. The role can invoke only the inference profiles you pass to it. `storage.yaml` creates the three buckets and gives the same role access to them.
+
+A US cross-region inference profile can route each request to any US Region it lists. Confirm that your organization approves every listed destination for repository content.
+
+<Steps>
+  1. Set the Region where the installation invokes Bedrock, which must be a US Region:
+
+     ```bash
+     export BEDROCK_REGION=us-east-2
+     export PROFILES="us.anthropic.claude-opus-5-5 us.anthropic.claude-sonnet-5-5 us.anthropic.claude-haiku-5-5"
+     ```
+
+  2. Inspect each profile, and review the Regions of the model ARNs it lists:
+
+     ```bash
+     for profile in $PROFILES; do
+       aws bedrock get-inference-profile --region "$BEDROCK_REGION" --inference-profile-identifier "$profile" \
+         --query '{profile:inferenceProfileArn,targets:models[].modelArn}'
+     done
+     ```
+
+  3. Collect the profile ARNs and the foundation model ARNs as comma-separated lists:
+
+     ```bash
+     PROFILE_ARNS=$(for profile in $PROFILES; do
+       aws bedrock get-inference-profile --region "$BEDROCK_REGION" --inference-profile-identifier "$profile" \
+         --query inferenceProfileArn --output text
+     done | paste -sd, -)
+     MODEL_ARNS=$(for profile in $PROFILES; do
+       aws bedrock get-inference-profile --region "$BEDROCK_REGION" --inference-profile-identifier "$profile" \
+         --query 'models[].modelArn' --output text
+     done | tr '\t' '\n' | sort -u | paste -sd, -)
+     ```
+
+  4. Deploy the role stack with your namespace and the `docs` release name:
+
+     ```bash
+     issuer=$(aws eks describe-cluster --name "$CLUSTER_NAME" --query cluster.identity.oidc.issuer --output text)
+     aws cloudformation deploy --stack-name promptless-docs-bedrock \
+       --template-file tools/self-hosted-docs/bedrock-role.yaml --capabilities CAPABILITY_IAM \
+       --parameter-overrides IssuerHostPath="${issuer#https://}" Namespace="$NAMESPACE" Release=docs \
+       Profiles="$PROFILE_ARNS" FoundationModels="$MODEL_ARNS"
+     ```
+
+  5. Read the role ARN. You set it as `jobs.bedrockRoleArn` when you [turn on agent jobs](/docs/for-docs/security/self-hosting/install#turn-on-agent-jobs).
+
+     ```bash
+     role=$(aws cloudformation describe-stacks --stack-name promptless-docs-bedrock \
+       --query 'Stacks[0].Outputs[?OutputKey==`RoleArn`].OutputValue | [0]' --output text)
+     echo "$role"
+     ```
+
+  6. Deploy the storage stack, which attaches its bucket policy to that role:
+
+     ```bash
+     aws cloudformation deploy --stack-name promptless-docs-storage \
+       --template-file tools/self-hosted-docs/storage.yaml --capabilities CAPABILITY_IAM \
+       --parameter-overrides BucketPrefix="$BUCKET_PREFIX" SupervisorRoleName="${role##*/}"
+     ```
+</Steps>
+
+The role trusts the `docs-web`, `docs-runner`, and `docs-runner-aws` service accounts in your namespace. The storage stack creates these buckets:
+
+| Bucket                        | Holds                      | Versioning |
+| ----------------------------- | -------------------------- | ---------- |
+| `<bucket-prefix>-assets`      | Doc assets, such as images | On         |
+| `<bucket-prefix>-attachments` | Files attached to requests | On         |
+| `<bucket-prefix>-logs`        | Agent run logs             | Off        |
+
+Each bucket blocks public access and uses S3-managed encryption. CloudFormation retains the buckets when you delete the stack. Your administrators control their retention and access.
+
+## Register the GitHub App
+
+The installation connects to GitHub.com through a private GitHub App that your organization registers and owns. The kit's `register_github_app.py` helper registers it from a manifest. The helper serves the manifest on a loopback address, and a GitHub organization owner completes the form in a browser on the same machine. GitHub then issues the App's private key, webhook secret, and OAuth credentials, and the helper saves them to a file only you can read.
+
+The manifest registers the App with these settings:
+
+| Setting                | Value                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| Visibility             | Private to your organization                                                                       |
+| Webhook URL            | `<webhook-origin>/integrations/github/events`                                                      |
+| Callback URL           | `<api-origin>/integrations/github/callback`, with user authorization requested during installation |
+| Repository permissions | Contents, pull requests, and issues: read and write                                                |
+| Events                 | `push`, `pull_request`, `issue_comment`, `pull_request_review`, and `pull_request_review_comment`  |
+
+<Steps>
+  1. Run the helper with your GitHub organization login and an App name. GitHub App names are unique across GitHub.
+
+     ```bash
+     python3 tools/self-hosted-docs/register_github_app.py \
+       --organization <github-organization> --name '<app-name>' \
+       --dashboard "$DASHBOARD_ORIGIN" --api "$API_ORIGIN" --hooks "$WEBHOOK_ORIGIN" \
+       --output "$STATE_DIR/github-app.json"
+     ```
+
+     The helper prints a `http://127.0.0.1:<port>` address and waits up to one hour.
+
+  2. On the same machine, open that address in a browser where a GitHub organization owner is signed in.
+
+  3. Select **Register \<app-name> on GitHub**, and complete GitHub's form.
+
+     The page confirms that the App is registered, and the helper exits.
+
+  4. Copy the credentials from `$STATE_DIR/github-app.json` into your secret manager.
+</Steps>
+
+Registering the App doesn't give it access to any repository. You install it on your repositories from the dashboard during [installation](/docs/for-docs/security/self-hosting/install#sign-in-and-connect-github).
+
+## Issue the certificates
+
+Each load balancer serves an ACM certificate from the cluster's Region. The webhook hostname has its own certificate, and a second certificate covers the dashboard and API hostnames. Don't create DNS records for the three hostnames yet. The installation guide creates them after the load balancers are healthy.
+
+<Steps>
+  1. Request the webhook certificate:
+
+     ```bash
+     aws acm request-certificate --region "$AWS_REGION" --validation-method DNS \
+       --domain-name "${WEBHOOK_ORIGIN#https://}"
+     ```
+
+  2. Request the dashboard and API certificate:
+
+     ```bash
+     aws acm request-certificate --region "$AWS_REGION" --validation-method DNS \
+       --domain-name "${DASHBOARD_ORIGIN#https://}" --subject-alternative-names "${API_ORIGIN#https://}"
+     ```
+
+  3. For each certificate, read the DNS validation records that ACM needs:
+
+     ```bash
+     aws acm describe-certificate --region "$AWS_REGION" --certificate-arn <certificate-arn> \
+       --query 'Certificate.DomainValidationOptions[].ResourceRecord'
+     ```
+
+  4. In your DNS provider, create each validation record.
+
+  5. Wait until ACM issues each certificate:
+
+     ```bash
+     aws acm wait certificate-validated --region "$AWS_REGION" --certificate-arn <certificate-arn>
+     ```
+</Steps>
+
+Keep both certificate ARNs for the values file.
+
+## Create the namespace objects
+
+The chart reads its database CA and every credential from these objects in your namespace. Deliver Secret values through your secret manager, such as with External Secrets Operator. Keep values out of Helm values, Git, and command arguments.
+
+| Object                  | Keys                                                                                                                                                                                      | Value                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| ConfigMap `docs-db-ca`  | `ca.pem`                                                                                                                                                                                  | The CA bundle from [the database procedure](#create-the-postgresql-database). The chart mounts it at `/etc/pilot/db/ca.pem`. |
+| Secret `docs-migration` | `RUNTIME_POSTGRES_CONN_PSYCOPG`, `DOCS_APPLICATION_ROLE`                                                                                                                                  | The migration role's connection string, and the application role's name, such as `docs_app`                                  |
+| Secret `docs-runtime`   | `RUNTIME_POSTGRES_CONN_PSYCOPG`                                                                                                                                                           | The application role's connection string                                                                                     |
+| Secret `docs-runtime`   | `RUNTIME_MODEL_CREDENTIAL_ENCRYPTION_KEY`, `RUNTIME_GITHUB_OAUTH_STATE_SECRET`                                                                                                            | A new Fernet key, and a new random secret that signs GitHub sign-in state                                                    |
+| Secret `docs-runtime`   | `RUNTIME_GITHUB_APP_SLUG`, `RUNTIME_GITHUB_APP_ID`, `RUNTIME_GITHUB_PRIVATE_KEY`, `RUNTIME_GITHUB_APP_CLIENT_ID`, `RUNTIME_GITHUB_APP_CLIENT_SECRET`, `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` | The GitHub App credentials from registration                                                                                 |
+| Secret `docs-runtime`   | `RUNTIME_CLERK_SECRET_KEY`, `RUNTIME_CLERK_PUBLIC_KEY`                                                                                                                                    | The Clerk secret key, and the application's public key for session verification, in PEM format                               |
+| Secret `docs-runtime`   | `RUNTIME_DOC_ASSET_BUCKET`, `RUNTIME_TRIGGER_ATTACHMENT_BUCKET`, `RUNTIME_AGENT_LOGS_S3_BUCKET`, `RUNTIME_DOC_ASSET_REGION`, `RUNTIME_BEDROCK_REGION`                                     | The three bucket names, the buckets' Region, and the Bedrock invocation Region                                               |
+| Secret `docs-runtime`   | `RUNTIME_LLM_PROVIDER`, `RUNTIME_LLM_MODEL`, `RUNTIME_CLAUDE_CODE_MODEL`, `RUNTIME_SCREENSHOT_MODEL`                                                                                      | The model settings that the runtime starts with before agent jobs are on                                                     |
+| Secret `docs-dashboard` | `CLERK_SECRET_KEY`                                                                                                                                                                        | The Clerk secret key                                                                                                         |
+
+Both connection strings use TLS with full certificate verification against the mounted CA. URL-encode any special characters in the password:
+
+```text
+postgresql+psycopg://docs_app:<password>@<database-host>:5432/docs?sslmode=verify-full&sslrootcert=/etc/pilot/db/ca.pem
+```
+
+The [self-hosted configuration reference](/docs/for-docs/reference/self-hosting-configuration) describes each key, and the optional keys for Git backfill and Slack.
+
+If you don't use a secret manager, create the objects from local files. Write each value to a file named after its key. `kubectl` then creates one key from each file.
+
+<Steps>
+  1. Create the CA ConfigMap:
+
+     ```bash
+     kubectl create configmap docs-db-ca --namespace "$NAMESPACE" --from-file=ca.pem="$STATE_DIR/ca.pem"
+     ```
+
+  2. Create a private directory for each Secret, and change to the runtime directory:
+
+     ```bash
+     mkdir -p "$STATE_DIR"/secrets/docs-migration "$STATE_DIR"/secrets/docs-runtime "$STATE_DIR"/secrets/docs-dashboard
+     cd "$STATE_DIR/secrets/docs-runtime"
+     ```
+
+  3. Generate the encryption key and the state-signing secret:
+
+     ```bash
+     openssl rand -base64 32 | tr '+/' '-_' | tr -d '\n' > RUNTIME_MODEL_CREDENTIAL_ENCRYPTION_KEY
+     openssl rand -hex 32 | tr -d '\n' > RUNTIME_GITHUB_OAUTH_STATE_SECRET
+     ```
+
+  4. Write the GitHub App credentials from the registration file:
+
+     ```bash
+     for pair in RUNTIME_GITHUB_APP_SLUG=slug RUNTIME_GITHUB_APP_ID=id RUNTIME_GITHUB_PRIVATE_KEY=pem \
+       RUNTIME_GITHUB_APP_CLIENT_ID=client_id RUNTIME_GITHUB_APP_CLIENT_SECRET=client_secret \
+       RUNTIME_GITHUB_APP_WEBHOOK_SECRET=webhook_secret; do
+       jq -j --arg field "${pair#*=}" '.[$field]' "$STATE_DIR/github-app.json" > "${pair%%=*}"
+     done
+     ```
+
+  5. Write the storage, Region, and model settings:
+
+     ```bash
+     printf '%s' "$BUCKET_PREFIX-assets" > RUNTIME_DOC_ASSET_BUCKET
+     printf '%s' "$BUCKET_PREFIX-attachments" > RUNTIME_TRIGGER_ATTACHMENT_BUCKET
+     printf '%s' "$BUCKET_PREFIX-logs" > RUNTIME_AGENT_LOGS_S3_BUCKET
+     printf '%s' "$AWS_REGION" > RUNTIME_DOC_ASSET_REGION
+     printf '%s' "$BEDROCK_REGION" > RUNTIME_BEDROCK_REGION
+     printf '%s' bedrock > RUNTIME_LLM_PROVIDER
+     printf '%s' us.anthropic.claude-sonnet-5-5 > RUNTIME_LLM_MODEL
+     printf '%s' 'us.anthropic.claude-opus-5-5[1m]' > RUNTIME_CLAUDE_CODE_MODEL
+     printf '%s' us.anthropic.claude-sonnet-5-5 > RUNTIME_SCREENSHOT_MODEL
+     printf '%s' docs_app > ../docs-migration/DOCS_APPLICATION_ROLE
+     ```
+
+  6. From your secret manager, write the remaining values into the matching directories. These are both connection strings, `RUNTIME_CLERK_SECRET_KEY`, `RUNTIME_CLERK_PUBLIC_KEY`, and `CLERK_SECRET_KEY` for the dashboard.
+
+  7. Create the three Secrets:
+
+     ```bash
+     for secret in docs-migration docs-runtime docs-dashboard; do
+       kubectl create secret generic "$secret" --namespace "$NAMESPACE" --from-file="$STATE_DIR/secrets/$secret"
+     done
+     ```
+
+  8. List each Secret's keys without printing values, and compare them with the table:
+
+     ```bash
+     for secret in docs-migration docs-runtime docs-dashboard; do
+       kubectl get secret "$secret" --namespace "$NAMESPACE" -o json | jq -c '.data | keys'
+     done
+     ```
+
+  9. Delete the local credential files:
+
+     ```bash
+     cd "$STATE_DIR" && rm -r secrets github-app.json
+     ```
+</Steps>
+
+To change a Secret value later, see [Rotate a runtime secret](/docs/for-docs/security/self-hosting/upgrade-and-recover#rotate-a-runtime-secret).
+
+## See also
+
+- [Install self-hosted Promptless with Helm](/docs/for-docs/security/self-hosting/install), to install the chart and connect GitHub
+- [Self-hosted configuration reference](/docs/for-docs/reference/self-hosting-configuration), for every Helm value, Secret key, and network endpoint
+- [Self-hosted Promptless for Docs](/docs/for-docs/security/self-hosting), for the architecture and the services the installation contacts
+- [Connect Slack to self-hosted Promptless](/docs/for-docs/security/self-hosting/connect-slack), to add your own Slack app after installation

@@ -1,0 +1,207 @@
+---
+title: Connect Slack to self-hosted Promptless
+description: Create your own Slack app from the release kit's manifest, give its credentials to a self-hosted Promptless for Docs installation, and connect your workspace from the dashboard.
+id: for-docs-security-self-hosting-connect-slack
+slug: docs/for-docs/security/self-hosting/connect-slack
+type: how-to
+tags:
+  - security
+  - deployment
+  - slack
+keywords:
+  - self-hosted Slack app
+  - Slack app manifest
+  - docs-slack Secret
+  - slack.enabled
+  - Slack event subscriptions
+  - Work Object Previews
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: connect a customer-owned Slack app to self-hosted Promptless for Docs and verify a mention produces a suggestion
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+concepts:
+  - self-hosting
+  - slack
+prerequisites:
+  - for-docs-security-self-hosting-install
+related-pages:
+  - for-docs-connect-triggers-slack-messages
+  - for-docs-get-the-most-out-passive-channel-listening
+  - for-docs-reference-self-hosting-configuration
+risks:
+  - privileged
+  - open-world
+sample-questions:
+  - How do I connect Slack to self-hosted Promptless for Docs?
+  - Why does the self-hosted Slack app need two manifests?
+  - Which Kubernetes Secret holds the self-hosted Slack app credentials?
+  - Why don't dashboard links unfurl in Slack for my self-hosted installation?
+sidebar:
+  label: Connect Slack
+  order: 3
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+## Overview
+
+Slack is optional in a self-hosted Promptless for Docs installation. When you connect it, people can request docs updates from Slack, and Promptless replies in the thread and previews dashboard links. The installation talks to Slack through a Slack app that your organization creates and owns, and the app's credentials stay in your cluster. The kit's manifest helper describes the app in two stages. You create the app from a bootstrap manifest, give the installation its credentials, and turn on Slack in the chart. A second manifest then adds event delivery, which Slack verifies against the running installation. Last, you connect your workspace from the dashboard, and the runtime stores the bot token in your database. For how the parts fit together, see [Self-hosted Promptless for Docs](/docs/for-docs/security/self-hosting).
+
+<Aside type="note" title="Pilot">
+  Self-hosted Promptless for Docs is in a pilot for Enterprise customers that Promptless approves. [Contact us](mailto\:hello@gopromptless.ai) to request access.
+</Aside>
+
+## Before you begin
+
+- Complete [Install self-hosted Promptless with Helm](/docs/for-docs/security/self-hosting/install), including [the dashboard](/docs/for-docs/security/self-hosting/install#turn-on-the-dashboard) and [agent jobs](/docs/for-docs/security/self-hosting/install#turn-on-agent-jobs). The chart doesn't render Slack without the dashboard.
+- Have permission to create and install apps in the Slack workspace.
+- Run the commands from the extracted `promptless-docs-<version>` directory, with `KUBECONFIG` pointing at the cluster.
+- Set `NAMESPACE`, `DASHBOARD_ORIGIN`, and `WEBHOOK_ORIGIN` as in [Choose names for the installation](/docs/for-docs/security/self-hosting/prepare-aws#choose-names-for-the-installation).
+
+## Create the Slack app
+
+The bootstrap manifest sets the app's name, its bot user, its bot scopes, and the OAuth redirect URL `<dashboard-origin>/integrations/slack-redirect`.
+
+<Steps>
+  1. Generate the bootstrap manifest:
+
+     ```bash
+     python3 -m tools.self-hosted-docs.slack_manifest --dashboard "$DASHBOARD_ORIGIN" > slack-bootstrap.json
+     ```
+
+     Optional. Add `--name '<app-name>'` to change the app and bot name from the default, `Promptless Docs`. Use the same name for both manifests.
+
+  2. In [Slack's app management console](https://api.slack.com/apps), select **Create New App**, and then select **From a manifest**.
+
+  3. Select the workspace that the installation serves.
+
+  4. Paste the contents of `slack-bootstrap.json`, and create the app.
+
+  5. On the app's **Basic Information** page, copy the client ID, client secret, and signing secret into your secret manager.
+</Steps>
+
+## Give the installation the app credentials
+
+The runtime reads the app's credentials from the `docs-slack` Secret in your namespace. Deliver the values through your secret manager. Keep them out of Helm values and command arguments.
+
+| Key                            | Value                    |
+| ------------------------------ | ------------------------ |
+| `RUNTIME_SLACK_CLIENT_ID`      | The app's client ID      |
+| `RUNTIME_SLACK_CLIENT_SECRET`  | The app's client secret  |
+| `RUNTIME_SLACK_SIGNING_SECRET` | The app's signing secret |
+
+If you don't use a secret manager, create the Secret from local files:
+
+<Steps>
+  1. Write each value to a file named after its key, in a private directory such as `"$STATE_DIR/secrets/docs-slack"`.
+
+  2. Create the Secret from the directory:
+
+     ```bash
+     kubectl create secret generic docs-slack --namespace "$NAMESPACE" --from-file="$STATE_DIR/secrets/docs-slack"
+     ```
+
+  3. Confirm the keys without printing values:
+
+     ```bash
+     kubectl get secret docs-slack --namespace "$NAMESPACE" -o json | jq '.data | keys'
+     ```
+
+  4. Delete the local files:
+
+     ```bash
+     rm -r "$STATE_DIR/secrets/docs-slack"
+     ```
+</Steps>
+
+To rotate a Slack credential later, see [Rotate a runtime secret](/docs/for-docs/security/self-hosting/upgrade-and-recover#rotate-a-runtime-secret).
+
+## Turn on Slack in the chart
+
+With Slack on, the webhook listener accepts `POST` requests on `/slack/events` and `/slack/actions`, and the API hostname serves the routes that connect a workspace. The dashboard also shows Slack as an integration.
+
+<Steps>
+  1. In `customer-values.yaml`, set `slack.enabled: true`. Keep `browser.enabled: true`, or the chart fails to render.
+
+  2. Upgrade the release:
+
+     ```bash
+     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
+       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     ```
+
+  3. Wait until the runtime is ready:
+
+     ```bash
+     kubectl rollout status deployment/docs --namespace "$NAMESPACE" --timeout=10m
+     ```
+</Steps>
+
+## Turn on event delivery
+
+The second manifest keeps the bootstrap settings and adds what Slack needs to deliver work to the installation:
+
+- Event subscriptions, sent to `<webhook-origin>/slack/events`, such as mentions, messages, shared links, and uninstall events
+- Interactivity, sent to `<webhook-origin>/slack/actions`
+- The **Request a docs update** message shortcut and the app's **Messages** tab
+- Link previews for your dashboard hostname, with the Task entity type
+
+Slack checks the event URL with a signed challenge, which the runtime verifies with the signing secret. Apply this manifest only after the runtime is ready.
+
+<Steps>
+  1. Generate the events manifest:
+
+     ```bash
+     python3 -m tools.self-hosted-docs.slack_manifest --dashboard "$DASHBOARD_ORIGIN" --hooks "$WEBHOOK_ORIGIN" > slack-events.json
+     ```
+
+  2. In Slack's app management console, open the same app's **App Manifest** page.
+
+  3. Replace the manifest with the contents of `slack-events.json`, and save it.
+
+  4. On the **Event Subscriptions** page, confirm that Slack verified the request URL.
+
+  5. Confirm that **Work Object Previews** includes the Task entity type.
+
+  6. On the **Install App** page, reinstall the app in the workspace.
+</Steps>
+
+Reinstall the app after every change to its unfurl domain. Slack delivers previews of dashboard links only for the domain that the installed app carries.
+
+## Connect the workspace
+
+<Steps>
+  1. In the dashboard, open `/onboarding/docs`, and select **Manage integrations**.
+
+  2. On the Slack card, select **Connect**, and authorize the workspace that the installation serves.
+
+  3. In Slack, invite the app's bot to a test channel.
+
+  4. In the channel, mention the bot with a concrete docs change and its source. For example, link the pull request that changed the behavior.
+
+  5. Check that the bot replies in the same thread with a link to the dashboard.
+
+  6. Open the link, and confirm that the suggestion cites the Slack message as its source.
+</Steps>
+
+If someone removes the app from the workspace, the dashboard offers to connect Slack again, which creates a new installation for the workspace.
+
+## Use Slack with Promptless
+
+Once Slack is connected, people use it as these pages describe:
+
+- [Slack messages](/docs/for-docs/connect/triggers/slack-messages) covers mentions, direct messages, thread replies, and the message shortcut. In a self-hosted installation, the shortcut is named **Request a docs update**, unless you renamed the app.
+- [Passive channel listening](/docs/for-docs/get-the-most-out/passive-channel-listening) covers `slack_listen` triggers, which you add to `promptless.yaml` in your Knowledge Base repository. For a private channel, invite the bot first.
+
+These pages link to the Promptless cloud dashboard. In a self-hosted installation, use your own dashboard hostname instead.
+
+## See also
+
+- [Self-hosted configuration reference](/docs/for-docs/reference/self-hosting-configuration), for the Slack values and the `docs-slack` Secret
+- [Troubleshoot self-hosted Promptless](/docs/for-docs/security/self-hosting/troubleshoot), when Slack events or replies don't arrive
+- [Configuration reference](/docs/for-docs/reference/configuration-reference), for the `slack_listen` trigger fields
