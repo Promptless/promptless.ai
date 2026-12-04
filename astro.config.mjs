@@ -273,7 +273,31 @@ export default defineConfig({
                 { label: 'Scale', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/scale', collapsed: true } }] },
                 { label: 'Audit', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/audit', collapsed: true } }] },
                 { label: 'Migrate', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/migrate', collapsed: true } }] },
-                { label: 'Security', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/security', collapsed: true } }] },
+                {
+                  label: 'Security',
+                  collapsed: true,
+                  // Listed by hand so the self-hosting overview and its pages
+                  // render as one "Self-hosting" subgroup, not a raw folder name.
+                  items: [
+                    { label: 'Access & permissions', slug: 'docs/for-docs/security/access-and-permissions' },
+                    { slug: 'docs/for-docs/security/single-sign-on' },
+                    { slug: 'docs/for-docs/security/compliance-and-certifications' },
+                    { slug: 'docs/for-docs/security/data-handling-and-classification' },
+                    { label: 'How Promptless uses AI', slug: 'docs/for-docs/security/how-promptless-uses-ai' },
+                    { label: 'Secrets and sensitive data', slug: 'docs/for-docs/security/secrets-and-sensitive-data' },
+                    { slug: 'docs/for-docs/security/network-architecture' },
+                    {
+                      label: 'Self-hosting',
+                      collapsed: true,
+                      items: [
+                        { label: 'Overview', slug: 'docs/for-docs/security/self-hosting' },
+                        { autogenerate: { directory: 'docs/for-docs/security/self-hosting', collapsed: true } },
+                      ],
+                    },
+                    { slug: 'docs/for-docs/security/subprocessors' },
+                    { slug: 'docs/for-docs/security/privacy-policy' },
+                  ],
+                },
                 { label: 'Measure impact', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/measure', collapsed: true } }] },
                 {
                   label: 'Reference',
@@ -285,6 +309,7 @@ export default defineConfig({
                     // in the trigger, context-source, and doc-location pages that
                     // need them. The pages stay published, searchable, and linkable.
                     { label: 'Configuration reference', slug: 'docs/for-docs/reference/configuration-reference' },
+                    { label: 'Self-hosting configuration', slug: 'docs/for-docs/reference/self-hosting-configuration' },
                     { label: 'Frequently asked questions', slug: 'docs/for-docs/reference/faq' },
                     { label: 'Account management', slug: 'docs/for-docs/reference/account-management' },
                     { label: 'MCP server', slug: 'docs/for-docs/reference/mcp-server' },
@@ -391,6 +416,8 @@ export default defineConfig({
             topics: {
               for_docs: [
                 '/docs/for-docs/referral-program',
+                // Signed-in pages stay out of the nav. The Security group lists its pages by hand.
+                '/docs/for-docs/security/signed-in-access-test',
                 // Model provider keys stay out of the nav while only staff features use them.
                 '/docs/for-docs/audit/model-provider-keys',
                 '/docs/for-docs/api',
