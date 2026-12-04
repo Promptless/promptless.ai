@@ -1,0 +1,260 @@
+---
+title: Maintain docs screenshots with your coding agent
+description: Connect a coding agent to Promptless to check and replace the screenshots in your docs.
+id: for-docs-get-the-most-out-screenshots-with-your-agent
+slug: docs/for-docs/get-the-most-out/screenshots-with-your-agent
+type: how-to
+tags:
+  - get-the-most-out
+  - guide
+keywords:
+  - out-of-date screenshots
+  - screenshot checks
+  - screenshots without product access
+  - MCP screenshot tools
+  - Claude Code screenshots
+  - Codex MCP
+  - scoped MCP connection
+  - capture recipes
+  - screenshot store of record
+  - list_screenshots
+  - submit_screenshot_captures
+language: en
+audiences:
+  - aud-scaleup-docs-team
+  - aud-engineer-owned-docs
+  - aud-enterprise-docs-team
+intent: connect a coding agent such as Claude Code or Codex to Promptless to check and replace docs screenshots
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+concepts:
+  - screenshots
+  - mcp server
+  - suggestion
+related-pages:
+  - for-docs-get-the-most-out-screenshots
+  - for-docs-connect-triggers-mcp
+  - for-docs-reference-mcp-server
+  - for-docs-security-access-and-permissions
+  - for-docs-work-the-queue-reviewing-prs
+risks:
+  - open-world
+sample-questions:
+  - How can my coding agent maintain the screenshots in our docs?
+  - How do I keep docs screenshots current when IT won't let Promptless into our product?
+  - Can I connect Promptless over MCP with only the screenshot tools?
+  - How does my coding agent give Promptless a new screenshot?
+  - How long does a screenshot check count?
+sidebar:
+  label: Screenshots with your agent
+  hidden: false
+  order: 30
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Overview
+
+Connect your coding agent to the Promptless MCP server to maintain the screenshots in your docs. Examples of coding agents are Claude Code, Codex, Antigravity, and OpenCode.
+
+Promptless is the store of record. It keeps each docs image, the pages that embed it, each check, each capture, and each capture recipe. Your agent compares the images with your product and uploads new captures. Promptless crops each capture, puts it in your docs, and proposes the change as a suggestion.
+
+## Use cases
+
+- **Promptless can't reach your product.** Your agent runs where your product is. Promptless never signs in to your product. It receives only the screenshots that your agent uploads.
+- **Your policy allows only screenshot work.** Connect the agent to `/mcp/only-screenshots`.
+- **Promptless captured your screenshots before.** Your agent retakes them with their [capture recipes](#retake-screenshots-with-capture-recipes).
+
+## Before you start
+
+- Membership in a Promptless organization that has a doc collection in a Git repository.
+- A coding agent that supports remote MCP servers with OAuth sign-in.
+- A browser tool that the agent can use to open your product and take screenshots.
+- A product account for the agent. Its screens must show no secrets or personal data.
+- `curl` on the agent's machine.
+- Optional. Node.js and npm, to run capture recipes.
+
+## Connect your agent
+
+The screenshot tools are on the standard MCP URL, `https://api.gopromptless.ai/mcp`. If your agent already connects to that URL, skip the setup steps. Start a new conversation so that the agent loads the screenshot tools, and test the connection with the prompt at the end of this section.
+
+If your policy allows the agent to do only screenshot work, connect it to `https://api.gopromptless.ai/mcp/only-screenshots` instead. That URL has only the screenshot tools and the tool that contacts support. The steps below use `/mcp`.
+
+<Tabs syncKey="coding-agent">
+  <TabItem label="Claude Code">
+    <Steps>
+      1. Optional. If you already have a server named `promptless`, remove it:
+
+         ```bash
+         claude mcp remove promptless
+         ```
+
+      2. Add the server:
+
+         ```bash
+         claude mcp add --transport http promptless https://api.gopromptless.ai/mcp
+         ```
+
+      3. In Claude Code, run `/mcp` and select **promptless**. A browser tab opens to the consent page.
+
+      4. Choose your organization, and check the **Returns to** row. See [Authorize in the browser](/docs/for-docs/connect/triggers/mcp#authorize-in-the-browser).
+
+      5. Select **Authorize as \{your email}**.
+    </Steps>
+  </TabItem>
+
+  <TabItem label="Codex">
+    <Steps>
+      1. Add the server:
+
+         ```bash
+         codex mcp add promptless --url https://api.gopromptless.ai/mcp
+         ```
+
+      2. Sign in:
+
+         ```bash
+         codex mcp login promptless
+         ```
+
+         A browser tab opens to the consent page.
+
+      3. Choose your organization, and check the **Returns to** row. See [Authorize in the browser](/docs/for-docs/connect/triggers/mcp#authorize-in-the-browser).
+
+      4. Select **Authorize as \{your email}**.
+    </Steps>
+  </TabItem>
+</Tabs>
+
+For another agent, add an HTTP MCP server with the URL, then start its OAuth sign-in.
+
+The connection uses your Promptless access. It lasts 90 days.
+
+To test the connection, enter this prompt:
+
+```text
+Which docs screenshots are due for a check?
+```
+
+The agent lists images and the pages that embed them. If the agent starts a scan instead, ask again in a few minutes.
+
+## Know the limits on captures
+
+<Aside type="caution">
+  Keep secrets, tokens, and personal data off the screen. Promptless keeps the full uncropped capture, and it can go into public docs storage.
+</Aside>
+
+| Limit       | Value                                                                    |
+| ----------- | ------------------------------------------------------------------------ |
+| Annotations | Promptless doesn't draw highlights or callouts. Draw them before upload. |
+| File type   | PNG, JPEG, or WebP                                                       |
+| Size        | 10 MB for each capture                                                   |
+| Upload link | 15 minutes                                                               |
+| Batch       | 10 captures for each submission                                          |
+| Check       | A `matches` verdict is valid for 90 days, or until the image changes     |
+
+## Check screenshots and review the verdicts
+
+Use this path to have a person confirm each change before Promptless replaces an image.
+
+<Steps>
+  1. Ask the agent to check the screenshots. For example:
+
+     ```text
+     Check the docs screenshots under docs/billing/ against the product.
+     ```
+
+     The agent records a verdict for each image. It attaches its capture to each `differs` verdict.
+
+  2. On the [Screenshots page](https://app.gopromptless.ai/screenshots), select an image to see its verdict and note.
+
+  3. Confirm the verdict, or overrule it. Any member of your organization can do this. When you confirm a `differs` verdict, Promptless replaces the image with the agent's capture.
+
+  4. Review the suggestion. See [Review and edit Promptless PRs](/docs/for-docs/work-the-queue/reviewing-prs).
+</Steps>
+
+## Replace screenshots now
+
+Use this path to replace images without a review of each verdict.
+
+<Steps>
+  1. Ask the agent to check and replace the screenshots. For example:
+
+     ```text
+     Check the docs screenshots under docs/billing/ against the product, and replace any that are out of date.
+     ```
+
+  2. If the agent relays a question from Promptless, answer it.
+
+  3. Review the suggestion that the agent links to.
+</Steps>
+
+## Retake screenshots with capture recipes
+
+A capture recipe is a script that retakes one screenshot. Promptless can save a recipe when it captures a screenshot. Your agent can run recipes, but it can't save them.
+
+<Aside type="caution">
+  A recipe runs on your machine with your product credentials. The agent shows you the command and its variables before the first run.
+</Aside>
+
+To use recipes, enter this prompt:
+
+```text
+Retake the docs screenshots that have capture recipes, and check them against the product.
+```
+
+- Put the values of the recipe's variables in your environment. Promptless stores only the variable names.
+- The agent runs recipes with a Playwright runner that hides the variable values in its output.
+- If a recipe fails, the agent checks that screen by hand.
+
+## Tools the agent uses
+
+The `check-screenshots` skill tells the agent how to use these tools.
+
+| Tool                              | What it does                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| `list_screenshots`                | Lists the images that are due for a check, oldest first, with any recipe. Read-only. |
+| `refresh_screenshot_inventory`    | Scans a repository for images again. Promptless also scans daily.                    |
+| `request_screenshot_upload`       | Gives a signed upload link for each capture                                          |
+| `report_screenshot_checks`        | Records `matches`, `differs`, or `capture_failed` for each image                     |
+| `submit_screenshot_captures`      | Gives captures to Promptless to replace images now                                   |
+| `get_screenshot_task`             | Follows the task and gives the suggestion link                                       |
+| `message_screenshot_task`         | Sends more instructions to a running task                                            |
+| `answer_screenshot_task_question` | Sends your answer to a question from Promptless                                      |
+
+Promptless puts a replacement at the same path as the repository image that it replaces. After the change merges, the image is due for a check again in 90 days.
+
+## Troubleshoot screenshot checks
+
+<details>
+  <summary>The agent has no screenshot tools</summary>
+
+  The direct-edit URL, which Claude and ChatGPT connect to, doesn't have the screenshot tools. Connect the agent to `/mcp` or `/mcp/only-screenshots`, as [Connect your agent](#connect-your-agent) shows. Then start a new conversation.
+</details>
+
+<details>
+  <summary>A preview or recipe link stops working</summary>
+
+  Links expire after 12 hours. Ask the agent to list the images again.
+</details>
+
+<details>
+  <summary>Promptless rejects a capture</summary>
+
+  The capture is missing, larger than 10 MB, or not the file type of its link. Or its upload link expired after 15 minutes. Ask the agent to upload the capture again with a new link.
+</details>
+
+<details>
+  <summary>A recipe stops at a sign-in page</summary>
+
+  Put the values of the recipe's variables in your environment. Then ask the agent to retake the image again.
+</details>
+
+For sign-in problems, see [MCP triggers troubleshooting](/docs/for-docs/connect/triggers/mcp#troubleshooting).
+
+## See also
+
+- [Keep screenshots current](/docs/for-docs/get-the-most-out/screenshots), to have Promptless capture screenshots
+- [Access and permissions](/docs/for-docs/security/access-and-permissions), to limit what each connection can do
+- [MCP server reference](/docs/for-docs/reference/mcp-server), for sign-in, token lifetimes, and data access
