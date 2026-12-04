@@ -38,6 +38,8 @@ export interface IntegrationOptions {
   packageDir: string;
   /** Optional rewrite of each page's raw body before indexing. */
   transformContent?: (content: string, file: string) => string;
+  /** Whether a route path is signed-in beyond its own frontmatter. */
+  isSignedInPath?: (path: string) => boolean;
 }
 
 export interface RuntimeConfig {
@@ -76,6 +78,7 @@ export function mcpIntegration(options: IntegrationOptions): AstroIntegration {
             base: config.base,
             locales: options.locales,
             transformContent: options.transformContent,
+            isSignedInPath: options.isSignedInPath,
           });
           logger.info(`Indexed ${index.length} documentation page(s) for the MCP server.`);
         } catch (err) {

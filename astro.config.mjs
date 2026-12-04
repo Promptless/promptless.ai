@@ -11,6 +11,8 @@ import vercel from '@astrojs/vercel';
 import starlightMcp from './packages/starlight-mcp/src/index.ts';
 import { inlineMdxPartials } from './src/lib/mdx-partials.ts';
 import starlightSearch, { searchIncludeFiles } from './packages/starlight-search/src/index.ts';
+import starlightSignedIn, { createPathClassifier } from './packages/starlight-signed-in/src/index.ts';
+import { signedInPaths } from './signed-in-paths.ts';
 import rehypeAppLinksNewTab from './src/lib/rehype-app-links-new-tab.ts';
 import { DOCS_PRODUCTS } from './src/lib/docs-products.ts';
 
@@ -29,6 +31,17 @@ const hiddenSitemapPaths = new Set([
   ...getHiddenDocsPaths(new URL('./src/content/docs/', import.meta.url)),
   ...getHiddenWebsitePaths(new URL('./src/content/website/', import.meta.url)),
 ]);
+const isSitemapPath = createSitemapPathFilter(hiddenSitemapPaths);
+
+// ---------------------------------------------------------------------------
+// Signed-in pages (packages/starlight-signed-in, ADR 0011). `access: signed-in`
+// in frontmatter restricts a docs page to visitors signed in to Promptless:
+// middleware.ts gates it at the edge, the build leaves it out of navigation,
+// search, the sitemap, llms*.txt, Markdown twins, and OG cards, and the MCP
+// index hides it from anonymous callers. signed-in-paths.ts is the generated
+// list all of them use.
+// ---------------------------------------------------------------------------
+const classifySignedInPath = createPathClassifier(signedInPaths);
 
 // ---------------------------------------------------------------------------
 // MCP server (packages/starlight-mcp, ported from the Starport template). The
@@ -124,7 +137,7 @@ export default defineConfig({
       },
     }),
     sitemap({
-      filter: createSitemapPathFilter(hiddenSitemapPaths),
+      filter: (page) => isSitemapPath(page) && classifySignedInPath(new URL(page).pathname) === 'public',
     }),
     starlight({
       title: 'Promptless Documentation',
@@ -138,6 +151,9 @@ export default defineConfig({
       favicon: '/favicon.ico',
       customCss: ['./src/styles/custom.css', './src/styles/site.css'],
       plugins: [
+        // Signed-in pages: keep signed-in-paths.ts in sync with frontmatter and
+        // leave gated pages out of navigation, search, llms*.txt, and twins.
+        starlightSignedIn(),
         starlightSearch({
           assistant: ASSISTANT_ENABLED,
           starterLinks: {
@@ -154,7 +170,7 @@ export default defineConfig({
           },
           apiPaths: ['/docs/for-docs/api'],
           docsPaths: ['/docs'],
-          exclude: [...hiddenSitemapPaths, '/docs/internal/*', '/docs/marketing-images/*'],
+          exclude: [...hiddenSitemapPaths, ...signedInPaths, '/docs/internal/*', '/docs/marketing-images/*'],
         }),
         starlightOpenAPI([
           {
@@ -233,8 +249,10 @@ export default defineConfig({
                   // Same explicit-subgroup pattern as Connect and Reference above.
                   items: [
                     { label: 'Keep screenshots current', slug: 'docs/for-docs/get-the-most-out/screenshots' },
+                    { label: 'Screenshots with your agent', slug: 'docs/for-docs/get-the-most-out/screenshots-with-your-agent' },
                     { label: 'Pay down docs debt', slug: 'docs/for-docs/get-the-most-out/pay-down-docs-debt' },
-                    { label: 'Fluid Topics doc gaps', slug: 'docs/for-docs/get-the-most-out/fluid-topics-analytics' },
+                    { label: 'Doc gaps from docs analytics', slug: 'docs/for-docs/get-the-most-out/docs-platform-analytics' },
+                    { label: 'Pylon doc gaps', slug: 'docs/for-docs/get-the-most-out/pylon-support-issues' },
                     { label: 'Localized docs', slug: 'docs/for-docs/get-the-most-out/localization' },
                     { label: 'Changelogs & release notes', slug: 'docs/for-docs/get-the-most-out/release-notes' },
                     { label: 'Passive channel listening', slug: 'docs/for-docs/get-the-most-out/passive-channel-listening' },
@@ -416,6 +434,7 @@ export default defineConfig({
         // when MCP_ENABLED=false so the build needs no SSR adapter.
         ...(MCP_ENABLED ? [starlightMcp({
           serverName: 'Promptless Documentation',
+          isSignedInPath: (path) => classifySignedInPath(path) !== 'public',
           // Inline embedded src/partials/ procedures so get_page returns them.
           transformContent: (content, file) =>
             inlineMdxPartials(content, { fromFile: file, root: fileURLToPath(new URL('.', import.meta.url)) }),
