@@ -45,7 +45,7 @@ export function routeLink(entry: RouteManifestEntry, overrides: LinkOverrides = 
 
 export function docsPage(routePath: string, overrides: LinkOverrides = {}): LlmsLink {
   const entry = routeEntries.find((route) => route.routePath === routePath && !route.hidden);
-  if (!entry) throw new Error(`llms.txt links to an unknown or hidden route: ${routePath}`);
+  if (!entry) throw new Error(`llms.txt links to an unknown, hidden, or signed-in route: ${routePath}`);
   return routeLink(entry, overrides);
 }
 
