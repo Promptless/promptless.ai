@@ -66,7 +66,7 @@ You upgrade self-hosted Promptless for Docs by installing the chart and images f
 - Copy `customer-values.yaml` from your current installation into the new kit directory. The image import in the new kit directory creates its `mirror-images.yaml`. Keep the previous kit directory for a rollback.
 - Set `retainClassicIngress` to a boolean in `customer-values.yaml`. The chart fails to render an upgrade when this value isn't a boolean. Use `false` when your installation started on Application Load Balancers.
 - Run the database grants from [Prepare AWS](/docs/for-docs/security/self-hosting/prepare-aws) again before each upgrade.
-- Install `kubectl`, `helm`, `jq`, `yq` v4, `psql`, `docker`, `openssl`, `python3`, and the AWS CLI on the operator's machine.
+- Install `kubectl`, `helm`, `jq`, `yq` v4, crane, `shasum`, the PostgreSQL client tools (`psql`, `pg_dump`, and `pg_restore`), `docker`, `openssl`, Python 3.10 or later, and the AWS CLI on the operator's machine.
 - Have a libpq service entry with read-only access to the Docs database, and registry credentials that can pull the target runtime image.
 
 Set these shell variables. The commands on this page assume the release name `docs`.
@@ -179,7 +179,7 @@ If the migration hook or the rollout fails, keep intake blocked and follow [Reco
 
 When the heads match, the Deployment starts a replacement pod and retires the old pod after the replacement has been ready for 15 seconds. The cluster needs capacity for one extra runtime pod. The 20-second drain wait uses the [Kubernetes lifecycle sleep hook](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/), which your cluster must support.
 
-A signed probe runs during the upgrade. It sends a synthetic GitHub event once per second over a new HTTPS connection and exits with a nonzero status if any sample fails. The event creates no task.
+A signed probe runs during the upgrade. It sends a synthetic GitHub event once per second over a new HTTPS connection and exits with a nonzero status if any sample fails. The runtime acknowledges the event without starting docs work.
 
 <Steps>
   1. In one terminal, start the probe for longer than the upgrade takes. The probe reads the webhook secret from the runtime Secret, so the secret stays out of command arguments.
@@ -208,7 +208,7 @@ A signed probe runs during the upgrade. It sends a synthetic GitHub event once p
 
   7. Confirm that the new attempt has a new delivery GUID and a successful response. A successful response shows only that the runtime accepted the event.
 
-  8. In the dashboard, find the trigger and suggestion for the redelivery. In GitHub, confirm that the docs repository still has the same number of Promptless PRs and the same branch head.
+  8. In the dashboard, find the trigger and suggestion for the redelivery. In GitHub, confirm that the docs repository still has the same number of docs PRs and the same branch head.
 </Steps>
 
 The probe prints a line for each failed sample and a summary when it finishes. A run with no failures looks like this:
@@ -220,7 +220,7 @@ First signed delivery acknowledged
 
 ## Recover from a failed upgrade
 
-The migration Job only upgrades the schema. A runtime image from an earlier release isn't supported against a schema that a newer release migrated. To roll back, restore the database and the release that match each other.
+The migration Job only upgrades the schema. A runtime image from an earlier release isn't supported against a schema that a newer release migrated. To roll back, restore the database and the release that match each other. Don't use `helm rollback`, which runs no migration hook and leaves the schema migrated.
 
 <Aside type="caution" title="Don't start the old image on the new schema">
   If you restart the previous release before the database is restored, the old runtime runs against a schema it doesn't support. Keep the runtime at zero replicas and intake blocked until the restore is complete.
@@ -231,7 +231,7 @@ The migration Job only upgrades the schema. A runtime image from an earlier rele
 
   2. Save the migration Job's logs with `kubectl -n "$NAMESPACE" logs job/docs-migrate`.
 
-  3. Restore the database from the backup you took before the upgrade, through your backup system.
+  3. Compare the database's schema revisions with the heads of the previous release's runtime image. Use the commands in [Choose an upgrade procedure](#choose-an-upgrade-procedure), with `TARGET_RUNTIME_IMAGE` set to the previous image. If `diff` prints nothing, the Job failed before it changed the schema, so skip the restore. Otherwise, restore the database from the backup you took before the upgrade, through your backup system.
 
   4. From the previous kit's directory, run its Helm upgrade with the values and `mirror-images.yaml` you recorded for that release.
 
@@ -250,7 +250,7 @@ Containers read Secrets as environment variables when they start, so restart the
   3. Run `kubectl -n "$NAMESPACE" rollout status` for the restarted Deployment and wait for it to finish.
 </Steps>
 
-CronJobs and agent Jobs read `docs-runtime` when each pod starts, so they need no restart. Two runtime keys need extra care:
+CronJobs and agent Jobs read `docs-runtime` when each pod starts, so they need no restart. The migration Job reads `docs-migration` only when it runs, so a new migration connection string takes effect at the next `helm upgrade`. Two runtime keys need extra care:
 
 - `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` must match the webhook secret in your GitHub App settings. Change both together, or GitHub deliveries fail signature verification until they match.
 - A new `RUNTIME_GITHUB_OAUTH_STATE_SECRET` cancels GitHub connections that are in progress. Users who are connecting GitHub start again.
@@ -259,7 +259,7 @@ For which workload reads each Secret, see the [self-hosted configuration referen
 
 ## Back up the installation
 
-A restore needs the database, objects, Secrets, and release from the same point in time. A backup holds customer content and provider credentials. Store it encrypted in a system your organization controls, and restrict access to the people who run recoveries.
+A restore needs the database, objects, Secrets, and release from the same point in time. A backup holds repository content and provider credentials. Store it encrypted in a system your organization controls, and restrict access to the people who run recoveries.
 
 Back up these parts of the installation:
 
@@ -271,7 +271,7 @@ Back up these parts of the installation:
 | Kubernetes Secrets and the `docs-db-ca` ConfigMap | Keep the Secret versions that match each database backup in your secret management system. Include the key in `RUNTIME_MODEL_CREDENTIAL_ENCRYPTION_KEY`, which decrypts model credentials stored in the database, and `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. |
 | Release                                           | Keep the kit archive, `customer-values.yaml`, `mirror-images.yaml`, and the mirrored images in Amazon ECR. Record the Helm revision and the bucket names in the runtime Secret.                                                                            |
 
-After you first turn on versioning for a bucket, wait for the setting to propagate before you depend on it for customer writes. For each fixture you use in a recovery drill, record the object key and version ID with the backup inventory.
+After you first turn on versioning for a bucket, wait for the setting to propagate before you depend on it for your users' writes. For each fixture you use in a recovery drill, record the object key and version ID with the backup inventory.
 
 ## Restore PostgreSQL into an isolated database
 
@@ -281,7 +281,7 @@ Before you start, have:
 
 - A restore point. Record the source database's PostgreSQL major version, extension versions, schema heads, and roles.
 - A fresh, empty target database with compatible extensions and the roles that own the restored objects and grants.
-- Separate libpq service entries for the source and the target, each with verified TLS.
+- Separate libpq service entries for the source and the target, each with verified TLS. Set `SOURCE_SERVICE` and `ISOLATED_EMPTY_TARGET` to their names, and `ORG_ID` to your Promptless organization ID.
 - Your Clerk organization ID, which starts with `org_`, for the inventory.
 
 <Steps>
@@ -314,12 +314,12 @@ The inventory reads the schema revisions and the organization's records in one r
 
 ## Recover an earlier object version
 
-S3 Versioning on the assets and attachments buckets keeps the earlier version of an overwritten or deleted object. Check a recovered version in a private file before it replaces anything. To rehearse, overwrite a disposable fixture first.
+S3 Versioning on the assets and attachments buckets keeps the earlier version of an overwritten or deleted object. Check a recovered version in a private file before it replaces anything. To rehearse, overwrite a disposable fixture first. Set `BUCKET` to the bucket name and `KEY` to the object key.
 
 <Steps>
   1. Confirm that versioning is on with `aws s3api get-bucket-versioning --bucket "$BUCKET"`. The response shows `"Status": "Enabled"`.
 
-  2. Find the version ID with `aws s3api list-object-versions --bucket "$BUCKET" --prefix "$KEY"`.
+  2. Find the version ID with `aws s3api list-object-versions --bucket "$BUCKET" --prefix "$KEY"`, and set `VERSION_ID` to it.
 
   3. Read that version to a private file:
 
@@ -345,7 +345,7 @@ GitHub or Slack can accept writes after your restore point, such as a pushed bra
 
   2. List the provider writes after the restore point. In GitHub, check the branch heads and PR state of each suggestion. In Slack, check the threads that had requests.
 
-  3. Resolve each write that the restored database doesn't record before work resumes. Contact Promptless support if a suggestion's restored state conflicts with GitHub.
+  3. Resolve each write that the restored database doesn't record before work resumes. [Contact Promptless support](/docs/for-docs/reference/getting-help) if a suggestion's restored state conflicts with GitHub.
 
   4. Resume the suspended CronJobs, as in [Apply the upgrade and resume intake](#apply-the-upgrade-and-resume-intake).
 

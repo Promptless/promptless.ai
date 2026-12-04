@@ -77,19 +77,19 @@ kubectl -n "$NAMESPACE" logs deployment/docs -c runtime --since=1h
 
 The chart checks its values before it creates any resource. Helm reports an `execution error` that names the failed template and ends with one of these messages:
 
-| Message                                                                        | Condition and fix                                                                                                                                                     |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runtimeImage must be a registry image pinned by sha256 digest`                | `runtimeImage` needs a digest, such as `<account-id>.dkr.ecr.<region>.amazonaws.com/<repository>@sha256:<digest>`. Pass `mirror-images.yaml` as the last values file. |
-| `pin browser.dashboardImage by sha256 digest`                                  | `browser.dashboardImage` isn't pinned by digest. Use the dashboard image reference from `mirror-images.yaml`.                                                         |
-| `set browser.operatorCidrs to the approved operator IPv4 /32 addresses`        | `browser.enabled` is `true` and `browser.operatorCidrs` is empty. Add the addresses that may reach the dashboard.                                                     |
-| `browser.operatorCidrs requires individual IPv4 /32 addresses`                 | An entry is a range or an IPv6 address. List each address as a `/32`, such as `192.0.2.10/32`.                                                                        |
-| `enable browser before enabling Slack`                                         | `slack.enabled` is `true` and `browser.enabled` is `false`. Slack installation uses the dashboard, so turn on the browser listener.                                   |
-| `set jobs.bedrockRoleArn to the workload role`                                 | `jobs.enabled` is `true` and `jobs.bedrockRoleArn` is empty. Set it to the `RoleArn` output of the Bedrock role stack.                                                |
-| `set certificateArn`                                                           | Set `certificateArn` to the ACM certificate for the webhook hostname.                                                                                                 |
-| `set browser.certificateArn`                                                   | Set `browser.certificateArn` to the ACM certificate that covers the dashboard and API hostnames.                                                                      |
-| `set browser.apiHostname`                                                      | Set `browser.apiHostname` to the API hostname built into your dashboard image.                                                                                        |
-| `set dashboardUrl`                                                             | Set `dashboardUrl` to the dashboard origin built into your dashboard image.                                                                                           |
-| `set retainClassicIngress to true during DNS migration or false after cutover` | An upgrade needs `retainClassicIngress` set to a boolean. Set it to `false` unless you're moving an installation off Classic Load Balancers.                          |
+| Message                                                                        | Condition and fix                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtimeImage must be a registry image pinned by sha256 digest`                | `runtimeImage` needs a digest, such as `<account-id>.dkr.ecr.<region>.amazonaws.com/<repository>@sha256:<digest>`. Pass `mirror-images.yaml` as the last values file.                                                                               |
+| `pin browser.dashboardImage by sha256 digest`                                  | `browser.dashboardImage` isn't pinned by digest. Use the dashboard image reference from `mirror-images.yaml`.                                                                                                                                       |
+| `set browser.operatorCidrs to the approved operator IPv4 /32 addresses`        | `browser.enabled` is `true` and `browser.operatorCidrs` is empty. Add the addresses that may reach the dashboard.                                                                                                                                   |
+| `browser.operatorCidrs requires individual IPv4 /32 addresses`                 | An entry is a range or an IPv6 address. List each address as a `/32`, such as `192.0.2.10/32`.                                                                                                                                                      |
+| `enable browser before enabling Slack`                                         | `slack.enabled` is `true` and `browser.enabled` is `false`. Slack installation uses the dashboard, so turn on the browser listener.                                                                                                                 |
+| `set jobs.bedrockRoleArn to the workload role`                                 | `jobs.enabled` is `true` and `jobs.bedrockRoleArn` is empty. Set it to the `RoleArn` output of the Bedrock role stack.                                                                                                                              |
+| `set certificateArn`                                                           | Set `certificateArn` to the ACM certificate for the webhook hostname.                                                                                                                                                                               |
+| `set browser.certificateArn`                                                   | Set `browser.certificateArn` to the ACM certificate that covers the dashboard and API hostnames.                                                                                                                                                    |
+| `set browser.apiHostname`                                                      | Set `browser.apiHostname` to the API hostname built into your dashboard image.                                                                                                                                                                      |
+| `set dashboardUrl`                                                             | Set `dashboardUrl` to the dashboard origin built into your dashboard image.                                                                                                                                                                         |
+| `set retainClassicIngress to true during DNS migration or false after cutover` | An upgrade needs `retainClassicIngress` set to a boolean, and any install fails when it's set to anything else, such as the quoted string `"false"`. Set it to an unquoted `false` unless you're moving an installation off Classic Load Balancers. |
 
 ### Solution: Correct the value and render again
 
@@ -114,7 +114,7 @@ kubectl -n "$NAMESPACE" logs job/docs-migrate
 
 ### Cause: The migration Secret doesn't name the application role
 
-The log shows `DOCS_APPLICATION_ROLE: set the application database role in the migration Secret`. After it migrates the schema, the Job grants the application role access to the `screenshots_service` schema. It reads that role from the `DOCS_APPLICATION_ROLE` key of the `docs-migration` Secret.
+The log shows `DOCS_APPLICATION_ROLE: set the application database role in the migration Secret`. The Job checks this key before it migrates anything, so the schema is unchanged. After the migration, the Job grants the application role access to the `screenshots_service` schema. It reads that role from the `DOCS_APPLICATION_ROLE` key of the `docs-migration` Secret.
 
 ### Solution: Set the application role
 
@@ -155,7 +155,7 @@ Both connection strings use `sslmode=verify-full` with the CA bundle that the ch
 
   2. Confirm that the connection string in `docs-migration` uses the database's hostname as it appears in its certificate.
 
-  3. Confirm that pods on the system node pool can reach the database port.
+  3. Confirm that pods on the `system` node group can reach the database port.
 
   4. Run the Helm upgrade again.
 </Steps>
@@ -186,7 +186,9 @@ The runtime rejects a GitHub delivery whose signature doesn't match `RUNTIME_GIT
 POST /integrations/github/events returned 401, expected 200
 ```
 
-In a passing run, the probe prints `POST /integrations/github/events returned 401` for its modified request. That line is expected.
+In a passing run, the probe prints `POST /integrations/github/events returned 401` for its modified request. That line is expected. The runtime logs each rejected delivery as `Rejected GitHub webhook with invalid signature`.
+
+When the running runtime has no webhook secret, it returns HTTP 503 for every delivery. If `docs-runtime` lacks the `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` key, the probe stops with `expected the webhook secret on stdin`. If you added the key after the runtime pod started, the probe fails with `returned 503, expected 401`. Add the key from the App registration if it's missing, and restart the runtime.
 
 ### Solution: Make the secrets match
 
@@ -229,7 +231,7 @@ When you select **Connect GitHub** on the **Set up Promptless Docs** page, GitHu
   3. Reload the page and confirm that it shows the connected GitHub owner.
 </Steps>
 
-If the App is already installed on the right repositories, an administrator can bind that installation instead. See [Install with Helm](/docs/for-docs/security/self-hosting/install).
+If the App is already installed on the right repositories, your platform engineer can bind that installation instead. See [Install with Helm](/docs/for-docs/security/self-hosting/install).
 
 ## Symptom: The setup page says an organization owner needs to approve the installation
 
@@ -247,13 +249,13 @@ The page shows `A GitHub organization owner needs to approve the installation.` 
   3. Reload the **Set up Promptless Docs** page and confirm that it shows the connected GitHub owner.
 </Steps>
 
-If the page doesn't show the connection, have an administrator bind the installation as in [Install with Helm](/docs/for-docs/security/self-hosting/install).
+If the page doesn't show the connection, have your platform engineer bind the installation as in [Install with Helm](/docs/for-docs/security/self-hosting/install).
 
-## Symptom: Manage integrations says "The connection to GitHub timed out"
+## Symptom: The Integrations page says "The connection to GitHub timed out"
 
 ### Cause: The runtime couldn't verify the connection's signed state
 
-The runtime signs each GitHub connection attempt with `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. When GitHub returns with state that the runtime can't verify, the runtime sends the browser to **Manage integrations** with the `invalid_state` code. It happens in these cases:
+The runtime signs each GitHub connection attempt with `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. When GitHub returns with state that the runtime can't verify, the runtime sends the browser to the **Integrations** page with the `invalid_state` code. It happens in these cases:
 
 - The secret changed after the attempt started.
 - The attempt expired before the user returned.
@@ -314,7 +316,7 @@ The runtime checks the user's Clerk organization membership on each request, and
 ### Solution: Add the user to the organization
 
 <Steps>
-  1. In the Clerk dashboard for your application, add the user to the organization.
+  1. In the Clerk Dashboard for your application, add the user to the organization.
 
   2. Ask the user to sign in again and select that organization.
 </Steps>
@@ -337,14 +339,14 @@ With `jobs.enabled` set to `false`, the runtime accepts deliveries but starts no
 
 ### Cause: The Knowledge Base isn't bound, or its configuration isn't loaded
 
-The runtime reads triggers from the `promptless.yaml` file in your Knowledge Base repository. It loads the file again when a push to the bound main branch arrives.
+The runtime reads triggers from the `promptless.yaml` file in your Knowledge Base repository. It loads the file again when a push to the repository's `main` branch arrives.
 
 ### Solution: Bind the Knowledge Base and load its configuration
 
 <Steps>
   1. Confirm that the Knowledge Base repository is bound to your GitHub installation. See [Install with Helm](/docs/for-docs/security/self-hosting/install).
 
-  2. Push a change to `promptless.yaml` on the bound main branch.
+  2. Push a change to `promptless.yaml` on the Knowledge Base repository's `main` branch.
 
   3. In the GitHub App's delivery history, confirm that the push was delivered.
 
@@ -370,12 +372,12 @@ A trigger runs only for the repository and events its `promptless.yaml` entry na
 
   2. Compare its repository and match fields with the PR. See the [configuration reference](/docs/for-docs/reference/configuration-reference#triggers).
 
-  3. Correct the trigger, push it to the bound main branch, and open a new PR.
+  3. Correct the trigger, push it to the Knowledge Base repository's `main` branch, and open a new PR.
 </Steps>
 
-### Cause: Agent Jobs can't schedule on the runner pool
+### Cause: Agent Jobs can't schedule on the runner node group
 
-Agent Jobs run on the tainted runner node pool. In the reference cluster, that pool is the `job-runners` node group with the `workload=job-runners` taint. When the pool has no free capacity, agent pods stay `Pending`.
+Agent Jobs run on the tainted runner node group. In the reference cluster, that is the `job-runners` node group with the `workload=job-runners` taint. When the group has no free capacity, agent pods stay `Pending`.
 
 ### Solution: Add runner capacity
 
@@ -387,7 +389,7 @@ Agent Jobs run on the tainted runner node pool. In the reference cluster, that p
   3. Raise the size of the runner node group, or free capacity on it.
 </Steps>
 
-## Symptom: Agent jobs fail when they call Bedrock
+## Symptom: Agent Jobs fail when they call Bedrock
 
 ### Cause: The Bedrock role doesn't cover a profile, model, or workload
 
@@ -427,7 +429,7 @@ After a docs PR is published, Promptless updates the suggestion's Slack card. On
 
 - On the card, select **Refresh**. The card then shows the docs PR link.
 
-## Symptom: Manage integrations says "Slack is disabled for this deployment"
+## Symptom: The Integrations page says "Slack is disabled for this deployment"
 
 ### Cause: The chart has Slack turned off
 
@@ -439,9 +441,9 @@ The dashboard offers Slack only when `slack.enabled` is `true` in the release va
 
 ## Symptom: A docs branch conflicts with its base branch
 
-### Cause: Automatic conflict resolution is in beta
+### Cause: Self-hosted installations don't run automatic conflict resolution
 
-With the Bedrock workload role, the runtime doesn't start automatic conflict resolution for suggestions. Promptless still keeps a suggestion's branch in sync with its base when the branches don't conflict.
+Automatic conflict resolution is in beta for self-hosted installations. With the Bedrock workload role, the runtime doesn't start it for suggestions. Promptless still keeps a suggestion's branch in sync with its base when the branches don't conflict.
 
 ### Solution: Resolve the conflict in GitHub
 
@@ -453,9 +455,9 @@ With the Bedrock workload role, the runtime doesn't start automatic conflict res
 
 ## Symptom: A docs evaluation doesn't start
 
-### Cause: Docs evaluations are in beta
+### Cause: Self-hosted installations don't run docs evaluations
 
-The runtime doesn't start docs evaluation sessions with the Bedrock workload role.
+Docs evaluations are in beta for self-hosted installations. With the Bedrock workload role, the runtime doesn't start docs evaluation sessions.
 
 ### Solution: Ask Promptless about the beta
 
@@ -465,14 +467,14 @@ The runtime doesn't start docs evaluation sessions with the Bedrock workload rol
 
 ### Cause: The runtime tries notification channels that a self-hosted installation doesn't configure
 
-On a fresh installation, the runtime logs delivery errors for the GitHub connection email and for internal operations notifications to Slack. A self-hosted installation configures neither channel. Customer-facing replies in Slack still work.
+On a fresh installation, the runtime logs delivery errors for the GitHub connection email and for the Promptless operations notifications it would post to Slack. A self-hosted installation configures neither channel. Slack replies to your users still work.
 
 ### Solution: No action is needed
 
-- Confirm that your integrations show as connected. The errors don't affect customer-facing replies.
+- Confirm that your integrations show as connected. The errors don't affect replies to your users.
 
 ## For more information
 
 - [Upgrade and recover](/docs/for-docs/security/self-hosting/upgrade-and-recover) covers failed upgrades, rollback, and restores.
 - The [self-hosted configuration reference](/docs/for-docs/reference/self-hosting-configuration) lists the Helm values, Secrets, endpoints, and fixed settings.
-- When you contact Promptless support, include the kit version, the Helm revision, the time window, and the GitHub delivery ID. Leave out Secret values and repository content.
+- When you [contact Promptless support](/docs/for-docs/reference/getting-help), include the kit version, the Helm revision, the time window, and the GitHub delivery ID. Leave out Secret values and repository content.

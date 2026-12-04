@@ -59,7 +59,7 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 
 ## Overview
 
-The Helm chart for self-hosted Promptless for Docs installs only Kubernetes workloads. It reads its configuration and credentials from objects that already exist in the namespace. Before the first install, your platform team provisions those objects and the AWS resources behind them. Promptless builds your dashboard image for your hostnames and Clerk application, so you choose those first and send them with your release request. While Promptless prepares the release, you build the cluster, database, storage, and model access. You then register your GitHub App and create the Secrets the chart reads. For how the parts fit together, see [Self-hosted Promptless for Docs](/docs/for-docs/security/self-hosting).
+The Helm chart for self-hosted Promptless for Docs installs only Kubernetes workloads. It reads its configuration and credentials from objects that already exist in the namespace. Before the first install, your platform team provisions those objects and the AWS resources behind them. Promptless builds your dashboard image for your hostnames and Clerk application, so you choose those first and send them with your release request. The release kit contains the cluster configuration, templates, and helper scripts that later sections use. Build the cluster, database, storage, and model access after you download it. You then register your GitHub App and create the Secrets the chart reads. For how the parts fit together, see [Self-hosted Promptless for Docs](/docs/for-docs/security/self-hosting).
 
 <Aside type="note" title="Pilot">
   Self-hosted Promptless for Docs is in a pilot for Enterprise customers that Promptless approves. [Contact us](mailto\:hello@gopromptless.ai) to request access.
@@ -71,7 +71,8 @@ Install these tools on the operator's machine:
 
 - AWS CLI v2, eksctl, kubectl, and Helm
 - crane and yq v4, to copy and retarget the release images
-- jq, Python 3, and OpenSSL
+- The PostgreSQL client, `psql`
+- jq, curl, `shasum`, OpenSSL, and Python 3.10 or later
 
 Arrange this access:
 
@@ -136,7 +137,7 @@ Promptless delivers each release through an AWS IAM download role that only your
 <Steps>
   1. Choose or create the importer role in the installation's AWS account.
 
-  2. Send Promptless your dashboard origin, API hostname, and Clerk publishable key, with your AWS account ID and the importer role's ARN.
+  2. Send your Promptless contact your dashboard and API origins and your Clerk publishable key, with your AWS account ID and the importer role's ARN.
 
   3. Wait for the release handoff. It contains the download role ARN, its Region, the kit bucket, the release version, and the digests of the runtime and dashboard images.
 
@@ -205,7 +206,7 @@ You need an AWS CLI profile for the importer role and a profile that can push to
      ```bash
      kit="promptless-docs-$version.tar.gz"
      for file in "$kit" "$kit.sha256"; do
-       aws --profile docs-download s3api get-object --bucket "$bucket" \
+       aws --profile docs-download s3api get-object --region "$release_region" --bucket "$bucket" \
          --key "releases/$version/$file" "$file" >/dev/null
      done
      shasum -a 256 -c "$kit.sha256"
@@ -306,7 +307,7 @@ Both node groups turn off IMDSv1 and block pod access to the instance metadata s
   6. Grant the node groups' IAM role pull access to the two mirror repositories, if it doesn't have it.
 </Steps>
 
-The cluster, NAT gateway, load balancers, and database incur charges while they run. To remove an installation, uninstall the Helm release and wait for its load balancers to disappear. Then delete the database and its security group, and run `eksctl delete cluster --config-file "$STATE_DIR/cluster.yaml" --wait`. GitHub repositories and app registrations stay until you delete them.
+The cluster, NAT gateway, load balancers, and database incur charges while they run. To remove an installation, uninstall the Helm release and wait for its load balancers to disappear. Then delete the database and its security group, and run `eksctl delete cluster --config-file "$STATE_DIR/cluster.yaml" --wait`. Also delete the `promptless-docs-storage` and `promptless-docs-bedrock` CloudFormation stacks, the two mirror repositories, the ACM certificates and their validation records, and the buckets, which CloudFormation retains. GitHub repositories and app registrations stay until you delete them.
 
 ## Install the load balancer controller and create the namespace
 
@@ -344,17 +345,38 @@ The chart's Ingresses use the `alb` IngressClass of the AWS Load Balancer Contro
 
 The installation needs a dedicated PostgreSQL 17 database with the `pgcrypto` and `pg_stat_statements` extensions. Two login roles connect to it:
 
-- The migration role owns the database and runs the schema migrations. Migrations create extensions, schemas, and roles, so this role needs `CREATEROLE`.
+- The migration role owns the database and runs the schema migrations. Migrations create schemas and roles, so this role needs `CREATEROLE`.
 - The application role reads and writes data and owns nothing.
 
-The commands below connect through a PostgreSQL connection service for your database administrator, such as an entry in `~/.pg_service.conf`. The service keeps the password out of the command line. Set `DB_ADMIN_SERVICE` to its name, such as `export DB_ADMIN_SERVICE=docs-admin`. The examples name the roles `docs_migrator` and `docs_app`, and the database `docs`.
+The instance is private, so run the `psql` commands from a machine that can reach it. For example, use a host in the cluster VPC that you reach through AWS Systems Manager, or connect over a VPN. The commands connect through a PostgreSQL connection service for your database administrator, such as an entry in `~/.pg_service.conf`. The service keeps the password out of the command line. Set `DB_ADMIN_SERVICE` to its name, such as `export DB_ADMIN_SERVICE=docs-admin`. The examples name the roles `docs_migrator` and `docs_app`, and the database `docs`.
 
 <Steps>
-  1. Create a PostgreSQL 17 instance, such as Amazon RDS for PostgreSQL, in the cluster VPC's private subnets.
+  1. Create a PostgreSQL 17 instance with storage encryption turned on, such as Amazon RDS for PostgreSQL, in the cluster VPC's private subnets.
 
-  2. Allow inbound PostgreSQL traffic to the instance from both node groups. Agent Jobs on the runner nodes also connect to the database.
+  2. Allow inbound PostgreSQL traffic to the instance from both node groups, and from the machine where you run `psql`. Agent Jobs on the runner nodes also connect to the database.
 
-  3. Check that `pg_stat_statements` is preloaded:
+  3. Download the regional CA bundle that verifies the database certificate:
+
+     ```bash
+     curl -fsSL -o "$STATE_DIR/ca.pem" \
+       "https://truststore.pki.rds.amazonaws.com/$AWS_REGION/$AWS_REGION-bundle.pem"
+     ```
+
+  4. Add the administrator's connection service, with the instance endpoint from the RDS console:
+
+     ```ini title="~/.pg_service.conf"
+     [docs-admin]
+     host=<database-host>
+     port=5432
+     user=<administrator>
+     dbname=postgres
+     sslmode=verify-full
+     sslrootcert=<state-dir>/ca.pem
+     ```
+
+     Keep the administrator's password in `~/.pgpass` or enter it at the prompt. Replace `<state-dir>` with the value of `$STATE_DIR`.
+
+  5. Check that `pg_stat_statements` is preloaded:
 
      ```bash
      psql "service=$DB_ADMIN_SERVICE" -XAt -c 'SHOW shared_preload_libraries'
@@ -362,7 +384,7 @@ The commands below connect through a PostgreSQL connection service for your data
 
      If the output doesn't include `pg_stat_statements`, add it to the instance's parameter group and restart the instance.
 
-  4. Create the roles and the database:
+  6. Create the roles and the database:
 
      ```bash
      psql "service=$DB_ADMIN_SERVICE" -X -v ON_ERROR_STOP=1 <<'SQL'
@@ -373,16 +395,16 @@ The commands below connect through a PostgreSQL connection service for your data
      SQL
      ```
 
-     The administrator's membership in `docs_migrator` lets it create the database for that owner and set default privileges for it in step 7.
+     The administrator's membership in `docs_migrator` lets it create the database for that owner and set default privileges for it in a later step.
 
-  5. Set each role's password at the prompt, so the passwords stay out of shell history:
+  7. Set each role's password at the prompt, so the passwords stay out of shell history:
 
      ```bash
      psql "service=$DB_ADMIN_SERVICE" -X -c '\password docs_migrator'
      psql "service=$DB_ADMIN_SERVICE" -X -c '\password docs_app'
      ```
 
-  6. Create both extensions in the new database:
+  8. Create both extensions in the new database:
 
      ```bash
      psql "service=$DB_ADMIN_SERVICE dbname=docs" -X -v ON_ERROR_STOP=1 <<'SQL'
@@ -391,7 +413,7 @@ The commands below connect through a PostgreSQL connection service for your data
      SQL
      ```
 
-  7. Grant the application role access to the tables and sequences in the `public` schema, including those that later migrations create:
+  9. Grant the application role access to the tables and sequences in the `public` schema, including those that later migrations create. The block also keeps query statistics from `pg_stat_statements`, which your administrator owns, away from the application role:
 
      ```bash
      psql "service=$DB_ADMIN_SERVICE dbname=docs" -X -v ON_ERROR_STOP=1 \
@@ -404,19 +426,16 @@ The commands below connect through a PostgreSQL connection service for your data
        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"app_role";
      ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
        GRANT USAGE, SELECT ON SEQUENCES TO :"app_role";
+     REVOKE ALL ON public.pg_stat_statements, public.pg_stat_statements_info FROM PUBLIC, :"app_role";
+     REVOKE ALL ON FUNCTION public.pg_stat_statements(boolean), public.pg_stat_statements_info() FROM PUBLIC;
+     GRANT SELECT ON public.pg_stat_statements, public.pg_stat_statements_info TO :"migration_role";
+     GRANT EXECUTE ON FUNCTION public.pg_stat_statements(boolean), public.pg_stat_statements_info() TO :"migration_role";
      COMMIT;
      SQL
      ```
-
-  8. Download the regional CA bundle that verifies the database certificate:
-
-     ```bash
-     curl -fsSL -o "$STATE_DIR/ca.pem" \
-       "https://truststore.pki.rds.amazonaws.com/$AWS_REGION/$AWS_REGION-bundle.pem"
-     ```
 </Steps>
 
-The default privileges in step 7 cover objects that `docs_migrator` creates in `public`. The chart's migration Job grants the application role access to the `screenshots_service` schema after each migration. The application role gets no access to the audit schema. Run the step 7 block again before each upgrade.
+The default privileges in the grant step cover objects that `docs_migrator` creates in `public`. The chart's migration Job grants the application role access to the `screenshots_service` schema after each migration. The application role gets no access to the audit schema. Run the grant block again before each upgrade.
 
 ## Create the buckets and Bedrock role
 
@@ -441,7 +460,19 @@ A US cross-region inference profile can route each request to any US Region it l
      done
      ```
 
-  3. Collect the profile ARNs and the foundation model ARNs as comma-separated lists:
+  3. Check that your account can invoke each profile. Each call prints a short reply:
+
+     ```bash
+     for profile in $PROFILES; do
+       aws bedrock-runtime converse --region "$BEDROCK_REGION" --model-id "$profile" \
+         --messages '[{"role":"user","content":[{"text":"Reply with OK."}]}]' \
+         --query 'output.message.content[0].text' --output text
+     done
+     ```
+
+     If a call fails with `AccessDeniedException`, request access to that model in the Amazon Bedrock console and run the check again.
+
+  4. Collect the profile ARNs and the foundation model ARNs as comma-separated lists:
 
      ```bash
      PROFILE_ARNS=$(for profile in $PROFILES; do
@@ -454,7 +485,7 @@ A US cross-region inference profile can route each request to any US Region it l
      done | tr '\t' '\n' | sort -u | paste -sd, -)
      ```
 
-  4. Deploy the role stack with your namespace and the `docs` release name:
+  5. Deploy the role stack with your namespace and the `docs` release name:
 
      ```bash
      issuer=$(aws eks describe-cluster --name "$CLUSTER_NAME" --query cluster.identity.oidc.issuer --output text)
@@ -464,7 +495,7 @@ A US cross-region inference profile can route each request to any US Region it l
        Profiles="$PROFILE_ARNS" FoundationModels="$MODEL_ARNS"
      ```
 
-  5. Read the role ARN. You set it as `jobs.bedrockRoleArn` when you [turn on agent jobs](/docs/for-docs/security/self-hosting/install#turn-on-agent-jobs).
+  6. Read the role ARN. You set it as `jobs.bedrockRoleArn` when you [turn on agent jobs](/docs/for-docs/security/self-hosting/install#turn-on-agent-jobs).
 
      ```bash
      role=$(aws cloudformation describe-stacks --stack-name promptless-docs-bedrock \
@@ -472,7 +503,7 @@ A US cross-region inference profile can route each request to any US Region it l
      echo "$role"
      ```
 
-  6. Deploy the storage stack, which attaches its bucket policy to that role:
+  7. Deploy the storage stack, which attaches an IAM policy for the buckets to that role:
 
      ```bash
      aws cloudformation deploy --stack-name promptless-docs-storage \
@@ -598,9 +629,10 @@ If you don't use a secret manager, create the objects from local files. Write ea
      kubectl create configmap docs-db-ca --namespace "$NAMESPACE" --from-file=ca.pem="$STATE_DIR/ca.pem"
      ```
 
-  2. Create a private directory for each Secret, and change to the runtime directory:
+  2. Create a private directory for each Secret, and change to the runtime directory. `kit_dir` records the kit directory to return to.
 
      ```bash
+     kit_dir=$PWD
      mkdir -p "$STATE_DIR"/secrets/docs-migration "$STATE_DIR"/secrets/docs-runtime "$STATE_DIR"/secrets/docs-dashboard
      cd "$STATE_DIR/secrets/docs-runtime"
      ```
@@ -658,7 +690,7 @@ If you don't use a secret manager, create the objects from local files. Write ea
   9. Delete the local credential files:
 
      ```bash
-     cd "$STATE_DIR" && rm -r secrets github-app.json
+     cd "$kit_dir" && rm -r "$STATE_DIR/secrets" "$STATE_DIR/github-app.json"
      ```
 </Steps>
 
