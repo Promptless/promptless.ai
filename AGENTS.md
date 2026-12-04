@@ -47,11 +47,15 @@ src/
 +-- styles/             # Global CSS (custom.css, site.css); agent-score.css is imported by its components only
 packages/
 +-- starlight-mcp/      # Read-only MCP server plugin (/mcp route; ADR 0007), vendored from Starport
++-- starlight-signed-in/ # Signed-in pages: Clerk gate, build exclusions, leak check (ADR adrs/0011), vendored from Starport; don't edit
 scripts/                # Build/migration scripts; agent-score-mock-api.ts is the local Agent Score API mock; mcp-reference/ generates the MCP tools reference
 tests/smoke/            # Smoke tests
 tests/unit/             # Unit tests (node --import tsx --test tests/unit/*.spec.ts)
 adrs/                   # Architecture Decision Records (MADR format); see adrs/README.md
 astro.config.mjs        # Astro config, redirects, Starlight setup
+middleware.ts           # Vercel Routing Middleware: signed-in page gate, then Markdown content negotiation
+signed-in-paths.ts      # Generated list of signed-in routes; commit it when it changes
+schemas/                # Local manni frontmatter schemas (access.schema.json)
 vercel.json             # Vercel deploy config, generated redirects
 CUSTOMIZE.md            # Starport "where to change what" map (branding, content, capabilities)
 .starport-template.json # Starport template version marker (managed migrations) — do not delete
@@ -66,6 +70,22 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
   Promptless for Docs lives in `src/content/docs/docs/for-docs/`; Promptless for
   Agent Instructions starts at `src/content/docs/docs/governance.mdx`. Blog
   lives in `src/content/blog/`.
+- **Signed-in pages**: `access: signed-in` in a docs page's frontmatter serves
+  it only to visitors signed in to Promptless (Clerk; [ADR 0011](adrs/0011-signed-in-pages.md)).
+  `middleware.ts` gates it on Vercel; the build leaves it out of the sidebar,
+  prev/next, search, the sitemap, every `llms*.txt`, `.md` twins, OG cards,
+  `route-manifest.json`, and the MCP index. After adding or removing the field, run `npm run dev`
+  or `npm run build`: it regenerates `signed-in-paths.ts` and stops before
+  writing any other generated file. Commit the list and run the command again.
+  `middleware.ts`'s `config.matcher` covers gated pages under `/docs/`; a gated
+  page anywhere else needs its own matcher entry, and the leak check fails the
+  build until it has one. The repository is public, so a gated page's source is readable on GitHub. Never link to a gated page from
+  a public one, or repeat eight consecutive words of it there; the leak check
+  fails the build. A generator that publishes docs content must leave gated
+  pages out: read the route manifest, filter collection entries with
+  `isPublicEntry`, or classify paths with `createPathClassifier(signedInPaths)`
+  (see `packages/starlight-signed-in/README.md`). `npm run dev` and
+  `npm run preview` don't run the middleware, so gated pages are public there.
 - **Redirects**: Defined in `astro.config.mjs` (static) merged with
   `src/lib/generated/redirects.json`. `redirects.json` is hand-maintained (the
   manifest script never writes it), so add redirect entries for moved or renamed
@@ -99,8 +119,10 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
 npm install              # install dependencies
 npm run dev              # dev server at localhost:4321
 npm run dev:agent-score-mock # local Agent Score API mock on 127.0.0.1:5000 (see README)
-npm run build            # production build (Vercel adapter; also renders /agent-score/<site> on demand)
-npm run check            # typecheck + MCP contract tests + build
+npm run build            # production build (Vercel adapter; also renders /agent-score/<site> on demand), then the signed-in leak check
+npm run check            # typecheck + unit and contract tests + build
+npm run check:signed-in  # signed-in leak check over the last build (runs after every build)
+npm run test:signed-in   # starlight-signed-in package tests
 npm run test:mcp         # MCP server contract + index tests (packages/starlight-mcp)
 npm run test:smoke       # smoke tests (serves .vercel/output/static or dist from the last build)
 npm run build:diagrams   # compile src/diagrams/*.mmd → public/mermaid/*.svg

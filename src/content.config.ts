@@ -2,10 +2,13 @@ import { defineCollection, z } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { docsLoader } from '@astrojs/starlight/loaders';
 import { docsSchema } from '@astrojs/starlight/schema';
+import { accessSchema } from '../packages/starlight-signed-in/src/schema.js';
 
+// The docs schema declares `access` so an invalid value fails the build (see
+// packages/starlight-signed-in).
 const docs = defineCollection({
   loader: docsLoader(),
-  schema: docsSchema(),
+  schema: docsSchema({ extend: accessSchema }),
 });
 
 // Astro 7 removes the legacy `type: 'content'` collections API. These four
