@@ -224,20 +224,26 @@ const forDocsImprove = group('Improve your docs set', [
   group('Measure results', [{ slug: 'docs/for-docs/improve/reporting-and-roi' }]),
 ]);
 
-// The `New` badge on the group label matches the one on the Agent Instructions
-// topic (docs-products.ts).
+// Run your docs on Starport: deciding on Starport, then moving to it and running
+// it. The `New` badge on the category label matches the one on the Agent
+// Instructions topic (docs-products.ts).
 const forDocsStarport = group(
-  'Starport',
+  'Run your docs on Starport',
   [
-    { slug: 'docs/for-docs/starport' },
-    { slug: 'docs/for-docs/starport/how-it-works' },
-    { slug: 'docs/for-docs/starport/whats-included' },
-    { slug: 'docs/for-docs/starport/agent-ready' },
-    { slug: 'docs/for-docs/starport/analytics' },
-    { slug: 'docs/for-docs/starport/migration' },
-    { slug: 'docs/for-docs/starport/configuring-starport' },
-    { slug: 'docs/for-docs/starport/connections' },
-    { slug: 'docs/for-docs/starport/keep-docs-current' },
+    { label: 'Overview', slug: 'docs/for-docs/starport' },
+    group('Decide on Starport', [
+      { slug: 'docs/for-docs/starport/whats-included' },
+      { slug: 'docs/for-docs/starport/how-it-works' },
+      { slug: 'docs/for-docs/starport/agent-ready' },
+      { slug: 'docs/for-docs/starport/access-control' },
+    ]),
+    group('Move to and run Starport', [
+      { slug: 'docs/for-docs/starport/migration' },
+      { slug: 'docs/for-docs/starport/configure' },
+      { slug: 'docs/for-docs/starport/connections' },
+      { slug: 'docs/for-docs/starport/analytics' },
+      { slug: 'docs/for-docs/starport/keep-docs-current' },
+    ]),
   ],
   { badge: { text: 'New', variant: 'note' } },
 );
