@@ -115,6 +115,21 @@ function prose(text: string, { inTable = false } = {}): string {
     .trim();
 }
 
+/** Render a tool description, keeping its paragraphs and `- ` lists as Markdown blocks. */
+function descriptionProse(text: string): string {
+  const blocks: string[] = [];
+  for (const line of text.split('\n')) {
+    const item = line.startsWith('- ');
+    const last = blocks.length > 0 ? blocks[blocks.length - 1] : undefined;
+    if (line.trim() === '') blocks.push('');
+    else if (item && last?.startsWith('- ')) blocks[blocks.length - 1] = `${last}\n- ${prose(line.slice(2))}`;
+    else if (item) blocks.push(`- ${prose(line.slice(2))}`);
+    else if (last && !last.startsWith('- ')) blocks[blocks.length - 1] = `${last} ${prose(line)}`;
+    else blocks.push(prose(line));
+  }
+  return blocks.filter((block) => block !== '').join('\n\n');
+}
+
 /** Drop the trailing link back to these docs that every tool description ends with. */
 function toolDescription(tool: Tool): string {
   return (tool.description ?? '').replace(/\s*Documentation: https?:\/\/\S+\s*$/, '').trim();
@@ -167,7 +182,9 @@ function fieldDescription(input: Schema, defs: Record<string, Schema>, isArgumen
   const schema = resolve(input, defs);
   const notes: string[] = [];
   if (schema.description) notes.push(prose(schema.description, { inTable: true }));
-  const values = (schema.enum ?? []).filter((value) => value !== null);
+  // A nullable enum arrives as anyOf [{$ref: <enum>}, {type: null}], so read values from its variants too.
+  const variantValues = (schema.anyOf ?? schema.oneOf ?? []).flatMap((variant) => resolve(variant, defs).enum ?? []);
+  const values = [...new Set(schema.enum ?? variantValues)].filter((value) => value !== null);
   if (values.length > 0) notes.push(`One of ${sentenceList(values.map(code))}.`);
   if (isArgument) {
     const limits = LIMITS.filter(([key]) => typeof schema[key] === 'number').map(
@@ -231,7 +248,7 @@ function toolPartial(tool: Tool): string {
     facts.push('- **Unclaimed organizations:** Available before a person claims an organization an agent created.');
   }
 
-  const sections = [header(tool.name), `${prose(toolDescription(tool))}\n`, `${facts.join('\n')}\n`];
+  const sections = [header(tool.name), `${descriptionProse(toolDescription(tool))}\n`, `${facts.join('\n')}\n`];
 
   const inputDefs = tool.inputSchema.$defs ?? {};
   const inputRows = rows(tool.inputSchema, inputDefs, true);
