@@ -55,18 +55,18 @@ import { Steps } from '@astrojs/starlight/components';
 
 ## Overview
 
-Use this guide to evaluate PIG on an existing AKS cluster and have Terraform create its dedicated infrastructure. The Terraform example creates an Azure Database for PostgreSQL flexible server, a Blob Storage container for traces, and a workload identity for the analyzer. You then continue with the common [Helm installation](/docs/governance/deploy/install-with-helm). If you already have these resources, go directly to that guide.
+Use this guide to evaluate the Promptless Instruction Governance (PIG) trace analyzer on an existing AKS cluster and have Terraform create its dedicated infrastructure. The Terraform example creates an Azure Database for PostgreSQL flexible server, a Blob Storage container for traces, and a workload identity for the analyzer. You then continue with the common [Helm installation](/docs/governance/deploy/install-with-helm). If you already have these resources, go directly to that guide.
 
 The guide reuses your cluster and network. It creates no cluster and installs no ingress controller, and it works with your existing secret-delivery and certificate-management systems. After installation, Terraform keeps ownership of the cloud infrastructure, and PIG maintains its own application releases.
 
 :::caution[Experimental cloud support]
-This cloud is experimental. The current stable release, PIG 0.3.6, targets AWS only. Use this guide for evaluation; it does not establish equivalent acceptance on this cloud.
+This cloud is experimental, and stable releases target AWS only. Use this guide for evaluation. It doesn't establish equivalent acceptance on this cloud.
 :::
 
 ## Before you begin
 
 - Complete [deployment planning](/docs/governance/deploy), including your Promptless registration, Instruction Hub, and model access.
-- Have Terraform 1.11 or later, the Azure CLI, Helm, and `kubectl`. The 0.3.6 example requires Terraform `>= 1.11.0, < 2.0.0`.
+- Have Terraform 1.11 or later, the Azure CLI, Helm, and `kubectl`. The 0.3.7 example requires Terraform `>= 1.11.0, < 2.0.0`.
 - Prepare an existing resource group and VNet with a delegated PostgreSQL subnet and a private endpoint subnet. Link private DNS zones for PostgreSQL and Blob Storage to the cluster's VNet. Enable the AKS OIDC issuer and Microsoft Entra Workload ID.
 - Register the Azure resource providers the example uses. The example does not register them.
 - Have permission to provision the dedicated database, trace storage, and workload identity in that network.
@@ -96,15 +96,19 @@ Report the resources created and the next step.
 
 ## 1. Get the versioned Terraform example
 
-Download and verify the release files as described in [Select and verify a release](/docs/governance/deploy/install-with-helm#1-select-and-verify-a-release). In the same shell, from that release directory, extract the Terraform example from the verified archive:
+<Steps>
+  1. Download and verify the release files. Follow [Select and verify a release](/docs/governance/deploy/install-with-helm#1-select-and-verify-a-release).
 
-```bash
-cd "$PIG_RELEASE_DIR"
-tar -xzf "pig-deploy-${PIG_VERSION}.tar.gz"
-cd "pig-deploy-${PIG_VERSION}/examples/azure"
-```
+  2. In the same shell, extract the Terraform example from the verified archive:
 
-The example references the Azure module in the same archive, so the module matches the release. The example also includes its provider lock file. Keep `-lockfile=readonly` in the commands below so Terraform uses those reviewed provider checksums.
+     ```bash
+     cd "$PIG_RELEASE_DIR"
+     tar -xzf "pig-deploy-${PIG_VERSION}.tar.gz"
+     cd "pig-deploy-${PIG_VERSION}/examples/azure"
+     ```
+</Steps>
+
+The example references the Azure module in the same archive, so the module matches the release. The example also includes its provider lock file. Keep `-lockfile=readonly` when you initialize Terraform in [Configure and apply infrastructure](#2-configure-and-apply-infrastructure), so Terraform uses those reviewed provider checksums.
 
 ## 2. Configure and apply infrastructure
 
@@ -137,7 +141,7 @@ The example references the Azure module in the same archive, so the module match
      terraform plan -out=pig.tfplan
      ```
 
-     Review the dedicated database, storage, identity, and network bindings. Stop if the plan replaces your cluster, expands shared permissions, or destroys retained storage unexpectedly. Terraform state and saved plans can contain credentials; store them as secrets even when an output is marked sensitive.
+     Review the dedicated database, storage, identity, and network bindings. Stop if the plan replaces your cluster, expands shared permissions, or destroys retained storage unexpectedly. Terraform state and saved plans can contain credentials. Store them as secrets even when an output is marked sensitive.
 
   4. **Apply the reviewed plan.**
 
@@ -151,7 +155,7 @@ The example references the Azure module in the same archive, so the module match
 
 ## 3. Connect the infrastructure to PIG
 
-The `deployment-configuration.json` file in `$PIG_RELEASE_DIR` is the source of truth for the Kubernetes configuration in [Install with Helm](/docs/governance/deploy/install-with-helm). Each output goes to one destination:
+The `deployment-configuration.json` file in `$PIG_RELEASE_DIR` is the source of truth for the Kubernetes configuration in [Install the analyzer with Helm](/docs/governance/deploy/install-with-helm). Each output goes to one destination:
 
 | Output                         | Destination                                                          |
 | ------------------------------ | -------------------------------------------------------------------- |
@@ -185,11 +189,11 @@ Choose the model separately. Select a supported endpoint from [model providers](
 
 ## 4. Bootstrap and verify
 
-In `$PIG_RELEASE_DIR`, where the verified chart and `deployment-configuration.json` are, continue with [Install with Helm](/docs/governance/deploy/install-with-helm) from [step 2](/docs/governance/deploy/install-with-helm#2-create-the-namespaces-and-analyzer-serviceaccount). Apply the ServiceAccount annotation, Secrets, CA ConfigMap, Blob Storage block, and pod label from this guide before you create the `PIGDeployment`. For the collector Ingress, use the **Ingress with a TLS Secret** values with your cluster's ingress controller and certificate.
+In `$PIG_RELEASE_DIR`, where the verified chart and `deployment-configuration.json` are, continue with [Install the analyzer with Helm](/docs/governance/deploy/install-with-helm) from [step 2](/docs/governance/deploy/install-with-helm#2-create-the-namespaces-and-analyzer-serviceaccount). Apply the ServiceAccount annotation, Secrets, CA ConfigMap, Blob Storage block, and pod label from this guide before you create the `PIGDeployment`. For the collector Ingress, use the **Ingress with a TLS Secret** values with your cluster's ingress controller and certificate.
 
 Keep the Helm bootstrap outside Terraform reconciliation. Terraform must not manage the self-updating supervisor through a `helm_release` resource or import its generated workloads.
 
-Finish with [Verify your deployment](/docs/governance/deploy/verify). Confirm native storage writes and reads, a successful analysis, and visible Promptless Dashboard status for one exact session.
+Finish with [Verify your analyzer deployment](/docs/governance/deploy/verify). Confirm native storage writes and reads, a successful analysis, and visible Promptless dashboard status for one exact session.
 
 ## Maintain the infrastructure
 
@@ -199,8 +203,8 @@ If PIG reports a blocked release that requires an infrastructure change, apply t
 
 ## See also
 
-- [Install with Helm](/docs/governance/deploy/install-with-helm), the common installation this guide continues into
-- [Object storage](/docs/governance/deploy/object-storage), for trace retention and recovery on each storage backend
-- [GitOps ownership](/docs/governance/deploy/gitops), for which controller owns each resource after bootstrap
-- [Updates and recovery](/docs/governance/deploy/updates-and-recovery), for blocked updates and storage recovery
+- [Install the analyzer with Helm](/docs/governance/deploy/install-with-helm), the common installation this guide continues into
+- [Analyzer object storage](/docs/governance/deploy/object-storage), for trace retention and recovery on each storage backend
+- [Manage the analyzer with GitOps](/docs/governance/deploy/gitops), for which controller owns each resource after bootstrap
+- [Manage analyzer updates and recovery](/docs/governance/deploy/updates-and-recovery), for blocked updates and storage recovery
 - [AKS workload identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster), the Azure guide to the workload identity this module configures
