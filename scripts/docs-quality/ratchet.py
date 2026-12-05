@@ -1,8 +1,8 @@
 """Run the blocking docs checks with a ratchet: a committed backlog of known failures.
 
 Usage (from the repository root):
-  python3 -I -B scripts/docs-quality/ratchet.py --checks structure,vale,style,gate --changed-from <base sha>
-  python3 -I -B scripts/docs-quality/ratchet.py --checks structure,vale,style,gate --all
+  python3 -I -B scripts/docs-quality/ratchet.py --checks structure,vale,style,gate,terms --changed-from <base sha>
+  python3 -I -B scripts/docs-quality/ratchet.py --all                 # every check on every page
   python3 -I -B scripts/docs-quality/ratchet.py --checks style <page>...
   python3 -I -B scripts/docs-quality/ratchet.py --write-backlog      # regenerate the backlog from scratch
 Add `--format github` in CI for inline annotations.
@@ -12,6 +12,9 @@ Checks (ADR 0013):
   vale       Vale error-level alerts (house rules, PromptlessDocs, vocabulary)
   style      scripts/docs-quality/style_test.py errors
   gate       scripts/docs-quality/gate_check.py findings that name a page
+  terms      `manni term check`: a page's warnings, such as tagging an alt-label
+             in `concepts:` instead of the preferred label. A term check error
+             blocks wherever it is, including in the term base itself.
 
 The backlog, scripts/docs-quality/backlog.yaml, lists each page that failed a
 check when the gates were turned on, one line per page, keyed by the page's
@@ -47,7 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import style_test  # noqa: E402  (same folder)
 
-CHECKS = ('structure', 'vale', 'style', 'gate')
+CHECKS = ('structure', 'vale', 'style', 'gate', 'terms')
 BACKLOG = os.path.join('scripts', 'docs-quality', 'backlog.yaml')
 GATE_PATHS = ('.vale.ini', 'vale/', 'manni.config.yaml', 'templates/', 'schemas/',
               'scripts/docs-quality/', 'terms/', 'package.json', 'package-lock.json')
@@ -61,7 +64,7 @@ HEADER = """\
 # fails while a line lists a check its page passes. Never add a line by hand
 # to get a new failure past CI.
 #
-# Run: python3 -I -B scripts/docs-quality/ratchet.py --checks structure,vale,style,gate --all
+# Run: python3 -I -B scripts/docs-quality/ratchet.py --all
 """
 
 
@@ -169,6 +172,25 @@ def run_gate(pages, problems_global):
     return out
 
 
+def run_terms(pages, problems_global):
+    res = subprocess.run(['npx', '--no-install', 'manni', 'term', 'check', '--format', 'json'],
+                         capture_output=True, text=True)
+    try:
+        data = json.loads(res.stdout[res.stdout.index('{'):])
+    except ValueError:
+        sys.exit(f'manni term check gave no JSON:\n{res.stdout}\n{res.stderr}')
+    out, want = {}, set(pages)
+    for f in data.get('findings') or []:
+        rel = os.path.relpath(f['file']) if f.get('file') else None
+        if f['severity'] == 'error' and rel not in want:
+            if rel is None or not rel.startswith('src/'):
+                problems_global.append(f"terms {f['rule']}: {rel or ''} {f['message']}")
+            continue
+        if f['severity'] in ('error', 'warning') and rel in want:
+            out.setdefault(rel, []).append((f.get('line') or 1, f"{f['rule']}: {f['message']}"))
+    return out
+
+
 def esc(s):
     return s.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
 
@@ -221,6 +243,8 @@ def main(argv):
             results[c] = run_style(scope)
         elif c == 'gate':
             results[c] = run_gate(scope, problems_global)
+        elif c == 'terms':
+            results[c] = run_terms(scope, problems_global)
 
     if write:
         entries = {}
