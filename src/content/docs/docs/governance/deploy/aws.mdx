@@ -1,0 +1,263 @@
+---
+title: Deploy the analyzer on AWS
+description: Prepare native storage, PostgreSQL, and workload identity with Terraform for an existing EKS cluster, then install PIG with Helm.
+id: governance-deploy-the-worker-deploy-on-aws
+slug: docs/governance/deploy/aws
+type: how-to
+action: develop
+tags:
+  - agent-instructions
+  - governance
+  - deployment
+keywords:
+  - EKS
+  - Terraform
+  - Amazon RDS for PostgreSQL
+  - Amazon S3
+  - IRSA
+  - AWS Load Balancer Controller
+  - ACM certificate
+language: en
+audiences:
+  - aud-agent-governance
+intent: provision Amazon RDS, S3, and an IAM workload identity with the PIG Terraform example for an existing EKS cluster, then install the trace analyzer with Helm
+lifecycle: published
+applies-to:
+  - promptless-for-agent-instructions
+  - deploy:self-hosted
+  - deploy:kubernetes
+  - cloud:aws
+concepts:
+  - trace analyzer
+  - self-hosting
+  - postgresql
+  - object storage
+  - networking and identity
+prerequisites:
+  - governance-deploy-the-worker-plan-your-deployment
+next-steps:
+  - governance-deploy-the-worker-deploy-the-analyzer-worker
+  - governance-deploy-the-worker-verify-your-deployment
+related-pages:
+  - governance-agent-setup-guide
+  - governance-deploy-the-worker-postgresql
+  - governance-deploy-the-worker-model-providers
+  - governance-deploy-the-worker-manage-updates-and-recovery
+risks:
+  - cost-incurring
+  - privileged
+  - open-world
+sample-questions:
+  - How do I deploy the PIG trace analyzer on an existing EKS cluster?
+  - What does the PIG AWS Terraform module create by default?
+  - How do I configure an ALB with an ACM certificate for the PIG collector Ingress?
+  - Which IAM permissions does the PIG analyzer role get on AWS?
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+## Overview
+
+Use this guide to run the Promptless Instruction Governance (PIG) trace analyzer on an existing Amazon EKS cluster and have Terraform create its dedicated infrastructure. The Terraform example creates an Amazon RDS for PostgreSQL database, an Amazon S3 trace bucket, and an IAM role for the analyzer's workload identity. You then continue with the common [Helm installation](/docs/governance/deploy/install-with-helm). If you already have these resources, go directly to that guide.
+
+The guide reuses your cluster and network. It creates no cluster and installs no ingress controller, and it works with your existing secret-delivery and certificate-management systems. After installation, Terraform keeps ownership of the cloud infrastructure, and PIG maintains its own application releases.
+
+## Before you begin
+
+- Complete [deployment planning](/docs/governance/deploy), including your Promptless registration, Instruction Hub, and model access.
+- Have Terraform 1.11 or later, the AWS CLI, Helm, `kubectl`, and `jq`. The 0.3.7 example requires Terraform `>= 1.11.0, < 2.0.0`.
+- Prepare an existing EKS cluster running Kubernetes 1.30 or later and its IAM OIDC provider. In its VPC, prepare two private database subnets in different availability zones and the security group used by analyzer pods. The analyzer reaches S3 through a gateway endpoint or approved egress.
+- Have permission to provision the dedicated database, trace storage, and workload identity in that network.
+- Choose database capacity, availability, backup retention, trace retention, and encryption settings for your recovery requirements.
+
+To hand the infrastructure work to a coding agent, copy this prompt. [Set up PIG with a coding agent](/docs/governance/hub/agent-setup-guide) covers the whole setup.
+
+```text title="Ask your agent: prepare AWS infrastructure for PIG"
+Prepare AWS infrastructure for the PIG trace analyzer on our existing
+EKS cluster with the versioned Terraform example. Follow
+https://promptless.ai/docs/governance/deploy/aws.md
+and phase 5 of https://promptless.ai/docs/governance/hub/agent-setup-guide.md
+
+Outcome: an applied Terraform plan and the saved deployment_configuration
+output.
+Inputs (discover these before you ask me):
+- AWS account and region: [for example, 123456789012, us-west-2]
+- EKS cluster: [cluster name and kubectl context]
+- VPC, database subnets, and workload security group: [IDs, or "discover them"]
+- PIG release: [for example, 0.3.7 from the stable catalog]
+- Terraform state backend: [our backend, or where our Terraform lives]
+
+Show me the plan summary and wait for my approval before `terraform apply`.
+Report the resources created and the next step.
+```
+
+## 1. Get the versioned Terraform example
+
+<Steps>
+  1. Download and verify the release files. Follow [Select and verify a release](/docs/governance/deploy/install-with-helm#1-select-and-verify-a-release).
+
+  2. In the same shell, extract the Terraform example from the verified archive:
+
+     ```bash
+     cd "$PIG_RELEASE_DIR"
+     tar -xzf "pig-deploy-${PIG_VERSION}.tar.gz"
+     cd "pig-deploy-${PIG_VERSION}/examples/aws"
+     ```
+</Steps>
+
+The example references the AWS module in the same archive, so the module matches the release. The example also includes its provider lock file. Keep `-lockfile=readonly` when you initialize Terraform in [Configure and apply infrastructure](#2-configure-and-apply-infrastructure), so Terraform uses those reviewed provider checksums.
+
+To call the module from your own Terraform root instead, use `git::https://github.com/Promptless/pig-deploy.git//modules/aws?ref=baf5bbf6a8030347e994efdbe2d802b13fbc3898`, the 0.3.7 source commit, and commit your own lock file.
+
+## 2. Configure and apply infrastructure
+
+<Steps>
+  1. **Confirm your account and cluster.**
+
+     ```bash
+     aws sts get-caller-identity
+     kubectl config current-context
+     ```
+
+  2. **Configure remote state.** Use an existing private, versioned S3 bucket with encryption, and limit access to infrastructure operators. Terraform state stores the database password, so treat state and saved plans as secrets.
+
+     ```bash
+     cp backend.tfbackend.example backend.tfbackend
+     ```
+
+     Set `bucket`, `key`, `region`, and `kms_key_id`. The example enables encryption and S3 lock files (`use_lockfile = true`), so operators need permission to write the lock object as well as the state.
+
+  3. **Set the example inputs.**
+
+     ```bash
+     cp terraform.tfvars.example terraform.tfvars
+     ```
+
+     Set `name`, `region`, `eks_cluster_name`, `oidc_provider_arn`, `vpc_id`, two private `database_subnet_ids` in different availability zones, the analyzer's `workload_security_group_id`, and a globally unique `trace_bucket_name`. Keep `namespace = "pig"` and `service_account_name = "pig-analyzer"`, which the module binds to the analyzer role, and set a dedicated `trace_prefix` such as `acme/traces`.
+
+     The defaults create private PostgreSQL 16 on `db.t4g.medium` with Multi-AZ and deletion protection. Storage starts at 100 GiB and can grow to 200 GiB, with 14 days of backups. The bucket is versioned with 90 days of noncurrent-object recovery. Review these defaults in `variables.tf` against your workload and recovery requirements. Keep real `.tfvars` files out of Git.
+
+  4. **Supply the database password** from your secret manager, without writing it to a file:
+
+     ```bash
+     export TF_VAR_postgres_password="$(your-secret-manager-command)"
+     ```
+
+  5. **Initialize and review the plan.**
+
+     ```bash
+     terraform init -backend-config=backend.tfbackend -lockfile=readonly
+     terraform validate
+     terraform plan -out=pig.tfplan
+     ```
+
+     Review the database, bucket, IAM role, and security group rule. The analyzer role gets object read and write access under the trace prefix and, when you set `kms_key_arn`, use of that key. It gets no RDS or infrastructure permissions. Stop if the plan replaces existing resources, expands shared permissions, or destroys retained storage.
+
+  6. **Apply the reviewed plan and save its output.**
+
+     ```bash
+     terraform apply pig.tfplan
+     terraform output -json deployment_configuration > "$PIG_RELEASE_DIR/deployment-configuration.json"
+     ```
+
+     The output file sits next to the verified release files. It contains database connection metadata, the S3 storage block, the ServiceAccount annotation, and pod labels. It contains no credential values.
+</Steps>
+
+## 3. Connect the infrastructure to PIG
+
+Return to the release directory. The `deployment-configuration.json` file there is the source of truth for the Kubernetes configuration in [Install the analyzer with Helm](/docs/governance/deploy/install-with-helm). Each output goes to one destination:
+
+| Output                        | Destination                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------- |
+| `postgres`                    | The application connection string in `pig-credentials/postgres-dsn`.                    |
+| `storage.s3`                  | The `s3` block under `PIGDeployment.spec.storage`.                                      |
+| `service_account_annotations` | Annotations on ServiceAccount `pig/pig-analyzer`, such as `eks.amazonaws.com/role-arn`. |
+| `pod_labels`                  | `PIGDeployment.spec.podLabels`. It is empty on AWS.                                     |
+
+Read the connection metadata and storage block:
+
+```bash
+cd "$PIG_RELEASE_DIR"
+jq '.postgres | {host, port, database, username, sslmode}' deployment-configuration.json
+jq '.storage' deployment-configuration.json
+```
+
+Build the connection string in your secret manager from those values and the database password, with `sslmode=verify-full`:
+
+```text
+postgresql://USERNAME:URL_ENCODED_PASSWORD@HOST:5432/pig?sslmode=verify-full
+```
+
+Download the [RDS CA bundle for your database's region](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) and deliver it as ConfigMap `pig-postgres-ca` with key `ca.pem`. The analyzer uses it to verify the RDS certificate and hostname. It rejects a connection string whose `sslmode` is anything other than `verify-full`, including `require`. To give the serving analyzer a role without schema ownership, see [Separate the migration credential](/docs/governance/deploy/postgresql#separate-the-migration-credential).
+
+Choose the model separately. Select a supported endpoint from [model providers](/docs/governance/deploy/model-providers). The Terraform module grants no model access, so to use Bedrock with `aws_sigv4`, grant the analyzer role access to the model through your own IAM change.
+
+## 4. Prepare HTTPS ingress
+
+Install the [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/deploy/installation/) with its own IAM role, and request an ACM certificate for the analyzer hostname in the cluster's region. The PIG Terraform module does not create these resources.
+
+Use the **AWS Application Load Balancer** values in [Bootstrap the supervisor and collector Ingress](/docs/governance/deploy/install-with-helm#4-bootstrap-the-supervisor-and-collector-ingress):
+
+```yaml title="supervisor-values.yaml"
+watchNamespace: pig
+ingress:
+  serviceName: acme-analyzer # Your PIGDeployment name plus -analyzer
+  hostname: traces.acme.example
+  ingressClassName: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/certificate-arn: REPLACE_ACM_CERTIFICATE_ARN
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+```
+
+Omit `tlsSecretName`, because the ALB uses the ACM certificate. Choose `scheme: internal` only when every enrolled host and cloud runner can reach the private endpoint. Claude Tag needs an internet-facing endpoint.
+
+After the analyzer starts and the ALB's targets are healthy, point the hostname's DNS record at the ALB. Check HTTPS from the hosts' network as described in [Point DNS at the Ingress](/docs/governance/deploy/install-with-helm#6-point-dns-at-the-ingress-and-check-https).
+
+## 5. Bootstrap and verify
+
+In `$PIG_RELEASE_DIR`, where the verified chart and `deployment-configuration.json` are, continue with [Install the analyzer with Helm](/docs/governance/deploy/install-with-helm) from [step 2](/docs/governance/deploy/install-with-helm#2-create-the-namespaces-and-analyzer-serviceaccount). Apply the ServiceAccount annotation, Secrets, CA ConfigMap, and S3 storage block from this guide before you create the `PIGDeployment`.
+
+Keep the Helm bootstrap outside Terraform reconciliation. Terraform must not manage the self-updating supervisor through a `helm_release` resource or import its generated workloads.
+
+Finish with [Verify your analyzer deployment](/docs/governance/deploy/verify) for one real session.
+
+## Maintain the infrastructure
+
+Use Terraform for database resizing, IAM changes, networking, backup policy, and object retention. PIG's stable application channel updates only the application, so review each Terraform module upgrade as its own plan.
+
+If PIG reports a blocked release that requires an infrastructure change, apply that change through Terraform. PIG resumes once its live checks and any required [release-specific confirmations](/docs/governance/deploy/updates-and-recovery#confirm-release-prerequisites) pass. Keep backups and trace retention coordinated, and follow [recovery guidance](/docs/governance/deploy/updates-and-recovery) before replacing storage.
+
+## Use PostgreSQL 18 with hybrid TLS
+
+The AWS example accepts PostgreSQL 15, 16, 17, or 18 in `postgres_version`, and defaults to 16. With `postgres_version = "18"`, the module attaches a parameter group that prefers the X25519MLKEM768 hybrid post-quantum key exchange in TLS 1.3 connections. Clients that support only the classical key exchange groups can still connect. Check that your region offers PostgreSQL 18 on Amazon RDS before you choose it.
+
+To use the hybrid group, the analyzer's TLS stack must support it too. Before you rely on it, rehearse with the release image and the RDS CA bundle against a disposable PostgreSQL 18 instance that offers only X25519MLKEM768. Check a TLS 1.3 connection with hostname verification, and an authenticated trace write and read. See [RDS key exchange groups](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html) for the server settings.
+
+### Upgrade an existing database to a new major version
+
+A major-version upgrade takes the database offline, and RDS can't reverse it in place. Plan it as an approved change window.
+
+<Steps>
+  1. Rehearse the upgrade against a database restored from a snapshot. Check extension compatibility, the analyzer's login, and a trace write and read.
+
+  2. Check that the target version is available in your region. Inspect the instance's `PendingModifiedValues` in RDS, and include every pending change in the approval.
+
+  3. Set `postgres_version` to the target version and `apply_major_upgrade_now = true` in the approved downtime. Review the plan, then apply it. RDS starts the upgrade immediately.
+
+  4. When the instance is available again, set `apply_major_upgrade_now` back to `false`. Confirm the instance's engine version and attached parameter group.
+
+  5. Repeat [deployment verification](/docs/governance/deploy/verify) for one session.
+</Steps>
+
+To recover from a failed major-version upgrade, restore a separate database from a backup and point the analyzer's connection string at it. See [RDS modification timing](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ModifyInstance.ApplyImmediately.html) for when RDS applies changes.
+
+## See also
+
+- [Install the analyzer with Helm](/docs/governance/deploy/install-with-helm), the common installation this guide continues into
+- [Analyzer PostgreSQL database](/docs/governance/deploy/postgresql), to separate the migration credential and plan database recovery
+- [Manage the analyzer with GitOps](/docs/governance/deploy/gitops), for which controller owns each resource after bootstrap
+- [Manage analyzer updates and recovery](/docs/governance/deploy/updates-and-recovery), for blocked updates and storage recovery
+- [IAM roles for service accounts](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html), the AWS guide to the workload identity this module configures
