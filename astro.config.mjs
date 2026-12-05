@@ -104,7 +104,6 @@ const redirects = {
   '/referral-program': '/docs/for-docs/referral-program',
   '/docs/referral-program': '/docs/for-docs/referral-program',
   '/blog/all': '/blog',
-  '/changelog/all': '/changelog',
   ...Object.fromEntries(redirectEntries),
 };
 
