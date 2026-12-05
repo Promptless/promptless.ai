@@ -32,7 +32,8 @@ export const CHANGELOG_PRODUCTS: readonly ChangelogProduct[] = [
     label: 'Promptless Instruction Governance (PIG)',
     title: 'PIG changelog',
     href: '/changelog/pig',
-    description: 'What changed in Promptless Instruction Governance (PIG) each month, newest first.',
+    description:
+      'What changed in Promptless Instruction Governance (PIG) each month, newest first, with the release that ships each analyzer change.',
   },
 ];
 
