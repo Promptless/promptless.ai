@@ -6,6 +6,7 @@ import { routeEntries } from '@lib/content-order';
 import { inlineMdxPartials } from '@lib/mdx-partials';
 import type { RouteManifestEntry } from '@lib/route-manifest';
 import { resolveMarkdownLinks } from '@lib/markdown-links';
+import { changelogMonthOf, changelogProductOfRoute } from '@lib/changelog-products';
 
 function stripMdxImports(body: string): string {
   return body
@@ -216,7 +217,17 @@ export const GET: APIRoute = async ({ props, site }) => {
     }
 
     if (entry.contentType === 'changelog') {
-      const allChangelog = routeEntries.filter((e) => e.contentType === 'changelog' && !e.hidden);
+      // Older and newer months chain within one product's changelog, and the
+      // same month in another product's changelog is linked (src/lib/changelog-products.ts).
+      const product = changelogProductOfRoute(entry.routePath);
+      const visibleChangelog = routeEntries.filter((e) => e.contentType === 'changelog' && !e.hidden);
+      for (const counterpart of visibleChangelog) {
+        if (counterpart.routePath === entry.routePath) continue;
+        if (changelogMonthOf(counterpart.routePath) !== changelogMonthOf(entry.routePath)) continue;
+        const other = changelogProductOfRoute(counterpart.routePath);
+        lines.push('', `${other.label} changes from ${entry.title} are in the [${other.title}](${counterpart.routePath}).`);
+      }
+      const allChangelog = visibleChangelog.filter((e) => changelogProductOfRoute(e.routePath).id === product.id);
       const idx = allChangelog.findIndex((e) => e.routePath === entry.routePath);
       const newer = idx > 0 ? allChangelog[idx - 1] : null;
       const older = idx >= 0 && idx < allChangelog.length - 1 ? allChangelog[idx + 1] : null;

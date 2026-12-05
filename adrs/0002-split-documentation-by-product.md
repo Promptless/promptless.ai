@@ -1,6 +1,6 @@
 # Split documentation by product
 
-- Status: accepted
+- Status: accepted; partially superseded by [0012](0012-docs-urls-nav-and-retirement.md) (directory-driven navigation)
 - Date: 2026-08-19
 - Deciders: Promptless product team
 

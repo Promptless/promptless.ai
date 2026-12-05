@@ -132,8 +132,10 @@ async function buildSections(): Promise<LlmsSection[]> {
       heading: 'Changelog',
       intro: 'Monthly summaries of user-visible changes.',
       links: [
-        link('Changelog index (nested)', '/changelog/llms.txt', 'every entry with its .md link'),
-        link('Changelog listing', '/changelog', 'the changelog page (HTML)'),
+        link('Changelog index (nested)', '/changelog/llms.txt', 'every month of both products with its .md link'),
+        link('Promptless for Docs changelog index (nested)', '/changelog/for-docs/llms.txt', 'every Promptless for Docs month with its .md link'),
+        link('PIG changelog index (nested)', '/changelog/pig/llms.txt', 'every Promptless Instruction Governance (PIG) month with its .md link'),
+        link('Changelog listing', '/changelog', 'the changelog index page (HTML), with one link per product'),
       ],
     },
     {

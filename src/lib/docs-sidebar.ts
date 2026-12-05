@@ -1,0 +1,353 @@
+/**
+ * The docs nav, listed explicitly (ADR adrs/0012).
+ *
+ * Each product topic is a list of categories, and each category is one block
+ * below. To change a category's nav, replace its block. To add a category, add
+ * a block and put it in its topic's list. tests/unit/docs-sidebar.spec.ts
+ * checks that every visible docs page appears exactly once.
+ *
+ * Labels: an entry with only a `slug` takes its nav text from the page's
+ * `sidebar.label`, or its `title` when that's unset. Set `label` here only to
+ * show different text in the nav. A group's first page is often labeled
+ * "Overview" rather than repeating the group label. The page keeps its own
+ * title.
+ *
+ * Page frontmatter `sidebar.order` no longer orders the nav. `sidebar.hidden`
+ * still keeps a page out of it, and out of every retrieval index.
+ */
+import type { StarlightUserConfig } from '@astrojs/starlight/types';
+import { DOCS_PRODUCTS } from './docs-products';
+
+type SidebarItem = NonNullable<StarlightUserConfig['sidebar']>[number];
+type SidebarGroup = Extract<SidebarItem, { items: unknown }>;
+
+/** A collapsed nav group. */
+function group(label: string, items: SidebarItem[], extra: Partial<SidebarGroup> = {}): SidebarItem {
+  return { label, collapsed: true, items, ...extra } as SidebarItem;
+}
+
+// ---------------------------------------------------------------------------
+// Promptless for Docs
+// ---------------------------------------------------------------------------
+
+const forDocsStartHere = group('Start Here', [
+  { slug: 'docs/for-docs/start-here/welcome' },
+  { slug: 'docs/for-docs/start-here/how-promptless-works' },
+  { slug: 'docs/for-docs/start-here/quickstart' },
+  { slug: 'docs/for-docs/start-here/run-a-pilot' },
+  { slug: 'docs/for-docs/start-here/open-source-quickstart' },
+  { slug: 'docs/for-docs/start-here/glossary' },
+]);
+
+const forDocsConnect = group('Connect', [
+  group('Triggers', [
+    { label: 'Overview', slug: 'docs/for-docs/connect/triggers' },
+    { slug: 'docs/for-docs/connect/triggers/github-prs' },
+    { slug: 'docs/for-docs/connect/triggers/github-commits' },
+    { slug: 'docs/for-docs/connect/triggers/github-issues' },
+    { slug: 'docs/for-docs/connect/triggers/gitlab-merge-requests' },
+    { slug: 'docs/for-docs/connect/triggers/slack-messages' },
+    { slug: 'docs/for-docs/connect/triggers/jira' },
+    { slug: 'docs/for-docs/connect/triggers/clickup' },
+    { slug: 'docs/for-docs/connect/triggers/launchdarkly' },
+    { slug: 'docs/for-docs/connect/triggers/api' },
+    { slug: 'docs/for-docs/connect/triggers/jira-automation' },
+    { slug: 'docs/for-docs/connect/triggers/schedule' },
+    { slug: 'docs/for-docs/connect/triggers/mcp' },
+    // Signed-in (ADR adrs/0011): shown only on its own page.
+    { slug: 'docs/for-docs/connect/triggers/teammate-mcp' },
+  ]),
+  group('Context sources', [
+    { label: 'Overview', slug: 'docs/for-docs/connect/context-sources' },
+    { slug: 'docs/for-docs/connect/context-sources/jira' },
+    { slug: 'docs/for-docs/connect/context-sources/linear' },
+    { slug: 'docs/for-docs/connect/context-sources/confluence' },
+    { slug: 'docs/for-docs/connect/context-sources/notion' },
+    { slug: 'docs/for-docs/connect/context-sources/google-drive' },
+    { slug: 'docs/for-docs/connect/context-sources/slite' },
+  ]),
+  group('Doc locations', [
+    { slug: 'docs/for-docs/connect/doc-locations/how-promptless-learns-your-docs' },
+    { slug: 'docs/for-docs/connect/doc-locations/github-repos' },
+    { slug: 'docs/for-docs/connect/doc-locations/gitlab-projects' },
+  ]),
+  { label: 'Source control', slug: 'docs/for-docs/connect/source-control' },
+  { label: 'Connection health', slug: 'docs/for-docs/connect/connection-health' },
+]);
+
+const forDocsTune = group('Tune', [
+  { slug: 'docs/for-docs/tune/noise-and-relevance-filtering' },
+  { slug: 'docs/for-docs/tune/release-timing' },
+  { slug: 'docs/for-docs/tune/notifications' },
+  { slug: 'docs/for-docs/tune/teaching-conventions' },
+]);
+
+const forDocsWorkTheQueue = group('Work the queue', [
+  { slug: 'docs/for-docs/work-the-queue/giving-feedback' },
+  { slug: 'docs/for-docs/work-the-queue/reviewing-prs' },
+  { slug: 'docs/for-docs/work-the-queue/reviewing-from-slack-and-teams' },
+  { slug: 'docs/for-docs/work-the-queue/claude-and-chatgpt' },
+  { slug: 'docs/for-docs/work-the-queue/claude' },
+  { slug: 'docs/for-docs/work-the-queue/chatgpt' },
+  { slug: 'docs/for-docs/work-the-queue/assignment-and-routing' },
+  { slug: 'docs/for-docs/work-the-queue/people' },
+]);
+
+const forDocsGetTheMostOut = group('Get the most out of it', [
+  { label: 'Keep screenshots current', slug: 'docs/for-docs/get-the-most-out/screenshots' },
+  { label: 'Screenshots with your agent', slug: 'docs/for-docs/get-the-most-out/screenshots-with-your-agent' },
+  { label: 'Pay down docs debt', slug: 'docs/for-docs/get-the-most-out/pay-down-docs-debt' },
+  { label: 'Doc gaps from docs analytics', slug: 'docs/for-docs/get-the-most-out/docs-platform-analytics' },
+  { label: 'Pylon doc gaps', slug: 'docs/for-docs/get-the-most-out/pylon-support-issues' },
+  { label: 'Localized docs', slug: 'docs/for-docs/get-the-most-out/localization' },
+  { label: 'Changelogs & release notes', slug: 'docs/for-docs/get-the-most-out/release-notes' },
+  { label: 'Passive channel listening', slug: 'docs/for-docs/get-the-most-out/passive-channel-listening' },
+  { label: 'Build an agent knowledge base', slug: 'docs/for-docs/get-the-most-out/agent-knowledge-base' },
+  group('Teach a custom task', [
+    { label: 'Overview', slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task' },
+    { slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/review-inbound-doc-prs' },
+    { slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/analytics-docs-gaps' },
+    { slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/request-source-author-review' },
+  ]),
+  { label: 'Shape how Promptless communicates', slug: 'docs/for-docs/get-the-most-out/communication' },
+  { label: 'Ask to update config', slug: 'docs/for-docs/get-the-most-out/ask-promptless-to-update-config' },
+  { label: 'Zapier recipes', slug: 'docs/for-docs/get-the-most-out/zapier-recipes' },
+]);
+
+const forDocsScale = group('Scale', [
+  { slug: 'docs/for-docs/scale/multi-repo-routing' },
+  { slug: 'docs/for-docs/scale/versioned-docs' },
+  { slug: 'docs/for-docs/scale/environment-variables' },
+]);
+
+const forDocsAudit = group('Audit', [
+  { slug: 'docs/for-docs/audit/keep-docs-healthy' },
+  { slug: 'docs/for-docs/audit/doc-detective' },
+  { slug: 'docs/for-docs/audit/standards-enforcement' },
+  { slug: 'docs/for-docs/audit/vale-rules' },
+]);
+
+const forDocsMigrate = group('Migrate', [
+  { slug: 'docs/for-docs/migrate/why-docs-as-code' },
+  { slug: 'docs/for-docs/migrate/choose-a-platform' },
+  { slug: 'docs/for-docs/migrate/migrate-to-a-new-platform' },
+  { slug: 'docs/for-docs/migrate/preserve-urls-and-redirects' },
+]);
+
+const forDocsSecurity = group('Security', [
+  { slug: 'docs/for-docs/security/access-and-permissions' },
+  { slug: 'docs/for-docs/security/single-sign-on' },
+  { slug: 'docs/for-docs/security/compliance-and-certifications' },
+  { slug: 'docs/for-docs/security/data-handling-and-classification' },
+  { slug: 'docs/for-docs/security/how-promptless-uses-ai' },
+  { slug: 'docs/for-docs/security/secrets-and-sensitive-data' },
+  { slug: 'docs/for-docs/security/network-architecture' },
+  { slug: 'docs/for-docs/security/self-hosting' },
+  { slug: 'docs/for-docs/security/subprocessors' },
+  { slug: 'docs/for-docs/security/privacy-policy' },
+  // Signed-in (ADR adrs/0011): the maintainers' test page, shown only on its own page.
+  { slug: 'docs/for-docs/security/signed-in-access-test' },
+]);
+
+const forDocsMeasure = group('Measure impact', [{ slug: 'docs/for-docs/measure/reporting-and-roi' }]);
+
+const forDocsReference = group('Reference', [
+  // The integration pages stay out of the nav until the rebase's Connect stage
+  // (ADR adrs/0007, OFF_NAV_PAGES below).
+  { label: 'Configuration reference', slug: 'docs/for-docs/reference/configuration-reference' },
+  { label: 'Frequently asked questions', slug: 'docs/for-docs/reference/faq' },
+  { label: 'Account management', slug: 'docs/for-docs/reference/account-management' },
+  { label: 'MCP server', slug: 'docs/for-docs/reference/mcp-server' },
+  { label: 'MCP tools', slug: 'docs/for-docs/reference/mcp-tools' },
+  { label: 'Getting support', slug: 'docs/for-docs/reference/getting-help' },
+]);
+
+// The `New` badge on the group label matches the one on the Agent Instructions
+// topic (docs-products.ts).
+const forDocsStarport = group(
+  'Starport',
+  [
+    { slug: 'docs/for-docs/starport' },
+    { slug: 'docs/for-docs/starport/how-it-works' },
+    { slug: 'docs/for-docs/starport/whats-included' },
+    { slug: 'docs/for-docs/starport/agent-ready' },
+    { slug: 'docs/for-docs/starport/analytics' },
+    { slug: 'docs/for-docs/starport/migration' },
+    { slug: 'docs/for-docs/starport/configuring-starport' },
+    { slug: 'docs/for-docs/starport/connections' },
+    { slug: 'docs/for-docs/starport/keep-docs-current' },
+  ],
+  { badge: { text: 'New', variant: 'note' } },
+);
+
+/**
+ * The Promptless for Docs nav. `apiReference` is starlight-openapi's
+ * `openAPISidebarGroups`: a placeholder group that its route middleware fills
+ * with the generated API pages.
+ */
+function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
+  return [
+    forDocsStartHere,
+    forDocsConnect,
+    forDocsTune,
+    forDocsWorkTheQueue,
+    forDocsGetTheMostOut,
+    forDocsScale,
+    forDocsAudit,
+    forDocsMigrate,
+    forDocsSecurity,
+    forDocsMeasure,
+    forDocsReference,
+    ...apiReference,
+    forDocsStarport,
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Promptless for Agent Instructions
+// ---------------------------------------------------------------------------
+
+const agentInstructionsUnderstand = group('Understand PIG', [
+  { label: 'Overview', slug: 'docs/governance' },
+  { slug: 'docs/governance/start-here/how-it-works' },
+  { slug: 'docs/governance/start-here/key-concepts' },
+  { slug: 'docs/governance/start-here/trust-and-data-model' },
+]);
+
+const agentInstructionsSetUp = group('Set up an instruction hub', [
+  { slug: 'docs/governance/get-started/set-up-your-instruction-hub' },
+  { slug: 'docs/governance/get-started/migrate-existing-instructions' },
+  { slug: 'docs/governance/get-started/publish-and-install-plugins' },
+  { slug: 'docs/governance/get-started/enroll-your-hosts' },
+  { slug: 'docs/governance/get-started/capture-cloud-agent-traces' },
+  // Agent-facing companion to the setup guides, listed after them so it stays secondary.
+  { label: 'Set up with a coding agent', slug: 'docs/governance/agent-setup-guide' },
+]);
+
+const agentInstructionsDeploy = group('Deploy trace analysis', [
+  { label: 'Overview', slug: 'docs/governance/deploy-the-worker/plan-your-deployment' },
+  group('Install', [
+    { label: 'Kubernetes with Helm', slug: 'docs/governance/deploy-the-worker/deploy-the-analyzer-worker' },
+    { label: 'AWS with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-aws' },
+    { label: 'Azure with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-azure' },
+    { label: 'Google Cloud with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-gcp' },
+  ]),
+  group('Infrastructure', [
+    { label: 'Compute and sizing', slug: 'docs/governance/deploy-the-worker/compute-and-sizing' },
+    { label: 'PostgreSQL', slug: 'docs/governance/deploy-the-worker/postgresql' },
+    { label: 'Object storage', slug: 'docs/governance/deploy-the-worker/object-storage' },
+    { label: 'Networking and identity', slug: 'docs/governance/deploy-the-worker/networking-and-identity' },
+    { label: 'Model providers', slug: 'docs/governance/deploy-the-worker/model-providers' },
+  ]),
+  group('Operate', [
+    { label: 'Verify your deployment', slug: 'docs/governance/deploy-the-worker/verify-your-deployment' },
+    { label: 'Updates and recovery', slug: 'docs/governance/deploy-the-worker/manage-updates-and-recovery' },
+    { label: 'Observability', slug: 'docs/governance/deploy-the-worker/observability' },
+    { label: 'GitOps ownership', slug: 'docs/governance/deploy-the-worker/gitops-ownership' },
+  ]),
+  group('Reference', [
+    { label: 'Deployment configuration', slug: 'docs/governance/deploy-the-worker/configuration-reference' },
+    { label: 'Manual Helm installation', slug: 'docs/governance/deploy-the-worker/manual-helm' },
+    { label: 'Manual Helm reference', slug: 'docs/governance/deploy-the-worker/manual-helm-reference' },
+  ]),
+]);
+
+const agentInstructionsOperate = group('Operate PIG', [
+  { slug: 'docs/governance/findings-and-remediation/understand-findings' },
+  { slug: 'docs/governance/findings-and-remediation/remediate-findings' },
+]);
+
+const agentInstructionsReference = group('Reference', [
+  { slug: 'docs/governance/reference/pig-cli-reference' },
+  { slug: 'docs/governance/reference/trace-object-and-sources' },
+  { slug: 'docs/governance/reference/supported-agents' },
+  { slug: 'docs/governance/reference/faq' },
+]);
+
+const agentInstructionsItems: SidebarItem[] = [
+  agentInstructionsUnderstand,
+  agentInstructionsSetUp,
+  agentInstructionsDeploy,
+  agentInstructionsOperate,
+  agentInstructionsReference,
+];
+
+// ---------------------------------------------------------------------------
+// Topics
+// ---------------------------------------------------------------------------
+
+/**
+ * Visible docs pages deliberately left out of the nav, as slug globs, each
+ * with its reason. They render with the Promptless for Docs sidebar.
+ */
+export const OFF_NAV_PAGES: ReadonlyArray<{ slug: string; reason: string }> = [
+  {
+    slug: 'docs/for-docs/reference/integrations',
+    reason: 'ADR adrs/0007: connection procedures are partials. Joins the nav in the rebase Connect stage.',
+  },
+  {
+    slug: 'docs/for-docs/reference/integrations/**',
+    reason: 'ADR adrs/0007: connection procedures are partials. Joins the nav in the rebase Connect stage.',
+  },
+];
+
+/** The two product topics for `starlight-sidebar-topics`. */
+export function docsSidebarTopics(apiReference: SidebarItem[]) {
+  return [
+    {
+      id: DOCS_PRODUCTS[0].id,
+      label: DOCS_PRODUCTS[0].label,
+      link: DOCS_PRODUCTS[0].href,
+      items: forDocsItems(apiReference),
+    },
+    {
+      id: DOCS_PRODUCTS[1].id,
+      label: DOCS_PRODUCTS[1].label,
+      link: DOCS_PRODUCTS[1].href,
+      ...(DOCS_PRODUCTS[1].badge ? { badge: { text: DOCS_PRODUCTS[1].badge, variant: 'note' as const } } : {}),
+      items: agentInstructionsItems,
+    },
+  ];
+}
+
+/** `starlight-sidebar-topics` options: which off-nav pages belong to a topic, and which pages have none. */
+export const docsSidebarTopicsOptions = {
+  topics: {
+    // Pages outside the nav that still render with the Promptless for Docs
+    // sidebar: hidden pages, the generated OpenAPI pages (which the topic
+    // can't discover from the sidebar config), and OFF_NAV_PAGES.
+    for_docs: [
+      // Hidden while only staff features use it.
+      '/docs/for-docs/audit/model-provider-keys',
+      '/docs/for-docs/api',
+      '/docs/for-docs/api/**/*',
+      '/docs/for-docs/reference/integrations',
+      '/docs/for-docs/reference/integrations/**/*',
+    ],
+  },
+  // The non-docs surface (marketing homepage, pricing, blog, changelog, etc.)
+  // and the utility pages under /docs have no docs topic (ADR 0002). Excluding
+  // them keeps their sidebar-less rendering. Redirect stubs are static HTML and
+  // never reach this middleware.
+  exclude: [
+    '/',
+    '/pricing',
+    '/meet',
+    '/jobs',
+    '/privacy',
+    '/terms',
+    '/demo',
+    '/free-tools',
+    '/free-tools/**/*',
+    '/agent-score',
+    '/agent-score/**/*',
+    '/docs/internal/**/*',
+    '/docs/media-kit',
+    '/use-cases',
+    '/use-cases/**/*',
+    '/blog',
+    '/blog/**/*',
+    '/changelog',
+    '/changelog/**/*',
+  ],
+};
