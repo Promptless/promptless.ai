@@ -316,7 +316,6 @@ export const docsSidebarTopicsOptions = {
     // sidebar: hidden pages, the generated OpenAPI pages (which the topic
     // can't discover from the sidebar config), and OFF_NAV_PAGES.
     for_docs: [
-      '/docs/for-docs/referral-program',
       // Hidden while only staff features use it.
       '/docs/for-docs/audit/model-provider-keys',
       '/docs/for-docs/api',
@@ -342,7 +341,6 @@ export const docsSidebarTopicsOptions = {
     '/agent-score',
     '/agent-score/**/*',
     '/docs/internal/**/*',
-    '/docs/marketing-images',
     '/docs/media-kit',
     '/use-cases',
     '/use-cases/**/*',

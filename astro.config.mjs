@@ -16,6 +16,7 @@ import { signedInPaths } from './signed-in-paths.ts';
 import rehypeAppLinksNewTab from './src/lib/rehype-app-links-new-tab.ts';
 import { docsSidebarTopics, docsSidebarTopicsOptions } from './src/lib/docs-sidebar.ts';
 
+import { STATIC_REDIRECTS } from './src/lib/static-redirects.mjs';
 import redirectsManifest from './src/lib/generated/redirects.json' with { type: 'json' };
 import routeManifest from './src/lib/generated/route-manifest.json' with { type: 'json' };
 import {
@@ -66,45 +67,11 @@ const agentScoreIncludeFiles = [
   'public/assets/logo_darkbg.svg',
 ];
 
-// Each redirect source here and in redirects.json also matches with one
-// trailing slash, because scripts/normalize-vercel-redirects.ts relaxes the
-// Vercel adapter's exact-match regexes after build. List only the no-slash form.
+// Static redirects (src/lib/static-redirects.mjs) merged with the
+// hand-maintained redirects.json. Each source also matches with one trailing
+// slash (scripts/normalize-vercel-redirects.ts), so list only the no-slash form.
 const redirects = {
-  '/home': '/',
-  '/docs': '/docs/for-docs/start-here/welcome',
-  '/page': '/',
-  '/lavacon/book': '/lavacon#book',
-  '/campaign/lavacon-2026': '/lavacon',
-  // The DoGBench field guide's QR codes encode these short links, so the codes stay small enough to scan in print.
-  // The book prints each full destination beside its code.
-  '/dogbench/code': 'https://github.com/Promptless/dogbench',
-  '/dogbench/data': 'https://huggingface.co/datasets/promptless-research/dogbench-dev',
-  '/dogbench/submit': 'https://github.com/Promptless/dogbench/blob/main/docs/leaderboard-submission.md',
-  '/wtd': '/',
-  '/wtd-portland-2026': '/',
-  '/wtd-portland-2026.ics': '/',
-  '/hn': '/',
-  '/site': '/#demo',
-  '/site/demo': '/#demo',
-  '/video-demo': '/#demo',
-  '/blog/customer-stories-vellum': '/blog/customer-stories/vellum',
-  '/use-cases': '/',
-  '/faq': '/docs/for-docs/reference/faq',
-  // The dynamic source/destination pair is supported by Astro. The Vercel
-  // adapter's generated regex is made trailing-slash-tolerant after build so
-  // the previously published /api/.../ URLs remain one-hop redirects too.
-  // See scripts/normalize-vercel-redirects.ts.
-  '/api': '/docs/for-docs/api/',
-  '/api/[...slug]': '/docs/for-docs/api/[...slug]',
-  '/api-reference': '/docs/for-docs/api/',
-  '/oss': '/docs/for-docs/start-here/open-source-quickstart',
-  '/media-kit': '/docs/media-kit',
-  '/brand': '/docs/media-kit',
-  '/referrals': '/docs/for-docs/referral-program',
-  '/referral-program': '/docs/for-docs/referral-program',
-  '/docs/referral-program': '/docs/for-docs/referral-program',
-  '/blog/all': '/blog',
-  '/changelog/all': '/changelog',
+  ...STATIC_REDIRECTS,
   ...Object.fromEntries(redirectEntries),
 };
 
@@ -182,7 +149,7 @@ export default defineConfig({
           },
           apiPaths: ['/docs/for-docs/api'],
           docsPaths: ['/docs'],
-          exclude: [...hiddenSitemapPaths, ...signedInPaths, '/docs/internal/*', '/docs/marketing-images/*'],
+          exclude: [...hiddenSitemapPaths, ...signedInPaths, '/docs/internal/*'],
         }),
         // /llms-full.txt and /llms-small.txt are generated from the Starlight docs
         // tree at build time by `starlight-llms-txt` (Starport Phase 6, ADR 0004
