@@ -12,6 +12,7 @@ tags:
 keywords:
   - end-to-end verification
   - Acceptance condition
+  - AnalysisNotAllowed
   - pilot session
   - trace object status
   - Traces page
@@ -19,7 +20,7 @@ keywords:
 language: en
 audiences:
   - aud-agent-governance
-intent: verify one real agent session end to end through PIG host enrollment, durable trace storage, succeeded analysis, and Promptless Dashboard acknowledgement
+intent: verify one real agent session end to end through PIG host enrollment, durable trace storage, succeeded analysis, and Promptless dashboard acknowledgement
 lifecycle: published
 applies-to:
   - promptless-for-agent-instructions
@@ -41,6 +42,7 @@ risks:
 sample-questions:
   - How do I confirm my PIG deployment analyzed a real session?
   - When does a PIGDeployment report Acceptance=True?
+  - What does the AnalysisNotAllowed acceptance reason mean?
   - Is an analysis with zero findings a successful PIG verification?
   - Which SQL queries check that a PIG trace was stored and analyzed?
 ---
@@ -51,7 +53,7 @@ import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Overview
 
-Verify one real agent session from collection through completed analysis before you expand your rollout. A ready pod or a passing health check shows that the workloads started. This end-to-end check shows that the analyzer stored the session, analyzed it, and reported the result to Promptless. An analysis with zero findings is a successful result.
+Verify one real agent session from collection through completed analysis before you expand your Promptless Instruction Governance (PIG) rollout. A ready pod or a passing health check shows that the workloads started. This end-to-end check shows that the analyzer stored the session, analyzed it, and reported the result to Promptless. An analysis with zero findings is a successful result.
 
 Run it after a new installation, and again after a storage migration, recovery, or material identity change. Keep the session ID and analyzer installation name so you can correlate every check.
 
@@ -80,20 +82,29 @@ a failure, name the first failing stage and the next action for me.
 
 ## 1. Check the deployment and endpoint
 
-For a supervisor-managed installation, check the deployment conditions, the analyzer logs, and the HTTPS endpoint:
+<Steps>
+  1. For a supervisor-managed installation, check the deployment conditions and the analyzer logs:
 
-```bash
-kubectl get pigdeployment acme --namespace pig \
-  -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
-kubectl logs deployment/acme-analyzer --namespace pig --tail=100
-curl --fail --silent --show-error https://traces.acme.example/healthz
-```
+     ```bash
+     kubectl get pigdeployment acme --namespace pig \
+       -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
+     kubectl logs deployment/acme-analyzer --namespace pig --tail=100
+     ```
 
-Run the HTTPS check from the network your enrolled hosts use. Confirm the certificate, hostname, and routing, as in [Point DNS at the Ingress](/docs/governance/deploy/install-with-helm#6-point-dns-at-the-ingress-and-check-https). `Ready=True` means the workloads and dependency checks passed. It passes while analysis is off, so also confirm that instruction repositories are selected and [trace analysis is enabled](/docs/governance/deploy/install-with-helm#8-enable-trace-analysis).
+  2. From the network your enrolled hosts use, check the HTTPS endpoint:
+
+     ```bash
+     curl --fail --silent --show-error https://traces.acme.example/healthz
+     ```
+
+     Confirm the certificate, hostname, and routing, as in [Point DNS at the Ingress](/docs/governance/deploy/install-with-helm#6-point-dns-at-the-ingress-and-check-https).
+</Steps>
+
+`Ready=True` means the workloads and dependency checks passed. It passes while analysis is off, so also confirm that instruction repositories are selected and [trace analysis is enabled](/docs/governance/deploy/install-with-helm#8-enable-trace-analysis).
 
 Deployment verification and acceptance require a healthy analyzer whose last check-in reached Promptless less than 15 minutes ago. A running pod can still appear stale if its check-ins stop reaching Promptless.
 
-The `Acceptance` condition reports `AwaitingCanonicalAcceptance` until the checks below pass for a real session. The supervisor then sets `Acceptance=True` with reason `CanonicalSuccess` for the installed release and configuration. Use this condition together with the per-session checks; neither replaces the other.
+The `Acceptance` condition stays `False` until a real session passes the checks on this page. [Read the acceptance reason](#read-the-acceptance-reason) explains what it reports until then.
 
 For the manual worker chart, use `deployment/pig-trace-analyzer` in log commands and `helm status pig-trace-analyzer --namespace pig` for release status.
 
@@ -107,11 +118,11 @@ These names assume the release replacement is complete. For an existing installa
   3. Confirm the collector uploaded the session with the runtime's `collect` command, as in [Verify collection](/docs/governance/hub/enroll-hosts). Record the agent source and exact session ID.
 </Steps>
 
-Use `claude`, `claude-desktop`, `codex`, or `cursor` as the source in the queries below. Replace `REPLACE_SESSION_ID` with the recorded ID.
+Use `claude`, `claude-desktop`, `codex`, or `cursor` as the source in the SQL queries in the next two checks. Replace `REPLACE_SESSION_ID` with the recorded ID.
 
 ## 3. Verify the enrolled host and durable storage
 
-Connect to the dedicated PIG database with a read-only session. Query only the pilot session:
+Connect to the dedicated analyzer database with a read-only session. Query only the pilot session:
 
 ```sql
 BEGIN READ ONLY;
@@ -166,7 +177,7 @@ COMMIT;
 
 At least one run must have `status = 'succeeded'` and `current_revision = true`, and `hosted_acknowledged` must be `true`. Zero in `successful_finding_write_count` is valid. A queued or failed run, or a succeeded run for an earlier revision, has not passed this check.
 
-## 5. Check the Promptless Dashboard
+## 5. Check the Promptless dashboard
 
 Open the [Traces page](https://app.gopromptless.ai/pig/traces) and search for the pilot's session ID. Confirm that its card shows the enrolled host, your analyzer under **Worker**, and **Succeeded** for analysis. A run with no findings shows **No linked findings** and **Analysis completed with 0 successful finding writes.** If the run produced findings, open their evidence and check the host and installed instruction attribution. Confirm the connected hub's issue workflow receives the finding where configured.
 
@@ -174,13 +185,36 @@ On the [Workers settings page](https://app.gopromptless.ai/pig/settings/workers)
 
 A local success with stale Dashboard status indicates a synchronization problem. Follow [observability and troubleshooting](/docs/governance/deploy/observability) from the first failing stage.
 
+## Read the acceptance reason
+
+The supervisor's `Acceptance` condition repeats the checks on this page for one real session. It needs an enrolled host, a readable canonical object, a succeeded analysis of the current revision, and Promptless's acknowledgement. When they pass, it sets `Acceptance=True` with reason `CanonicalSuccess` for the installed release and configuration. Use the condition together with the per-session checks, because neither replaces the other.
+
+Read the condition and its reason:
+
+```bash
+kubectl get pigdeployment acme --namespace pig \
+  -o jsonpath='{.status.conditions[?(@.type=="Acceptance")]}{"\n"}'
+```
+
+On PIG 0.3.7 or later, the reason names what the latest acceptance check found:
+
+| Reason                        | Meaning                                                                                              | What to do                                                                                                                                                                                                       |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AwaitingCanonicalAcceptance` | No session has passed every check yet, or the check ended without a reason, such as at its deadline. | Complete the checks on this page for one session.                                                                                                                                                                |
+| `AnalysisNotAllowed`          | **Trace analyzer** is **Off** for the analyzer, or no instruction repository is selected.            | [Select instruction repositories](/docs/governance/deploy/install-with-helm#7-select-instruction-repositories) and [turn trace analysis on](/docs/governance/deploy/install-with-helm#8-enable-trace-analysis). |
+| Another reason                | The check failed at the stage it names.                                                              | Follow [Analyzer observability and troubleshooting](/docs/governance/deploy/observability) from that stage.                                                                                                      |
+
+The supervisor retries a failed check after 2 minutes, then doubles the wait after each consecutive failure, up to once an hour. An installation with analysis deliberately off is checked hourly. When the check reports `AwaitingCanonicalAcceptance`, the wait stays at 15 minutes or less until the first analyzed trace. After a successful check, the supervisor rechecks hourly. Each release or configuration change starts a fresh schedule.
+
+A recorded acceptance stays as evidence for its release and configuration, and `lastAcceptanceAt` says when it was verified. It doesn't show that every later trace succeeded.
+
 ## Record acceptance
 
 Keep the analyzer installation name, release, agent source, session ID, trace record ID, analysis run ID, and verification time in your deployment runbook. Record the outcome of all four checks for the same session: enrolled host, readable durable storage, succeeded analysis of the current revision, and Dashboard acknowledgement. Also record when the `Acceptance` condition became `True`.
 
 ## See also
 
-- [Observability](/docs/governance/deploy/observability), to troubleshoot from the first failing stage and monitor the deployment
-- [Updates and recovery](/docs/governance/deploy/updates-and-recovery), for pause and pin controls, backups, and recovery
+- [Analyzer observability and troubleshooting](/docs/governance/deploy/observability), to troubleshoot from the first failing stage and monitor the deployment
+- [Manage analyzer updates and recovery](/docs/governance/deploy/updates-and-recovery), for pause and pin controls, backups, and recovery
 - [Understand findings](/docs/governance/findings-and-remediation/understand-findings), to review what the analysis produced
 - [Enroll your hosts](/docs/governance/hub/enroll-hosts), to expand collection beyond the pilot host
