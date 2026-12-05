@@ -183,6 +183,7 @@ npm run lint:frontmatter # manni: frontmatter validation (needs Node >= 24)
 npm run lint:structure   # manni: page structure by `type:` (blocks on changed pages in CI)
 npx manni term check     # term base and every page's concepts: against it
 npx manni term write terms/for-docs -f markdown -o src/partials/glossary/for-docs.md   # regenerate the glossary partial
+npx manni term write terms/governance -f markdown -o src/partials/glossary/governance.md   # regenerate the PIG terms partial
 npx manni term write terms/for-docs terms/governance -f vale -o vale/Promptless/styles/  # regenerate the Terms Vale style
 python3 -I -B scripts/docs-quality/ratchet.py --all          # every blocking docs check against the backlog
 python3 -I -B scripts/docs-quality/gate_check.py .           # page types and template routing
@@ -303,15 +304,16 @@ known failures (see "Blocking gates and the backlog" below):
   `manni.config.yaml`, `terms` job in `manni.yml`) — the term base, one page
   per term with its label, definition, alternative and rejected labels,
   related terms and scope note. `terms/for-docs/` renders into the glossary
-  at `/docs/for-docs/start-here/glossary`; `terms/governance/` holds the
-  Promptless Instruction Governance terms; `terms/topics/` holds page
+  at `/docs/for-docs/start-here/glossary`; `terms/governance/` renders into
+  the Terms section of PIG key concepts at
+  `/docs/governance/start-here/key-concepts`; `terms/topics/` holds page
   subjects and vendor terms (Slack, Jira, Kubernetes, ...), checked but never
   rendered. A definition is the exact text readers see: keep author
   guidance in `scope-note`. `npx manni term check` checks the base and every
   page's `concepts:` against it; in CI a term base error blocks, and so does
   a page that tags an alternative label instead of the preferred one. After
-  you change a term, regenerate the glossary partial and the Terms Vale style
-  (commands below) and commit both; CI fails when either is stale.
+  you change a term, regenerate the glossary partials and the Terms Vale
+  style (commands below) and commit them; CI fails when any is stale.
 - **Docs quality scripts** (`scripts/docs-quality/`, Python 3 with PyYAML;
   run each from the repo root with `python3 -I -B`) — the checks Vale and
   manni can't express. `gate_check.py .` checks that every page has an
