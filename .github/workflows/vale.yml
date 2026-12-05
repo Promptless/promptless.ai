@@ -1,3 +1,12 @@
+# Vale prose lint for src/content/docs, run through
+# scripts/docs-quality/ratchet.py (ADR 0013).
+#
+# On a pull request, any error-level alert (house rules, the PromptlessDocs
+# style, the term vocabulary) blocks on the pages it adds or changes, except
+# alerts on pages whose line in scripts/docs-quality/backlog.yaml lists
+# `vale`, which are advisory. When the PR changes the Vale rules or the gate
+# scripts, every page is checked. On main, every page is checked against the
+# backlog. Warnings never block; run Vale locally to see them.
 name: vale
 
 on:
@@ -6,6 +15,7 @@ on:
       - 'src/content/docs/**'
       - '.vale.ini'
       - 'vale/**'
+      - 'scripts/docs-quality/**'
       - '.github/workflows/vale.yml'
   push:
     branches:
@@ -14,30 +24,45 @@ on:
       - 'src/content/docs/**'
       - '.vale.ini'
       - 'vale/**'
+      - 'scripts/docs-quality/**'
+
+permissions:
+  contents: read
+
+env:
+  VALE_VERSION: 3.23.0
 
 jobs:
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # The action runs `vale sync` first, which installs vale/Promptless into
-      # the gitignored StylesPath. The whole docs tree is linted and any error
-      # fails the run, so the published package is always clean against the
-      # site that publishes it.
-      - name: Run Vale
-        uses: vale-cli/vale-action@v3
+      # Full history so a pull request can be diffed against its base branch.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
-          version: 3.20.0
-          files: src/content/docs
-          fail_on_error: true
-          # Reviewdog's GitHub Check reporter returns a failing status for
-          # warning annotations. CI blocks only on error-level Vale alerts;
-          # warnings remain available from a local Vale run.
-          filter: '.Level == "error"'
-          filter_mode: nofilter
-          reporter: github-check
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - run: python -m pip install --quiet pyyaml==6.0.2
+
+      # `vale sync` installs vale/Promptless into the gitignored StylesPath.
+      - name: Install Vale
+        run: |
+          curl -fsSL "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" vale
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/vale" sync
+
+      - name: Run Vale on changed pages
+        if: github.event_name == 'pull_request'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python -I -B scripts/docs-quality/ratchet.py --checks vale --changed-from "$BASE_SHA" --format github
+
+      - name: Run Vale on all pages
+        if: github.event_name != 'pull_request'
+        run: python -I -B scripts/docs-quality/ratchet.py --checks vale --all

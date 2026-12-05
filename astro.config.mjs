@@ -15,6 +15,7 @@ import starlightSignedIn, { createPathClassifier } from './packages/starlight-si
 import { signedInPaths } from './signed-in-paths.ts';
 import rehypeAppLinksNewTab from './src/lib/rehype-app-links-new-tab.ts';
 import { docsSidebarTopics, docsSidebarTopicsOptions } from './src/lib/docs-sidebar.ts';
+import { remarkDefinitionList, defListHastHandlers } from 'remark-definition-list';
 
 import { STATIC_REDIRECTS } from './src/lib/static-redirects.mjs';
 import redirectsManifest from './src/lib/generated/redirects.json' with { type: 'json' };
@@ -105,7 +106,12 @@ export default defineConfig({
   },
   // Links to the Promptless app (app.gopromptless.ai) open in a new tab so
   // readers don't lose their place in the docs. See src/lib/rehype-app-links-new-tab.ts.
+  // Definition lists (`Term` then `:   Definition`) render as <dl>. The
+  // glossary partial that `manni term write` generates from terms/ is one
+  // (ADR 0013).
   markdown: {
+    remarkPlugins: [remarkDefinitionList],
+    remarkRehype: { handlers: defListHastHandlers },
     rehypePlugins: [rehypeAppLinksNewTab],
   },
   integrations: [
@@ -172,6 +178,10 @@ export default defineConfig({
         // free-tools.md.ts) are unrelated to the /llms*.txt routes.
         starlightLlmsCorpora({
           projectName: 'Promptless',
+          // Drop each heading's anchor link from llms-full.txt and
+          // llms-small.txt. Its screen-reader text ("Section titled …")
+          // repeated on every heading is noise to an agent (ADR 0013).
+          customSelectors: { all: ['.sl-anchor-link'] },
         }),
         // The docs nav: two product topics, each listing its pages explicitly
         // by category (ADR adrs/0012). Edit src/lib/docs-sidebar.ts to change
