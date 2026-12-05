@@ -30,13 +30,43 @@ function group(label: string, items: SidebarItem[], extra: Partial<SidebarGroup>
 // Promptless for Docs
 // ---------------------------------------------------------------------------
 
-const forDocsStartHere = group('Start Here', [
-  { slug: 'docs/for-docs/start-here/welcome' },
-  { slug: 'docs/for-docs/start-here/how-promptless-works' },
-  { slug: 'docs/for-docs/start-here/quickstart' },
-  { slug: 'docs/for-docs/start-here/run-a-pilot' },
-  { slug: 'docs/for-docs/start-here/open-source-quickstart' },
-  { slug: 'docs/for-docs/start-here/glossary' },
+// The product home. The Promptless for Docs topic link opens it, so it sits
+// above the categories rather than inside one (IA decision 4 keeps its URL).
+const forDocsHome: SidebarItem = { label: 'Welcome', slug: 'docs/for-docs/start-here/welcome' };
+
+const forDocsGetStarted = group('Get started with Promptless', [
+  { label: 'Overview', slug: 'docs/for-docs/start-here' },
+  group('Learn how Promptless works', [
+    { slug: 'docs/for-docs/start-here/how-promptless-works' },
+    { slug: 'docs/for-docs/start-here/concepts' },
+    { slug: 'docs/for-docs/start-here/glossary' },
+  ]),
+  group('Check fit and make the case', [
+    { slug: 'docs/for-docs/start-here/supported-platforms' },
+    { slug: 'docs/for-docs/start-here/why-promptless' },
+    { slug: 'docs/for-docs/start-here/examples' },
+    { slug: 'docs/for-docs/start-here/plans-and-page-counts' },
+  ]),
+  group('Try it in a pilot', [
+    { slug: 'docs/for-docs/start-here/run-a-pilot' },
+    { slug: 'docs/for-docs/start-here/quickstart' },
+    { slug: 'docs/for-docs/start-here/open-source-quickstart' },
+    { slug: 'docs/for-docs/start-here/get-support' },
+  ]),
+  // The security pages keep their current URLs until the rebase's security
+  // stage moves them under start-here/security and adds its overview.
+  group('Review security and compliance', [
+    { slug: 'docs/for-docs/security/data-handling-and-classification' },
+    { slug: 'docs/for-docs/security/how-promptless-uses-ai' },
+    { slug: 'docs/for-docs/security/secrets-and-sensitive-data' },
+    { slug: 'docs/for-docs/security/access-and-permissions' },
+    { slug: 'docs/for-docs/connect/source-control' },
+    { slug: 'docs/for-docs/security/network-architecture' },
+    { slug: 'docs/for-docs/security/single-sign-on' },
+    { slug: 'docs/for-docs/security/compliance-and-certifications' },
+    { slug: 'docs/for-docs/security/subprocessors' },
+    { slug: 'docs/for-docs/security/privacy-policy' },
+  ]),
 ]);
 
 const forDocsConnect = group('Connect', [
@@ -71,7 +101,6 @@ const forDocsConnect = group('Connect', [
     { slug: 'docs/for-docs/connect/doc-locations/github-repos' },
     { slug: 'docs/for-docs/connect/doc-locations/gitlab-projects' },
   ]),
-  { label: 'Source control', slug: 'docs/for-docs/connect/source-control' },
   { label: 'Connection health', slug: 'docs/for-docs/connect/connection-health' },
 ]);
 
@@ -134,17 +163,11 @@ const forDocsMigrate = group('Migrate', [
   { slug: 'docs/for-docs/migrate/preserve-urls-and-redirects' },
 ]);
 
+// What's left of the old Security block: self-hosting moves to its own
+// category in the rebase's self-host stage, and the security stage places the
+// signed-in test page.
 const forDocsSecurity = group('Security', [
-  { slug: 'docs/for-docs/security/access-and-permissions' },
-  { slug: 'docs/for-docs/security/single-sign-on' },
-  { slug: 'docs/for-docs/security/compliance-and-certifications' },
-  { slug: 'docs/for-docs/security/data-handling-and-classification' },
-  { slug: 'docs/for-docs/security/how-promptless-uses-ai' },
-  { slug: 'docs/for-docs/security/secrets-and-sensitive-data' },
-  { slug: 'docs/for-docs/security/network-architecture' },
   { slug: 'docs/for-docs/security/self-hosting' },
-  { slug: 'docs/for-docs/security/subprocessors' },
-  { slug: 'docs/for-docs/security/privacy-policy' },
   // Signed-in (ADR adrs/0011): the maintainers' test page, shown only on its own page.
   { slug: 'docs/for-docs/security/signed-in-access-test' },
 ]);
@@ -155,11 +178,9 @@ const forDocsReference = group('Reference', [
   // The integration pages stay out of the nav until the rebase's Connect stage
   // (ADR adrs/0007, OFF_NAV_PAGES below).
   { label: 'Configuration reference', slug: 'docs/for-docs/reference/configuration-reference' },
-  { label: 'Frequently asked questions', slug: 'docs/for-docs/reference/faq' },
   { label: 'Account management', slug: 'docs/for-docs/reference/account-management' },
   { label: 'MCP server', slug: 'docs/for-docs/reference/mcp-server' },
   { label: 'MCP tools', slug: 'docs/for-docs/reference/mcp-tools' },
-  { label: 'Getting support', slug: 'docs/for-docs/reference/getting-help' },
 ]);
 
 // The `New` badge on the group label matches the one on the Agent Instructions
@@ -187,7 +208,8 @@ const forDocsStarport = group(
  */
 function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
   return [
-    forDocsStartHere,
+    forDocsHome,
+    forDocsGetStarted,
     forDocsConnect,
     forDocsTune,
     forDocsWorkTheQueue,
@@ -282,10 +304,6 @@ const agentInstructionsItems: SidebarItem[] = [
  */
 export const OFF_NAV_PAGES: ReadonlyArray<{ slug: string; reason: string }> = [
   {
-    slug: 'docs/for-docs/reference/integrations',
-    reason: 'ADR adrs/0007: connection procedures are partials. Joins the nav in the rebase Connect stage.',
-  },
-  {
     slug: 'docs/for-docs/reference/integrations/**',
     reason: 'ADR adrs/0007: connection procedures are partials. Joins the nav in the rebase Connect stage.',
   },
@@ -321,7 +339,6 @@ export const docsSidebarTopicsOptions = {
       '/docs/for-docs/audit/model-provider-keys',
       '/docs/for-docs/api',
       '/docs/for-docs/api/**/*',
-      '/docs/for-docs/reference/integrations',
       '/docs/for-docs/reference/integrations/**/*',
     ],
   },
@@ -349,5 +366,7 @@ export const docsSidebarTopicsOptions = {
     '/blog/**/*',
     '/changelog',
     '/changelog/**/*',
+    '/customers',
+    '/customers/**/*',
   ],
 };
