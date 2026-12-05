@@ -1,0 +1,134 @@
+---
+title: Verify a self-hosted Promptless for Docs installation
+description: Follow one source change through a self-hosted Promptless for Docs installation to a docs pull request and a follow-up commit, and check webhooks and logs.
+id: for-docs-self-hosting-verify
+slug: docs/for-docs/self-hosting/verify
+type: how-to
+action: develop
+tags:
+  - self-hosting
+  - deployment
+keywords:
+  - verify self-hosted Promptless
+  - end-to-end check
+  - webhook probe
+  - check_webhook.py
+  - docs PR from a source change
+  - agent logs bucket
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: confirm that a self-hosted Promptless for Docs installation turns a source change into a docs PR and acts on a review comment
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+  - cloud:aws
+concepts:
+  - self-hosting
+  - github app
+prerequisites:
+  - for-docs-self-hosting-deploy
+next-steps:
+  - for-docs-self-hosting-connect-slack
+  - for-docs-self-hosting-upgrades
+related-pages:
+  - for-docs-self-hosting-troubleshoot
+risks:
+  - open-world
+sample-questions:
+  - How do I confirm that self-hosted Promptless for Docs opens a docs PR?
+  - How do I test the webhook hostname of a self-hosted installation?
+  - How do I check that agent logs reach the logs bucket?
+sidebar:
+  label: Verify
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+## Overview
+
+Healthy nodes, a ready pod and a passing webhook probe each cover only part of a self-hosted Promptless for Docs installation. A complete check follows one source change to a docs pull request (PR), and then a review comment to a new commit on that PR. Run this check after you [deploy the installation](/docs/for-docs/self-hosting/deploy).
+
+<Aside type="note" title="Pilot">
+  Self-hosted Promptless for Docs is in a pilot for Enterprise customers that Promptless approves. [Contact us](mailto\:hello@gopromptless.ai) to request access.
+</Aside>
+
+## Before you begin
+
+- Complete [Deploy self-hosted Promptless for Docs](/docs/for-docs/self-hosting/deploy), with the dashboard and agent jobs turned on and your Knowledge Base repository connected.
+- Run the commands from the extracted `promptless-docs-<version>` directory, with `KUBECONFIG` pointing at the cluster.
+- Set `NAMESPACE`, `WEBHOOK_ORIGIN`, and `BUCKET_PREFIX` as in [Choose names for the installation](/docs/for-docs/self-hosting/prepare-aws#choose-names-for-the-installation).
+- Have permission to open a pull request in a source repository that one of your triggers watches.
+
+## Check the webhook hostname
+
+The kit's `check_webhook.py` probe tests the webhook hostname from outside the cluster's network. It streams the App's webhook secret from the `docs-runtime` Secret, so the secret stays out of the command line. The runtime acknowledges the probe's synthetic `check_suite` event without starting docs work.
+
+<Steps>
+  1. From the operator's machine, run the probe:
+
+     ```bash
+     kubectl get secret docs-runtime --namespace "$NAMESPACE" \
+       -o 'jsonpath={.data.RUNTIME_GITHUB_APP_WEBHOOK_SECRET}' | openssl base64 -d -A | \
+       python3 tools/self-hosted-docs/check_webhook.py "$WEBHOOK_ORIGIN"
+     ```
+
+  2. Compare the output with the passing result:
+
+     ```text
+     GET /healthz returned 404
+     GET /integrations/github/events returned 405
+     POST /integrations/github/events returned 401
+     POST /integrations/github/events returned 200
+     ```
+
+     These lines show that TLS works, the health path is closed, and the webhook route accepts only `POST`. They also show that the route rejects a modified body and acknowledges a correctly signed event.
+</Steps>
+
+## Verify a docs PR from a source change
+
+<Steps>
+  1. In the source repository, open a pull request with a user-facing change that matches your trigger.
+
+  2. Optional. Watch the agent Jobs start in the namespace:
+
+     ```bash
+     kubectl get jobs --namespace "$NAMESPACE" --watch
+     ```
+
+  3. In the dashboard, select **Review suggestions**, and then select the new suggestion.
+
+  4. Compare the suggestion's file diff with the source PR. If the diff shows citations, expand a source and check its link to the repository.
+
+  5. Select **Open PR**, and then confirm the pull request.
+
+  6. In the docs repository on GitHub, confirm that your GitHub App authored the docs PR. While the source PR is open, the docs PR is a draft.
+
+  7. On the docs PR, leave a review comment that mentions `@promptless` and asks for a specific change.
+
+  8. Confirm that a new commit for your request lands on the same docs PR branch.
+</Steps>
+
+For more on comments and mentions, see [Review and edit docs PRs and MRs](/docs/for-docs/review/docs-prs).
+
+## Check that agent logs reach your bucket
+
+- List the newest objects in the logs bucket:
+
+  ```bash
+  aws s3 ls "s3://$BUCKET_PREFIX-logs" --recursive | tail -n 5
+  ```
+
+  The list shows objects written during the agent run.
+
+## Troubleshoot a missing suggestion
+
+If no suggestion appears, open `/onboarding/docs` on your dashboard hostname, and select **View trigger history** to see whether the trigger ran. [Troubleshoot self-hosted Promptless for Docs](/docs/for-docs/self-hosting/troubleshoot#symptom-a-source-pr-doesnt-produce-a-suggestion) lists the causes to check, in order.
+
+## See also
+
+- [Connect Slack to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-slack), to add your own Slack app
+- [Upgrade and recover self-hosted Promptless for Docs](/docs/for-docs/self-hosting/upgrades), before you install a new release
+- [Troubleshoot self-hosted Promptless for Docs](/docs/for-docs/self-hosting/troubleshoot), for installation, sign-in, webhook, and agent run failures
