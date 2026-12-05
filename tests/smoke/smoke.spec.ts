@@ -435,9 +435,9 @@ test('each documentation product gets only its own active topic and product meta
   for (const journey of [
     'hub/set-up',
     'hub/migrate-instructions',
-    'deploy-the-worker/plan-your-deployment',
-    'deploy-the-worker/deploy-the-analyzer-worker',
-    'deploy-the-worker/manage-updates-and-recovery',
+    'deploy',
+    'deploy/install-with-helm',
+    'deploy/updates-and-recovery',
   ]) {
     assert.ok(governanceHtml.includes(`href="/docs/governance/${journey}"`));
   }
@@ -625,6 +625,25 @@ test('every redirects.json source redirects once, with or without a trailing sla
       })
     );
   }
+});
+
+test('the PIG dashboard link to the analyzer install page reaches it in one hop', async () => {
+  // The dashboard's analyzer registration view links this exact URL, with its
+  // trailing slash. Keep the redirect until the product link changes.
+  const source = '/docs/governance/deploy-the-worker/deploy-the-analyzer-worker/';
+  const destination = '/docs/governance/deploy/install-with-helm';
+  const response = await fetch(`${preview.baseUrl}${source}`, { redirect: 'manual' });
+  let location: string | undefined;
+  if (response.status >= 300 && response.status < 400) {
+    assert.ok([301, 308].includes(response.status), `${source} was not a permanent redirect.`);
+    location = new URL(response.headers.get('location') ?? '', preview.baseUrl).pathname;
+  } else {
+    assert.equal(response.status, 200, `${source} did not redirect.`);
+    location = (await response.text()).match(/Redirecting to:\s*([^\s<"']+)/)?.[1];
+  }
+  assert.equal(location, destination);
+  const target = await fetch(`${preview.baseUrl}${destination}`, { redirect: 'manual' });
+  assert.equal(target.status, 200);
 });
 
 test('/blog/all, /changelog/all, and moved changelog months remain compatibility redirects', async () => {

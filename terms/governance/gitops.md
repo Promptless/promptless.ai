@@ -9,5 +9,5 @@ definition: >-
 project-subsets:
 - general
 sources:
-- src/content/docs/docs/governance/deploy-the-worker/
+- src/content/docs/docs/governance/deploy/
 ---

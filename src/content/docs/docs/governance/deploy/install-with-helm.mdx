@@ -1,8 +1,8 @@
 ---
-title: Install with Helm
+title: Install the analyzer with Helm
 description: Verify a published PIG release, bootstrap the supervisor and collector Ingress with Helm, create the PIGDeployment, and enable analysis on Kubernetes.
 id: governance-deploy-the-worker-deploy-the-analyzer-worker
-slug: docs/governance/deploy-the-worker/deploy-the-analyzer-worker
+slug: docs/governance/deploy/install-with-helm
 type: how-to
 action: develop
 tags:
@@ -60,14 +60,14 @@ import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
 This guide installs the PIG trace analyzer on an existing Kubernetes cluster. It is the default installation, and every cloud guide finishes with it. A one-time Helm bootstrap installs the supervisor and the HTTPS collector Ingress. A `PIGDeployment` resource then connects the analyzer to your database, trace bucket, and model. The supervisor installs the analyzer and keeps it updated from published releases.
 
-Use it once your database, trace storage, workload identity, and hostname are ready. If your operations team must apply every upgrade itself, use [manual Helm management](/docs/governance/deploy-the-worker/manual-helm) instead. The [installation path](/docs/governance/deploy-the-worker/plan-your-deployment#follow-the-installation-path) shows where this guide fits.
+Use it once your database, trace storage, workload identity, and hostname are ready. If your operations team must apply every upgrade itself, use [manual Helm management](/docs/governance/deploy/manual-helm) instead. The [installation path](/docs/governance/deploy#follow-the-installation-path) shows where this guide fits.
 
 The current stable release, PIG 0.3.6, targets AWS with EKS. Azure with AKS and Google Cloud with GKE are experimental. Every command and example on this page is for 0.3.6.
 
 ## Before you begin
 
-- Complete [deployment planning](/docs/governance/deploy-the-worker/plan-your-deployment), including [analyzer registration](/docs/governance/deploy-the-worker/plan-your-deployment#register-an-analyzer). Keep the one-time analyzer credential in your secret manager.
-- Have a dedicated PostgreSQL 15–18 database, exactly one native object-storage location, an analyzer workload identity, and a hostname with a certificate. The [AWS](/docs/governance/deploy-the-worker/deploy-on-aws), [Azure](/docs/governance/deploy-the-worker/deploy-on-azure), and [Google Cloud](/docs/governance/deploy-the-worker/deploy-on-gcp) guides provision these with Terraform and save a `deployment-configuration.json` file used below.
+- Complete [deployment planning](/docs/governance/deploy), including [analyzer registration](/docs/governance/deploy#register-an-analyzer). Keep the one-time analyzer credential in your secret manager.
+- Have a dedicated PostgreSQL 15–18 database, exactly one native object-storage location, an analyzer workload identity, and a hostname with a certificate. The [AWS](/docs/governance/deploy/aws), [Azure](/docs/governance/deploy/azure), and [Google Cloud](/docs/governance/deploy/google-cloud) guides provision these with Terraform and save a `deployment-configuration.json` file used below.
 - Use Kubernetes 1.30 or later and `kubectl` with permission to create namespaces, custom resource definitions, and cluster-scoped RBAC.
 - Install Helm 3.8 or later, `curl`, `jq`, and `sha256sum`. On macOS, use `shasum -a 256` wherever this guide runs `sha256sum`.
 - Have an ingress controller in the cluster that can serve HTTPS for your hostname to every enrolled host.
@@ -79,7 +79,7 @@ To hand this installation to a coding agent, copy this prompt. [Set up PIG with 
 ```text title="Ask your agent: install PIG with Helm"
 Install the PIG trace analyzer on our Kubernetes cluster with the Helm
 bootstrap. Follow
-https://promptless.ai/docs/governance/deploy-the-worker/deploy-the-analyzer-worker.md
+https://promptless.ai/docs/governance/deploy/install-with-helm.md
 and phase 5 of https://promptless.ai/docs/governance/hub/agent-setup-guide.md
 
 Outcome: a verified release, a ready PIGDeployment, and HTTPS health and
@@ -108,7 +108,7 @@ Each resource has one owner:
 - The `pig-supervisor` Helm release owns the supervisor and the collector Ingress.
 - The supervisor owns the analyzer workloads it generates and its own updates.
 
-A second controller that reapplies the bootstrap chart or reconciles generated workloads undoes the supervisor's updates. [GitOps ownership](/docs/governance/deploy-the-worker/gitops-ownership#resource-ownership) lists each resource and how to keep Flux and other controllers within these boundaries.
+A second controller that reapplies the bootstrap chart or reconciles generated workloads undoes the supervisor's updates. [GitOps ownership](/docs/governance/deploy/gitops#resource-ownership) lists each resource and how to keep Flux and other controllers within these boundaries.
 
 ## Security posture
 
@@ -119,7 +119,7 @@ The supervisor generates the analyzer Deployment and its maintenance Jobs, such 
 - Runs under the `RuntimeDefault` seccomp profile.
 - Mounts a writable `/tmp` backed by an ephemeral `emptyDir`, which gives the container scratch space without a persistent volume.
 
-The [manual chart](/docs/governance/deploy-the-worker/manual-helm) applies the same settings to its analyzer and migration Job, and its `values.yaml` has no keys that change them.
+The [manual chart](/docs/governance/deploy/manual-helm) applies the same settings to its analyzer and migration Job, and its `values.yaml` has no keys that change them.
 
 ## 1. Select and verify a release
 
@@ -216,7 +216,7 @@ kubectl create configmap pig-postgres-ca --namespace pig --from-file=ca.pem=./ca
 
 Delete the local credential files afterward. The CA bundle is public and belongs in a ConfigMap. The supervisor mounts it at `/etc/pig/postgres-ca/ca.pem` and sets `PGSSLROOTCERT` for the analyzer and its Jobs.
 
-With one credential, the application role also owns the schema and runs migrations. To keep schema ownership away from the serving analyzer, deliver `pig-migration` and reference it in the `PIGDeployment`. The application role then needs data access only. [Separate the migration credential](/docs/governance/deploy-the-worker/postgresql#separate-the-migration-credential) shows the connection string format and the role grants.
+With one credential, the application role also owns the schema and runs migrations. To keep schema ownership away from the serving analyzer, deliver `pig-migration` and reference it in the `PIGDeployment`. The application role then needs data access only. [Separate the migration credential](/docs/governance/deploy/postgresql#separate-the-migration-credential) shows the connection string format and the role grants.
 
 Confirm the keys without printing values:
 
@@ -247,7 +247,7 @@ The bootstrap values set the namespace the supervisor watches and configure the 
   </TabItem>
 
   <TabItem label="AWS Application Load Balancer">
-    For the AWS Load Balancer Controller with an ACM certificate. [Deploy on AWS](/docs/governance/deploy-the-worker/deploy-on-aws#4-prepare-https-ingress) lists the prerequisites.
+    For the AWS Load Balancer Controller with an ACM certificate. [Deploy on AWS](/docs/governance/deploy/aws#4-prepare-https-ingress) lists the prerequisites.
 
     ```yaml title="supervisor-values.yaml"
     watchNamespace: pig
@@ -267,7 +267,7 @@ The bootstrap values set the namespace the supervisor watches and configure the 
   </TabItem>
 </Tabs>
 
-The Ingress exposes only the [five collector routes](/docs/governance/deploy-the-worker/networking-and-identity#route-collector-requests) and is created in `watchNamespace`. The `256m` request-body limit accepts the collector's largest request with room to spare; [networking](/docs/governance/deploy-the-worker/networking-and-identity#set-request-limits-and-timeouts) explains the limits for other proxies. [Bootstrap chart values](/docs/governance/deploy-the-worker/configuration-reference#bootstrap-chart-values) lists every field.
+The Ingress exposes only the [five collector routes](/docs/governance/deploy/networking-and-identity#route-collector-requests) and is created in `watchNamespace`. The `256m` request-body limit accepts the collector's largest request with room to spare; [networking](/docs/governance/deploy/networking-and-identity#set-request-limits-and-timeouts) explains the limits for other proxies. [Bootstrap chart values](/docs/governance/deploy/configuration-reference#bootstrap-chart-values) lists every field.
 
 Lint and render the verified chart. Review the supervisor image digest, the custom resource definition, the RBAC, and the Ingress in the output:
 
@@ -288,12 +288,12 @@ helm install pig-supervisor "./pig-supervisor-${PIG_VERSION}.tgz" \
 The supervisor starts and waits for a `PIGDeployment`. The Ingress has no backend until the analyzer starts.
 
 <Aside type="caution" title="Bootstrap once">
-  Keep this Helm release outside Terraform `helm_release` resources and continuous GitOps reconciliation. If Flux performs the bootstrap, suspend its HelmRelease before you create the `PIGDeployment`. For later Ingress changes, follow [change the collector ingress](/docs/governance/deploy-the-worker/gitops-ownership#change-the-collector-ingress).
+  Keep this Helm release outside Terraform `helm_release` resources and continuous GitOps reconciliation. If Flux performs the bootstrap, suspend its HelmRelease before you create the `PIGDeployment`. For later Ingress changes, follow [change the collector ingress](/docs/governance/deploy/gitops#change-the-collector-ingress).
 </Aside>
 
 ## 5. Create the PIGDeployment
 
-Save the resource below. It uses S3 and OpenAI. Replace the storage block with the single block from `deployment_configuration.storage`, copy `pod_labels` into `spec.podLabels`, and set your [model settings](/docs/governance/deploy-the-worker/model-providers).
+Save the resource below. It uses S3 and OpenAI. Replace the storage block with the single block from `deployment_configuration.storage`, copy `pod_labels` into `spec.podLabels`, and set your [model settings](/docs/governance/deploy/model-providers).
 
 ```yaml title="pig-deployment.yaml"
 apiVersion: governance.promptless.ai/v1alpha1
@@ -350,7 +350,7 @@ The release policy controls every later update:
 - `pinnedVersion` holds an exact published release, such as the `0.3.6` you verified.
 - `paused: true` stops release transitions. A pause before the first install blocks installation.
 
-[Updates and recovery](/docs/governance/deploy-the-worker/manage-updates-and-recovery) explains pausing, pinning, and blocked updates. Release 0.3.6 needs no release confirmation ConfigMap; add `spec.release.confirmation` only when a target release requires one.
+[Updates and recovery](/docs/governance/deploy/updates-and-recovery) explains pausing, pinning, and blocked updates. Release 0.3.6 needs no release confirmation ConfigMap; add `spec.release.confirmation` only when a target release requires one.
 
 Validate the resource against the installed custom resource definition, then apply it through its owner:
 
@@ -367,7 +367,7 @@ kubectl describe pigdeployment acme --namespace pig
 kubectl logs deployment/pig-supervisor --namespace pig-system --tail=100
 ```
 
-`Ready=True` means the workloads and dependency checks passed. The `Acceptance` condition stays `False` with reason `AwaitingCanonicalAcceptance` until a real session completes the [end-to-end verification](/docs/governance/deploy-the-worker/verify-your-deployment).
+`Ready=True` means the workloads and dependency checks passed. The `Acceptance` condition stays `False` with reason `AwaitingCanonicalAcceptance` until a real session completes the [end-to-end verification](/docs/governance/deploy/verify).
 
 ## 6. Point DNS at the ingress and check HTTPS
 
@@ -388,7 +388,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 The health check returns `"status": "ok"` and the `deployment_instance_id` of this installation. The unauthenticated policy request returns `401` from the analyzer, which shows the route reaches it. A `404` means a proxy does not route that path, and a certificate error means the hostname and certificate do not match. Fix these before you enroll a host.
 
-Serve HTTPS directly at this hostname. Hosts use the address without a path, and cloud agents reject redirects. Cloud runners need to reach this address from their sandbox, and Claude Tag needs a public HTTPS endpoint; see [cloud agents](/docs/governance/deploy-the-worker/networking-and-identity#reach-the-analyzer-from-cloud-agents).
+Serve HTTPS directly at this hostname. Hosts use the address without a path, and cloud agents reject redirects. Cloud runners need to reach this address from their sandbox, and Claude Tag needs a public HTTPS endpoint; see [cloud agents](/docs/governance/deploy/networking-and-identity#reach-the-analyzer-from-cloud-agents).
 
 ## 7. Select instruction repositories
 
@@ -420,13 +420,13 @@ Deployment checks pass while analysis is off or no repository is selected, so `R
 <Steps>
   1. [Enable trace collection and enroll one pilot host](/docs/governance/hub/enroll-hosts) with `https://traces.acme.example` as the analyzer address.
   2. Run a short session that uses an installed hub skill in a selected repository.
-  3. [Verify that session end to end](/docs/governance/deploy-the-worker/verify-your-deployment). Check the enrolled host, the stored and readable trace object, a succeeded analysis, and its Dashboard acknowledgement. Zero findings is a valid result.
+  3. [Verify that session end to end](/docs/governance/deploy/verify). Check the enrolled host, the stored and readable trace object, a succeeded analysis, and its Dashboard acknowledgement. Zero findings is a valid result.
 </Steps>
 
 ## See also
 
-- [Verify your deployment](/docs/governance/deploy-the-worker/verify-your-deployment), for every check in the end-to-end verification
-- [Configuration reference](/docs/governance/deploy-the-worker/configuration-reference), for every `PIGDeployment` and bootstrap chart field
-- [Updates and recovery](/docs/governance/deploy-the-worker/manage-updates-and-recovery), for pause and pin controls, backups, and recovery
-- [Observability](/docs/governance/deploy-the-worker/observability), for ongoing monitoring and troubleshooting
-- [GitOps ownership](/docs/governance/deploy-the-worker/gitops-ownership), to manage the `PIGDeployment` and later Ingress changes through Flux or another controller
+- [Verify your deployment](/docs/governance/deploy/verify), for every check in the end-to-end verification
+- [Configuration reference](/docs/governance/deploy/configuration-reference), for every `PIGDeployment` and bootstrap chart field
+- [Updates and recovery](/docs/governance/deploy/updates-and-recovery), for pause and pin controls, backups, and recovery
+- [Observability](/docs/governance/deploy/observability), for ongoing monitoring and troubleshooting
+- [GitOps ownership](/docs/governance/deploy/gitops), to manage the `PIGDeployment` and later Ingress changes through Flux or another controller

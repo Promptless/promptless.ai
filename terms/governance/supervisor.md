@@ -13,5 +13,5 @@ related-terms:
 project-subsets:
 - Promptless Instruction Governance
 sources:
-- src/content/docs/docs/governance/deploy-the-worker/plan-your-deployment.mdx
+- src/content/docs/docs/governance/deploy/index.mdx
 ---

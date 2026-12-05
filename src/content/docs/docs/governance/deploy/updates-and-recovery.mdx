@@ -1,8 +1,8 @@
 ---
-title: Manage updates and recovery
+title: Manage analyzer updates and recovery
 description: Control automatic stable releases, resolve blocked updates, and recover application and storage state safely.
 id: governance-deploy-the-worker-manage-updates-and-recovery
-slug: docs/governance/deploy-the-worker/manage-updates-and-recovery
+slug: docs/governance/deploy/updates-and-recovery
 type: how-to
 action: develop
 tags:
@@ -60,7 +60,7 @@ import { Steps } from '@astrojs/starlight/components';
 
 By default, the trace analyzer updates automatically to every stable release. The supervisor installed with your deployment applies release changes, migrations, and its own updates. Use this guide to pause or pin those updates and to run the one-time upgrade handoffs that some releases need. It also covers resolving a blocked or failed update, and recovering or retiring a deployment without losing trace data.
 
-The `PIGDeployment` controls on this page apply to installations the supervisor manages. If you chose a [manually managed Helm installation](/docs/governance/deploy-the-worker/manual-helm), your operations team schedules and applies upgrades.
+The `PIGDeployment` controls on this page apply to installations the supervisor manages. If you chose a [manually managed Helm installation](/docs/governance/deploy/manual-helm), your operations team schedules and applies upgrades.
 
 ## What updates automatically
 
@@ -79,7 +79,7 @@ Your team continues to maintain shared clusters, networking, ingress controllers
 
 ## Upgrade an existing installation to 0.3.4
 
-PIG 0.3.4 moves the collector Ingress from `PIGDeployment.spec.endpoint` to the bootstrap chart's [`ingress` values](/docs/governance/deploy-the-worker/configuration-reference#bootstrap-chart-values). It also replaces the supervisor's runtime and removes its Ingress permissions. The analyzer is unchanged from 0.3.3: schema revision 4 and PostgreSQL 15–18. Installations bootstrapped with an earlier chart need a one-time operator handoff.
+PIG 0.3.4 moves the collector Ingress from `PIGDeployment.spec.endpoint` to the bootstrap chart's [`ingress` values](/docs/governance/deploy/configuration-reference#bootstrap-chart-values). It also replaces the supervisor's runtime and removes its Ingress permissions. The analyzer is unchanged from 0.3.3: schema revision 4 and PostgreSQL 15–18. Installations bootstrapped with an earlier chart need a one-time operator handoff.
 
 The supervisor cannot apply this change to the shared custom resource definition (CRD) on its own. An installation following the stable channel reports `Blocked=True` with reason `CRDUpgradeUnsupported` until an operator completes the handoff. The handoff keeps the same Ingress object, so its hostname, certificate, and load balancer address stay in place.
 
@@ -108,7 +108,7 @@ The supervisor sets the analyzer's environment variables, so the two must use th
 Use the `pig-supervisor` chart for the highest version in the [stable catalog](https://github.com/Promptless/pig-deploy/blob/main/catalog/stable.json). An unpinned supervisor selects that release, so the bootstrap image matches the release it installs. The chart's values are unchanged from 0.3.4, so you can reuse your current bootstrap values with the new supervisor image digest.
 
 <Steps>
-  1. Set `PIG_VERSION` to that version. Download and verify its files. See [Select and verify a release](/docs/governance/deploy-the-worker/deploy-the-analyzer-worker#1-select-and-verify-a-release). Save the current `PIGDeployment`, Ingress, supervisor Deployment, and bootstrap Helm values.
+  1. Set `PIG_VERSION` to that version. Download and verify its files. See [Select and verify a release](/docs/governance/deploy/install-with-helm#1-select-and-verify-a-release). Save the current `PIGDeployment`, Ingress, supervisor Deployment, and bootstrap Helm values.
 
   2. Set `spec.release.paused` to `true`. Wait for `status.phase: complete` with no migration Job running.
 
@@ -139,7 +139,7 @@ If a release needs a cloud change, PIG reports `Blocked=True` with the unmet req
 
 PIG checks dependencies through its application connections. It does not read Terraform state or keep a copy of provisioned capacity. Your platform team checks requirements PIG cannot verify directly, such as managed database disk headroom. Use the provider's metrics to confirm that requirement for the target release. Connectivity alone does not prove sufficient capacity.
 
-A blocked target can coexist with a healthy installed version. Avoid broadening the supervisor's permissions to bypass an infrastructure requirement. Keep the [bootstrap ownership handoff](/docs/governance/deploy-the-worker/gitops-ownership) in place while changing customer-owned infrastructure.
+A blocked target can coexist with a healthy installed version. Avoid broadening the supervisor's permissions to bypass an infrastructure requirement. Keep the [bootstrap ownership handoff](/docs/governance/deploy/gitops) in place while changing customer-owned infrastructure.
 
 ## Follow an update
 
@@ -157,7 +157,7 @@ The supervisor records the current release, target release, update stage, and a 
   5. Verify health, storage access, and hosted synchronization before marking the target installed.
 </Steps>
 
-An update completes while analysis is disabled or no instruction repositories are selected, so you can upgrade an installation without turning analysis on first. [Verifying a complete session](/docs/governance/deploy-the-worker/verify-your-deployment) still requires analysis enabled and at least one selected instruction repository.
+An update completes while analysis is disabled or no instruction repositories are selected, so you can upgrade an installation without turning analysis on first. [Verifying a complete session](/docs/governance/deploy/verify) still requires analysis enabled and at least one selected instruction repository.
 
 Some transitions can keep ingestion running while analysis pauses. A release that needs an ingestion interruption reports that state. Hosts can retry from their retained native ledgers, so do not delete those ledgers during recovery; successful retries depend on the source still being available.
 
@@ -272,7 +272,7 @@ Do not patch a GitOps-managed object without updating its source; the GitOps con
 
 Keep the last healthy version running. Check the reported resource, action, and identity, then repair the underlying condition. Common causes include rotated tokens, unreachable databases, missing object-storage permissions, insufficient capacity, and unavailable model endpoints. If capacity or a cloud permission is required, review and apply the corresponding Terraform change.
 
-The supervisor retries recoverable failures and preserves its progress. Keep the same deployment ID, the `deployment_instance_id` that [`/healthz` returns](/docs/governance/deploy-the-worker/deploy-the-analyzer-worker#6-point-dns-at-the-ingress-and-check-https). Reinstalling under a different ID creates a second identity and leaves the existing deployment unrepaired.
+The supervisor retries recoverable failures and preserves its progress. Keep the same deployment ID, the `deployment_instance_id` that [`/healthz` returns](/docs/governance/deploy/install-with-helm#6-point-dns-at-the-ingress-and-check-https). Reinstalling under a different ID creates a second identity and leaves the existing deployment unrepaired.
 
 ### A migration fails
 
@@ -284,7 +284,7 @@ Retry only through the migration's documented resumable path after fixing the ca
 
 Use the release's declared rollback compatibility to decide whether the prior application can run against the new schema. The supervisor may revert application resources only when that compatibility is known. Otherwise, hold the deployment and apply a supported forward repair with the Promptless team.
 
-After recovery, repeat the [first-trace verification](/docs/governance/deploy-the-worker/verify-your-deployment), including completed analysis. A healthy controller doesn't prove that the analyzer has recovered.
+After recovery, repeat the [first-trace verification](/docs/governance/deploy/verify), including completed analysis. A healthy controller doesn't prove that the analyzer has recovered.
 
 ### The cluster or supervisor is lost
 
@@ -294,13 +294,13 @@ Repeat the bootstrap ownership handoff before creating the restored `PIGDeployme
 
 If restoring storage from backups, use a coordinated recovery point for PostgreSQL and object storage. Preserve source watermarks and object references together. Do not run two active deployments against the same database during cutover. Confirm the supported recovery release with Promptless before allowing the supervisor to resume migrations.
 
-After an offline restore that leaves canonical trace objects behind the database, requeue them with the [`rebuild-canonical-objects` maintenance command](/docs/governance/deploy-the-worker/manual-helm#inspect-and-repair-worker-storage). Run it while the analyzer is stopped, after the immutable raw and context objects are in place. The analyzer then rewrites each canonical object in the background.
+After an offline restore that leaves canonical trace objects behind the database, requeue them with the [`rebuild-canonical-objects` maintenance command](/docs/governance/deploy/manual-helm#inspect-and-repair-worker-storage). Run it while the analyzer is stopped, after the immutable raw and context objects are in place. The analyzer then rewrites each canonical object in the background.
 
 ## Monitor ongoing operation
 
 Alert on blocked updates, supervisor reconciliation failures, ingestion failures, growing analysis delay, unavailable model capacity, and backup failures. A normal release transition may temporarily delay analysis; a persistent backlog needs investigation even when `Ready=True`.
 
-Keep the deployment ID, current and target releases, update history, and support contact in your runbook. The [observability guide](/docs/governance/deploy-the-worker/observability) covers the current service's logs and signals.
+Keep the deployment ID, current and target releases, update history, and support contact in your runbook. The [observability guide](/docs/governance/deploy/observability) covers the current service's logs and signals.
 
 ## Retire a deployment without erasing traces
 
@@ -324,7 +324,7 @@ Delete retained customer data only through your organization's explicit retentio
 
 ## See also
 
-- [Deployment configuration](/docs/governance/deploy-the-worker/configuration-reference#release-policy), for the `spec.release` fields
-- [GitOps ownership](/docs/governance/deploy-the-worker/gitops-ownership), for keeping controllers from reverting supervisor updates
-- [Observability](/docs/governance/deploy-the-worker/observability#symptom-an-upgrade-is-blocked-or-fails), for diagnosing a blocked or failed upgrade
-- [Verify your deployment](/docs/governance/deploy-the-worker/verify-your-deployment), for the complete-session checks to repeat after an update or recovery
+- [Deployment configuration](/docs/governance/deploy/configuration-reference#release-policy), for the `spec.release` fields
+- [GitOps ownership](/docs/governance/deploy/gitops), for keeping controllers from reverting supervisor updates
+- [Observability](/docs/governance/deploy/observability#symptom-an-upgrade-is-blocked-or-fails), for diagnosing a blocked or failed upgrade
+- [Verify your deployment](/docs/governance/deploy/verify), for the complete-session checks to repeat after an update or recovery

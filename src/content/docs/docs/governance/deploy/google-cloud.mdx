@@ -1,8 +1,8 @@
 ---
-title: Deploy on Google Cloud
+title: Deploy the analyzer on Google Cloud
 description: Prepare native storage, PostgreSQL, and workload identity with Terraform for an existing GKE cluster, then install PIG with Helm.
 id: governance-deploy-the-worker-deploy-on-gcp
-slug: docs/governance/deploy-the-worker/deploy-on-gcp
+slug: docs/governance/deploy/google-cloud
 type: how-to
 action: develop
 tags:
@@ -55,7 +55,7 @@ import { Steps } from '@astrojs/starlight/components';
 
 ## Overview
 
-Use this guide to evaluate PIG on an existing GKE cluster and have Terraform create its dedicated infrastructure. The example creates a Cloud SQL for PostgreSQL instance, a Cloud Storage trace bucket, and a Google service account for the analyzer's workload identity. You then continue with the common [Helm installation](/docs/governance/deploy-the-worker/deploy-the-analyzer-worker). If you already have these resources, go directly to that guide.
+Use this guide to evaluate PIG on an existing GKE cluster and have Terraform create its dedicated infrastructure. The example creates a Cloud SQL for PostgreSQL instance, a Cloud Storage trace bucket, and a Google service account for the analyzer's workload identity. You then continue with the common [Helm installation](/docs/governance/deploy/install-with-helm). If you already have these resources, go directly to that guide.
 
 The guide reuses your cluster and network. It creates no cluster and installs no ingress controller, and it works with your existing secret-delivery and certificate-management systems. After installation, Terraform keeps ownership of the cloud infrastructure, and PIG maintains its own application releases.
 
@@ -65,7 +65,7 @@ This cloud is experimental. The current stable release, PIG 0.3.6, targets AWS o
 
 ## Before you begin
 
-- Complete [deployment planning](/docs/governance/deploy-the-worker/plan-your-deployment), including your Promptless registration, Instruction Hub, and model access.
+- Complete [deployment planning](/docs/governance/deploy), including your Promptless registration, Instruction Hub, and model access.
 - Have Terraform 1.11 or later, the gcloud CLI, Helm, and `kubectl`. The 0.3.6 example requires Terraform `>= 1.11.0, < 2.0.0`.
 - Prepare an existing project with the Cloud SQL, IAM, and Cloud Storage APIs enabled. Its VPC needs private services access with an allocated IP range for Cloud SQL.
 - Enable Workload Identity Federation for GKE on the cluster. On GKE Standard, enable the GKE metadata server on the node pool that runs the analyzer.
@@ -77,7 +77,7 @@ To hand the infrastructure work to a coding agent, copy this prompt. [Set up PIG
 ```text title="Ask your agent: prepare Google Cloud infrastructure for PIG"
 Prepare Google Cloud infrastructure for the PIG trace analyzer on our existing
 GKE cluster with the versioned Terraform example. Follow
-https://promptless.ai/docs/governance/deploy-the-worker/deploy-on-gcp.md
+https://promptless.ai/docs/governance/deploy/google-cloud.md
 and phase 5 of https://promptless.ai/docs/governance/hub/agent-setup-guide.md
 
 Outcome: an applied Terraform plan and the saved deployment_configuration
@@ -96,7 +96,7 @@ Report the resources created and the next step.
 
 ## 1. Get the versioned Terraform example
 
-Download and verify the release files as described in [Select and verify a release](/docs/governance/deploy-the-worker/deploy-the-analyzer-worker#1-select-and-verify-a-release). In the same shell, from that release directory, extract the Terraform example from the verified archive:
+Download and verify the release files as described in [Select and verify a release](/docs/governance/deploy/install-with-helm#1-select-and-verify-a-release). In the same shell, from that release directory, extract the Terraform example from the verified archive:
 
 ```bash
 cd "$PIG_RELEASE_DIR"
@@ -151,7 +151,7 @@ The example references the Google Cloud module in the same archive, so the modul
 
 ## 3. Connect the infrastructure to PIG
 
-The `deployment-configuration.json` file in `$PIG_RELEASE_DIR` is the source of truth for the Kubernetes configuration in [Install with Helm](/docs/governance/deploy-the-worker/deploy-the-analyzer-worker). Each output goes to one destination:
+The `deployment-configuration.json` file in `$PIG_RELEASE_DIR` is the source of truth for the Kubernetes configuration in [Install with Helm](/docs/governance/deploy/install-with-helm). Each output goes to one destination:
 
 | Output                         | Destination                                                          |
 | ------------------------------ | -------------------------------------------------------------------- |
@@ -187,26 +187,26 @@ gcs:
   prefix: acme/traces
 ```
 
-Choose the model separately. Select a supported endpoint from [model providers](/docs/governance/deploy-the-worker/model-providers). The Terraform module grants no model access.
+Choose the model separately. Select a supported endpoint from [model providers](/docs/governance/deploy/model-providers). The Terraform module grants no model access.
 
 ## 4. Bootstrap and verify
 
-In `$PIG_RELEASE_DIR`, where the verified chart and `deployment-configuration.json` are, continue with [Install with Helm](/docs/governance/deploy-the-worker/deploy-the-analyzer-worker) from [step 2](/docs/governance/deploy-the-worker/deploy-the-analyzer-worker#2-create-the-namespaces-and-analyzer-serviceaccount). Apply the ServiceAccount annotation, Secrets, CA ConfigMap, Cloud Storage block, and any node selector from this guide before you create the `PIGDeployment`. For the collector Ingress, use the **Ingress with a TLS Secret** values with your cluster's ingress controller and certificate.
+In `$PIG_RELEASE_DIR`, where the verified chart and `deployment-configuration.json` are, continue with [Install with Helm](/docs/governance/deploy/install-with-helm) from [step 2](/docs/governance/deploy/install-with-helm#2-create-the-namespaces-and-analyzer-serviceaccount). Apply the ServiceAccount annotation, Secrets, CA ConfigMap, Cloud Storage block, and any node selector from this guide before you create the `PIGDeployment`. For the collector Ingress, use the **Ingress with a TLS Secret** values with your cluster's ingress controller and certificate.
 
 Keep the Helm bootstrap outside Terraform reconciliation. Terraform must not manage the self-updating supervisor through a `helm_release` resource or import its generated workloads.
 
-Finish with [Verify your deployment](/docs/governance/deploy-the-worker/verify-your-deployment). Confirm native storage writes and reads, a successful analysis, and visible Promptless Dashboard status for one exact session.
+Finish with [Verify your deployment](/docs/governance/deploy/verify). Confirm native storage writes and reads, a successful analysis, and visible Promptless Dashboard status for one exact session.
 
 ## Maintain the infrastructure
 
 Use Terraform for database resizing, IAM changes, networking, backup policy, and object retention. PIG's stable application channel updates only the application, so review each Terraform module upgrade as its own plan.
 
-If PIG reports a blocked release that requires an infrastructure change, apply that change through Terraform. PIG resumes once its live checks and any required [release-specific confirmations](/docs/governance/deploy-the-worker/manage-updates-and-recovery#confirm-release-prerequisites) pass. Keep backups and trace retention coordinated, and follow [recovery guidance](/docs/governance/deploy-the-worker/manage-updates-and-recovery) before replacing storage.
+If PIG reports a blocked release that requires an infrastructure change, apply that change through Terraform. PIG resumes once its live checks and any required [release-specific confirmations](/docs/governance/deploy/updates-and-recovery#confirm-release-prerequisites) pass. Keep backups and trace retention coordinated, and follow [recovery guidance](/docs/governance/deploy/updates-and-recovery) before replacing storage.
 
 ## See also
 
-- [Install with Helm](/docs/governance/deploy-the-worker/deploy-the-analyzer-worker), the common installation this guide continues into
-- [Object storage](/docs/governance/deploy-the-worker/object-storage), for trace retention and recovery on each storage backend
-- [GitOps ownership](/docs/governance/deploy-the-worker/gitops-ownership), for which controller owns each resource after bootstrap
-- [Updates and recovery](/docs/governance/deploy-the-worker/manage-updates-and-recovery), for blocked updates and storage recovery
+- [Install with Helm](/docs/governance/deploy/install-with-helm), the common installation this guide continues into
+- [Object storage](/docs/governance/deploy/object-storage), for trace retention and recovery on each storage backend
+- [GitOps ownership](/docs/governance/deploy/gitops), for which controller owns each resource after bootstrap
+- [Updates and recovery](/docs/governance/deploy/updates-and-recovery), for blocked updates and storage recovery
 - [Workload Identity Federation for GKE](https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity), the Google Cloud guide to the workload identity this module configures
