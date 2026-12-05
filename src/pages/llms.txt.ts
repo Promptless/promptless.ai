@@ -151,7 +151,7 @@ async function buildSections(): Promise<LlmsSection[]> {
         await marketingPage('/', {
           label: 'Testimonials',
           description:
-            'Runpod, Bazel, Vellum, Latitude.sh, and Prove, on the homepage, with the customer logos on the homepage: Megaport, Mezmo, Vitess, Helm, Aptible, Runpod, Flatfile, Latitude, Mautic, Vellum, Coactive, Rain, Miter, and Basis.',
+            'Runpod, Bazel, Vellum, Latitude.sh, and Prove, on the homepage, next to its customer logos: Megaport, Mezmo, Vitess, Helm, Aptible, Runpod, Flatfile, Latitude, Mautic, Vellum, Coactive, Rain, Miter, and Basis.',
         }),
         link(
           'Promptless pull requests in Vitess',
