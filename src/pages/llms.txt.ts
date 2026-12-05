@@ -7,8 +7,8 @@ import { docsPage, link, llmsIndexResponse, marketingPage, type LlmsSection } fr
 // the fixed-format index the starlight-llms-txt plugin would inject at the same
 // path (see src/lib/starlight-llms-corpora.ts). The signup URL, plan prices, and
 // the agent setup steps are hand-written facts; keep them in step with the
-// quickstart, src/content/website/pricing.mdx, and the MCP triggers page
-// (src/content/docs/docs/for-docs/connect/triggers/mcp.mdx).
+// quickstart, src/content/website/pricing.mdx, and the MCP setup page
+// (src/content/docs/docs/for-docs/automate/mcp.mdx).
 
 export const prerender = true;
 
@@ -48,9 +48,9 @@ async function buildSections(): Promise<LlmsSection[]> {
       heading: 'Set up Promptless from a coding agent',
       intro: AGENT_SETUP,
       links: [
-        docsPage('/docs/for-docs/connect/triggers/mcp', {
+        docsPage('/docs/for-docs/automate/mcp', {
           label: 'MCP setup',
-          description: 'Full connection steps for each editor, agent sign-up and claiming, connecting integrations, and every MCP tool.',
+          description: 'Full connection steps for each coding agent, editor, and chat app, approving the connection, and connecting integrations.',
         }),
       ],
     },
@@ -65,16 +65,16 @@ async function buildSections(): Promise<LlmsSection[]> {
             'Sign up free at https://accounts.gopromptless.ai, install the GitHub App on your docs repo, connect Slack, and configure triggers in promptless.yaml. Every plan includes a 14-day free trial.',
         }),
         docsPage('/docs/for-docs/connect/triggers', { label: 'Triggers' }),
+        docsPage('/docs/for-docs/automate', { label: 'Automate with agents and the API' }),
         docsPage('/docs/for-docs/migrate/choose-a-platform', {
           description:
             'Any Git-backed platform works: Mintlify, Fern, ReadMe, GitBook, Docusaurus, MkDocs, Hugo, Ghost, Nextra, Starlight, Vocs, or a custom site built from a repository.',
         }),
-        docsPage('/docs/for-docs/connect/triggers/mcp', {
+        docsPage('/docs/for-docs/automate/mcp', {
           label: 'MCP setup',
-          description:
-            'Connect Claude Code, Cursor, VS Code, or Codex over MCP with OAuth sign-in, or let a coding agent create an account for a person to claim.',
+          description: 'Connect Claude Code, Codex, Cursor, VS Code, Claude, or ChatGPT over MCP with OAuth sign-in.',
         }),
-        docsPage('/docs/for-docs/reference/mcp-tools', {
+        docsPage('/docs/for-docs/automate/mcp-tools', {
           label: 'MCP tools reference',
           description: 'Arguments, results, annotations, and errors of each Promptless MCP tool.',
         }),

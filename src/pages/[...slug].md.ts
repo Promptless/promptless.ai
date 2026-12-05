@@ -149,6 +149,10 @@ function normalizeMdxForMarkdown(body: string): string {
 
 function contentPathFromRoute(route: RouteManifestEntry): string {
   if (route.contentType === 'docs') {
+    // The manifest records each page's source file. A docs page's URL doesn't
+    // always match its path: a landing lives in index.mdx, and the MCP tools
+    // reference keeps its file under reference/ (ADR adrs/0012).
+    if (route.sourcePath) return path.join(process.cwd(), route.sourcePath);
     return path.join(
       process.cwd(),
       'src',

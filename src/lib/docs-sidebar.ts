@@ -121,14 +121,6 @@ const forDocsConnect = group('Connect your docs and tools', [
     { slug: 'docs/for-docs/connect/connection-health' },
     { slug: 'docs/for-docs/connect/environment-variables' },
   ]),
-  // Pages under connect/ that the rebase's automation stage moves to its own
-  // category (API, MCP, Teammate MCP). It takes them out of this group.
-  group('Moving to other categories', [
-    { slug: 'docs/for-docs/connect/triggers/api' },
-    { slug: 'docs/for-docs/connect/triggers/mcp' },
-    // Signed-in (ADR adrs/0011): shown only on its own page.
-    { slug: 'docs/for-docs/connect/triggers/teammate-mcp' },
-  ]),
 ]);
 
 const forDocsReview = group('Review and tune suggestions', [
@@ -180,23 +172,37 @@ const forDocsTeach = group('Teach Promptless your docs', [
   ]),
 ]);
 
-// What's left of the old Work the queue block: the rebase's automation stage
-// merges the Claude and ChatGPT pages into the MCP page.
-const forDocsWorkTheQueue = group('Work the queue', [
-  { slug: 'docs/for-docs/work-the-queue/claude-and-chatgpt' },
-  { slug: 'docs/for-docs/work-the-queue/claude' },
-  { slug: 'docs/for-docs/work-the-queue/chatgpt' },
-]);
+// The MCP tools reference keeps its file at reference/mcp-tools.mdx, because
+// the product's refresh job writes to that path, and its slug serves it at
+// automate/mcp-tools (ADR adrs/0012). The Teammate guide is signed-in (ADR
+// adrs/0011), so only signed-in readers see it. `apiReference` is
+// starlight-openapi's placeholder group, filled at render time with the
+// generated API pages under automate/api.
+function forDocsAutomate(apiReference: SidebarItem[]): SidebarItem {
+  return group('Automate with agents and the API', [
+    { label: 'Overview', slug: 'docs/for-docs/automate' },
+    group('Connect coding agents and chat tools', [
+      { label: 'MCP setup', slug: 'docs/for-docs/automate/mcp' },
+      { slug: 'docs/for-docs/automate/teammate-mcp' },
+      { label: 'Screenshots with your agent', slug: 'docs/for-docs/automate/screenshots-with-your-agent' },
+      { label: 'MCP server reference', slug: 'docs/for-docs/automate/mcp-server' },
+      { label: 'MCP tools reference', slug: 'docs/for-docs/automate/mcp-tools' },
+    ]),
+    group('Call the API', [
+      { slug: 'docs/for-docs/automate/api-triggers' },
+      { label: 'Zapier automations', slug: 'docs/for-docs/automate/zapier' },
+      ...apiReference,
+    ]),
+  ]);
+}
 
 const forDocsGetTheMostOut = group('Get the most out of it', [
   { label: 'Keep screenshots current', slug: 'docs/for-docs/get-the-most-out/screenshots' },
-  { label: 'Screenshots with your agent', slug: 'docs/for-docs/get-the-most-out/screenshots-with-your-agent' },
   { label: 'Pay down docs debt', slug: 'docs/for-docs/get-the-most-out/pay-down-docs-debt' },
   { label: 'Doc gaps from docs analytics', slug: 'docs/for-docs/get-the-most-out/docs-platform-analytics' },
   { label: 'Pylon doc gaps', slug: 'docs/for-docs/get-the-most-out/pylon-support-issues' },
   { label: 'Localized docs', slug: 'docs/for-docs/get-the-most-out/localization' },
   { label: 'Changelogs & release notes', slug: 'docs/for-docs/get-the-most-out/release-notes' },
-  { label: 'Zapier recipes', slug: 'docs/for-docs/get-the-most-out/zapier-recipes' },
 ]);
 
 const forDocsAudit = group('Audit', [
@@ -221,11 +227,6 @@ const forDocsSecurity = group('Security', [
 ]);
 
 const forDocsMeasure = group('Measure impact', [{ slug: 'docs/for-docs/measure/reporting-and-roi' }]);
-
-const forDocsReference = group('Reference', [
-  { label: 'MCP server', slug: 'docs/for-docs/reference/mcp-server' },
-  { label: 'MCP tools', slug: 'docs/for-docs/reference/mcp-tools' },
-]);
 
 // The `New` badge on the group label matches the one on the Agent Instructions
 // topic (docs-products.ts).
@@ -257,14 +258,12 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
     forDocsConnect,
     forDocsReview,
     forDocsTeach,
-    forDocsWorkTheQueue,
+    forDocsAutomate(apiReference),
     forDocsGetTheMostOut,
     forDocsAudit,
     forDocsMigrate,
     forDocsSecurity,
     forDocsMeasure,
-    forDocsReference,
-    ...apiReference,
     forDocsStarport,
   ];
 }
@@ -376,8 +375,8 @@ export const docsSidebarTopicsOptions = {
     for_docs: [
       // Hidden while only staff features use it.
       '/docs/for-docs/audit/model-provider-keys',
-      '/docs/for-docs/api',
-      '/docs/for-docs/api/**/*',
+      '/docs/for-docs/automate/api',
+      '/docs/for-docs/automate/api/**/*',
     ],
   },
   // The non-docs surface (marketing homepage, pricing, blog, changelog, etc.)

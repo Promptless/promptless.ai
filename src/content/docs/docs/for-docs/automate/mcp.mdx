@@ -1,0 +1,415 @@
+---
+title: Use Promptless from your coding agent or chat app
+description: Connect Claude Code, Codex, Cursor, Claude, or ChatGPT to Promptless over Model Context Protocol (MCP) to start and follow documentation tasks.
+id: for-docs-connect-triggers-mcp
+slug: docs/for-docs/automate/mcp
+type: how-to
+action: develop
+tags:
+  - automate
+  - mcp
+keywords:
+  - MCP setup
+  - MCP server
+  - Claude Code
+  - Codex
+  - Cursor
+  - Claude connector
+  - ChatGPT plugin
+  - custom connector
+  - OAuth MCP connection
+  - MCP tool approval
+language: en
+audiences:
+  - aud-engineer-owned-docs
+  - aud-scaleup-docs-team
+intent: connect a coding agent, editor, or chat app such as Claude Code, Cursor, Claude, or ChatGPT to Promptless to start, follow, revise, and close documentation tasks and suggestions
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - integration:claude-ai
+  - integration:chatgpt
+concepts:
+  - Promptless MCP server
+  - Promptless connector
+  - task
+  - suggestion
+related-pages:
+  - for-docs-reference-mcp-server
+  - for-docs-reference-mcp-tools
+  - for-docs-connect-triggers-api
+  - for-docs-get-the-most-out-screenshots-with-your-agent
+  - for-docs-security-access-and-permissions
+  - for-docs-tune-noise-and-relevance-filtering
+risks:
+  - destructive
+  - irreversible
+  - open-world
+sample-questions:
+  - How do I connect Claude Code, Codex, or Cursor to Promptless over MCP?
+  - How do I add Promptless as a custom connector in Claude?
+  - Which ChatGPT plans can run Promptless tools that change data?
+  - Which server URL do I use for a chat app?
+  - How do I revoke my Promptless MCP connection?
+sidebar:
+  label: MCP setup
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+## Overview
+
+Connect the coding agent, editor, or chat app you already work in to Promptless, and hand it documentation work in plain language. When you finish a code change in Claude Code, Codex, or Cursor, ask Promptless to document it. Your client follows the task in the same conversation and reports the outcome and the docs pull request (PR). From Claude or ChatGPT, you can also search, read, and edit the docs on an open suggestion.
+
+Your client connects over [MCP](https://modelcontextprotocol.io) (Model Context Protocol), the open protocol that AI agents and chat apps use to call tools. You approve the connection once in your browser with OAuth, so you need no API key and no `promptless.yaml` entry. The connection runs one way: your client calls Promptless, and Promptless doesn't call MCP servers that you run.
+
+Choose the server URL by the tools your client needs:
+
+| Your client                                                                                                      | Server URL                                          | Tools                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| A coding agent or editor that works in a local copy of your docs, such as Claude Code, Codex, Cursor, or VS Code | `https://api.gopromptless.ai/mcp`                   | Task, suggestion, account, and screenshot tools                                                             |
+| A chat app with no local copy of your docs, such as Claude or ChatGPT                                            | `https://api.gopromptless.ai/mcp/with-direct-edits` | Task, suggestion, and account tools, plus tools that search, read, and edit documentation files             |
+| A coding agent that works with nobody watching                                                                   | `https://api.gopromptless.ai/mcp/headless`          | See [Unattended agents](/docs/for-docs/automate/mcp-server#unattended-agents)                               |
+| A coding agent that may do only screenshot work                                                                  | `https://api.gopromptless.ai/mcp/only-screenshots`  | See [Maintain docs screenshots with your coding agent](/docs/for-docs/automate/screenshots-with-your-agent) |
+
+To start tasks from CI, a script, or Zapier with an API key, use [API triggers](/docs/for-docs/automate/api-triggers).
+
+## Before you start
+
+- An MCP client that supports HTTP transport and OAuth sign-in. Claude and ChatGPT need a plan that supports custom MCP servers, as [Connect Claude](#connect-claude) and [Connect ChatGPT](#connect-chatgpt) describe.
+- An active membership in a Promptless organization. Any member can connect, whatever their [organization role](/docs/for-docs/security/access-and-permissions). If you don't have an organization yet, you create one when you approve the connection.
+- A doc collection, to start documentation tasks. A chat app can connect your docs repository while you approve the connection, as [Set up your docs from a chat app](#set-up-your-docs-from-a-chat-app) describes.
+
+## Connect a coding agent or editor
+
+Use these steps for Claude Code, Codex, Cursor, VS Code, or another client that works in a local copy of your repository. The dashboard shows the steps for Claude Code, Codex, and Cursor in the **Connect your coding agent** dialog. To open it, select an agent on the **Connect your coding agent** card near the bottom of the sidebar, above **Help & docs**. If you dismissed the card, go to **Settings** > **API Access**. Under **Editor connection (MCP)**, select **Connect your coding agent**. That section also shows the server URL and the VS Code command.
+
+<Steps>
+  1. Add the `promptless` server with your client's command. See [Claude Code](#claude-code), [Codex CLI](#codex-cli), [Cursor](#cursor), [VS Code](#vs-code), or [Other MCP clients](#other-mcp-clients).
+
+  2. Start the client's sign-in. A browser tab opens to the Promptless approval page.
+
+  3. Approve the connection, as [Approve the connection](#approve-the-connection) describes.
+
+  4. Run the prompt in [Test the connection](#test-the-connection).
+</Steps>
+
+### Claude Code
+
+<Steps>
+  1. In a terminal, add the `promptless` server:
+
+     ```bash
+     claude mcp add --transport http promptless https://api.gopromptless.ai/mcp
+     ```
+
+  2. In Claude Code, run `/mcp` and select **promptless**. A browser tab opens to the approval page.
+</Steps>
+
+### Codex CLI
+
+<Steps>
+  1. In a terminal, add the `promptless` server. Codex infers HTTP transport from the `--url` flag.
+
+     ```bash
+     codex mcp add promptless --url https://api.gopromptless.ai/mcp
+     ```
+
+  2. Start authorization:
+
+     ```bash
+     codex mcp login promptless
+     ```
+
+     A browser tab opens to the approval page.
+</Steps>
+
+### Cursor
+
+<Steps>
+  1. Add the `promptless` server to `mcp.json`. The `url` key tells Cursor to use HTTP transport.
+
+     ```json
+     {
+       "mcpServers": {
+         "promptless": {
+           "url": "https://api.gopromptless.ai/mcp"
+         }
+       }
+     }
+     ```
+
+     Or select [Add to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=promptless\&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vYXBpLmdvcHJvbXB0bGVzcy5haS9tY3AifQ%3D%3D) to add the same server in one step.
+
+  2. In Cursor's MCP settings, select **Needs login** next to **promptless**. A browser tab opens to the approval page.
+</Steps>
+
+### VS Code
+
+<Steps>
+  1. In a terminal, add the `promptless` server:
+
+     ```bash
+     code --add-mcp "{\"name\":\"promptless\",\"type\":\"http\",\"url\":\"https://api.gopromptless.ai/mcp\"}"
+     ```
+
+  2. In the Command Palette, run **MCP: List Servers** and start **promptless**. A browser tab opens to the approval page.
+</Steps>
+
+### Other MCP clients
+
+Add an HTTP server named `promptless` with the URL `https://api.gopromptless.ai/mcp`, then start the client's OAuth sign-in. The exact steps vary by client.
+
+## Connect Claude
+
+Claude adds Promptless as a custom connector with the URL `https://api.gopromptless.ai/mcp/with-direct-edits`. Custom connectors work on the Free, Pro, Max, Ultra, Team, and Enterprise plans, and the Free plan allows one. On Team and Enterprise, an Owner adds Promptless for the organization, and then each member connects their own account. Promptless is also listed in the [Claude directory](https://claude.ai/directory/edb58d4d-3a6e-4950-a748-02d45a9e863c).
+
+On a Free, Pro, Max, or Ultra plan, add the connector yourself:
+
+<Steps>
+  1. In Claude, go to **Customize** > **Connectors**.
+
+  2. Select **+ Add**, and then select **Add custom connector**.
+
+  3. Name the connector `Promptless`, and enter the URL `https://api.gopromptless.ai/mcp/with-direct-edits`.
+
+  4. Set **Sign-in method** to **OAuth**, and choose **Automatic registration (DCR)**. Promptless registers MCP clients dynamically, with no client ID or secret.
+
+  5. Select **Continue**.
+
+  6. In the Promptless tab that opens, approve the connection. See [Approve the connection](#approve-the-connection).
+</Steps>
+
+### Add Promptless for your organization
+
+On Team and Enterprise, an Owner or Primary Owner adds Promptless once for the organization. On Enterprise, a member whose custom role has Manage access to Libraries can also add it.
+
+<Steps>
+  1. In Claude, go to **Organization settings** > **Connectors**.
+
+  2. Select **Add**, then **Custom**, and then **Web**.
+
+  3. Enter the URL `https://api.gopromptless.ai/mcp/with-direct-edits`.
+</Steps>
+
+### Connect your account in an organization
+
+After an Owner adds Promptless, connect your own Promptless account. The connection has only your Promptless access.
+
+<Steps>
+  1. In Claude, go to **Customize** > **Connectors**.
+
+  2. Find **Promptless**, and then select **Connect**.
+
+  3. In the Promptless tab that opens, approve the connection. See [Approve the connection](#approve-the-connection).
+</Steps>
+
+### Turn on Promptless in a conversation
+
+<Steps>
+  1. In a conversation, select **+**.
+
+  2. Select **Connectors**.
+
+  3. Turn on **Promptless**.
+</Steps>
+
+Claude asks you to approve each Promptless tool call, and you can choose **Allow always** for a tool. Allow read-only tools such as `list_doc_collections` always. Keep approving tools that start or change work, such as `submit_documentation_task` and `edit_documentation_file`, one call at a time. For connector settings, see Anthropic's [custom connectors guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+## Connect ChatGPT
+
+ChatGPT adds Promptless as a custom MCP server, which it calls a plugin, in ChatGPT on the web. Your plan decides which Promptless tools run:
+
+| ChatGPT plan              | Promptless tools that run                                                                          | Who adds Promptless                                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Business, Enterprise, Edu | Every tool, including tools that change data                                                       | Workspace owners and administrators. On Enterprise and Edu, also members granted **Create plugins with MCPs**. |
+| Pro                       | Read and fetch tools only. Tools that change data, such as `submit_documentation_task`, don't run. | You                                                                                                            |
+
+<Steps>
+  1. Go to [chatgpt.com/plugins](https://chatgpt.com/plugins).
+
+  2. Select **+**, and then select **Add custom MCP server**.
+
+  3. In the name field, enter `Promptless`.
+
+  4. Optional. In the description field, enter a short description, such as `Start and track Promptless documentation tasks, and search, read, and edit our docs.` ChatGPT uses this text to decide when to call Promptless.
+
+  5. Under **Connection**, enter `https://api.gopromptless.ai/mcp/with-direct-edits`.
+
+  6. For authentication, select **OAuth**.
+
+  7. Read the risk warning, and then select **I understand and want to continue**.
+
+  8. Select **Create as a plugin**, and review the Promptless tools that ChatGPT found.
+
+  9. In the Promptless tab that opens, approve the connection. See [Approve the connection](#approve-the-connection).
+</Steps>
+
+On a Business, Enterprise, or Edu workspace, owners and administrators publish the plugin for the workspace, and each member connects their own Promptless account. In a conversation, enter `@` and select Promptless. The selection applies only to the message you send. ChatGPT asks you to confirm each tool call that changes data. For workspace controls, and to reconnect or remove the plugin, see OpenAI's [custom MCP guide](https://help.openai.com/en/articles/12584461-creating-custom-mcp-apps-in-chatgpt).
+
+## Approve the connection
+
+When your client starts sign-in, a Promptless tab opens in your browser. You sign in, choose one organization, and approve. The client never gets your Promptless password. The server URL decides which page opens. A coding agent or editor on `/mcp` opens **Connect \{client} to Promptless**. A chat app on `/mcp/with-direct-edits` opens **What do you want help with?**, and approval finishes after docs setup.
+
+<Steps>
+  1. If the page asks you to sign in, sign in with your Promptless account.
+
+  2. Chat apps only. On **What do you want help with?**, select each goal that applies, and then select **Continue**.
+
+  3. Choose the Promptless organization to connect. The picker usually selects your active organization, and the page shows your role in it. If you have no organization yet, enter a name for a new one.
+
+  4. Check the **Returns to** row. It shows where Promptless sends access when you approve.
+
+  5. If you didn't start this connection from that client, select **Cancel**.
+
+  6. Select **Authorize as \{your email}**. For a new organization, the button reads **Create organization and authorize as \{your email}**. For an organization that invited you, it reads **Join \{organization} and authorize as \{your email}**.
+</Steps>
+
+The client sets its own name, and Promptless doesn't verify the name, so go by the **Returns to** row. A local editor such as Claude Code or Cursor returns to a local address with a port, such as `127.0.0.1:54321`. An app that opens through its own link scheme shows a callback such as `myapp://claude.ai/cb`. Any app on your device that handles `myapp://` links receives the access. A chat app shows its own web address.
+
+On `/mcp`, the tab returns you to your client, which stores the token. On `/mcp/with-direct-edits`, **Authorize** saves your choices and opens docs setup. Promptless approves the connection when you select **Back to \{client}** at the end of setup, as [Set up your docs from a chat app](#set-up-your-docs-from-a-chat-app) describes.
+
+The connection acts with your access in the organization you chose. It can read any task and change any suggestion in that organization. A connection covers one organization. To connect another organization, approve again and choose that organization. The [MCP server reference](/docs/for-docs/automate/mcp-server) lists the token lifetimes and what a connection can access.
+
+## Set up your docs from a chat app
+
+A chat app works on your docs in the repository where they live, so docs setup gives Promptless access to that repository. The page asks **Where do your docs live today?** If your organization finished setup before, the page opens at **Try Promptless on sample work**, and you select **Back to \{client}** to approve the connection.
+
+<Steps>
+  1. Select **GitHub** or **GitLab**, and then select **Connect GitHub** or **Connect GitLab**.
+
+  2. Give Promptless access to the GitHub organization or GitLab group that holds your docs. For what each connection needs, see [Connect GitHub](/docs/for-docs/connect/github-repositories#connect-github) or [Connect GitLab](/docs/for-docs/connect/gitlab-projects#connect-gitlab). If your organization already connected GitHub, the page shows the connection.
+
+  3. Under **Choose your docs repository**, select the repositories that hold your docs, and then select **Connect docs**. Promptless creates a doc collection for each repository and starts to analyze your docs.
+
+  4. Optional. On **Try Promptless on sample work**, copy a sample request to paste into your chat app.
+
+  5. Select **Back to \{client}**. Promptless approves the connection, and the tab returns you to your chat app.
+</Steps>
+
+Before you select **Back to \{client}**, you can change your goal or organization from the **Set up Promptless** checklist. After you connect docs, you can return to **Connect docs** in the checklist to change the repositories.
+
+Docs on other platforms take a different path on the same page:
+
+- **Heretto**: Select **Heretto**, and then select **Continue**. Select **Connect Heretto**, and then select **Back to \{client}**.
+- **Google Drive**: Select **Google Drive**, and then select **Continue**. Select **Connect Google Drive**, and then select **Back to \{client}**. Promptless reads Google Drive as a context source and creates no doc collection from it.
+- **Another platform, or Something else**: Select it, and then select **Book a call**. The Promptless team connects it with you on a short call. Select **Back to \{client}** to finish connecting.
+- **No docs yet**: Select **No docs yet? Help me start**, and then select **Book a call**. The Promptless team creates a docs repository with you on a short call.
+
+When your docs are connected later, ask Promptless from your chat app to set up the docs, and name the repository. For example, enter `Set up Promptless for the docs in the acme/docs repository.` Promptless starts a setup task, and the chat app follows it.
+
+## Test the connection
+
+Right after you approve, confirm that the client reaches the right organization. Enter this prompt in your client:
+
+```text
+Which documentation repositories is Promptless connected to?
+```
+
+The client calls `list_doc_collections`, a read-only tool, and lists the doc collections of the organization you chose by name, such as `acme/docs`. If the client asks to approve the call, approve it. The connection works when you see your organization's documentation repositories.
+
+If the list is empty or shows repositories you don't recognize, check which organization is connected. Enter `Which Promptless organization am I connected to?`
+
+- **The organization name is wrong**: Remove the `promptless` server or connector from your client. Then connect again, and choose the correct organization.
+- **The organization name is right, and the list is empty**: The organization has no doc collections yet. From a chat app, follow [Set up your docs from a chat app](#set-up-your-docs-from-a-chat-app). From a coding agent, connect your docs repository as the [quickstart](/docs/for-docs/start-here/quickstart#complete-the-setup-wizard) describes. To see the setup steps that remain, enter `What is my Promptless setup status?`
+
+In a chat app, these prompts also check the tools that a chat app uses:
+
+| Prompt                                     | Tool                   | Expected result                                                                                                        |
+| ------------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Show my recent Promptless tasks.`         | `list_recent_tasks`    | Recent tasks, newest first, including tasks from Slack, GitHub, and the dashboard. A new organization might have none. |
+| `Search my Promptless docs for "install".` | `search_documentation` | Lines that contain "install", with their file paths.                                                                   |
+
+To see the full flow, run a real task. This step is optional and starts real work in your organization:
+
+```text
+Ask Promptless to fix any typos on the quickstart page in my docs collection, and follow the task until it finishes.
+```
+
+Your client asks you to approve `submit_documentation_task`. Then it follows the task with `wait_for_task_update` for some minutes and shows messages from Promptless. The result is a suggestion with a docs PR link, or a statement that no change is necessary. To remove the result, enter `Close that Promptless suggestion.`
+
+## Add an instruction that Promptless owns the docs
+
+A connection gives a coding agent such as Claude Code or Codex the Promptless tools, but the agent calls them only when told to. Without an instruction, the agent can finish a code change and never call Promptless. Add a standing instruction to the file the agent reads in your repository, such as `CLAUDE.md` for Claude Code or `AGENTS.md` for Codex and Cursor. The instruction says that Promptless owns your user-facing docs, and that the agent submits a documentation task for each change a user can see. The task carries what changed, and the diff when the work isn't pushed. The agent then reports the task link and the docs PR that Promptless returns.
+
+Copy the instruction from the last step of the **Connect your coding agent** dialog. Open the dialog from the card near the bottom of the sidebar, or from **Settings** > **API Access** if you dismissed the card.
+
+If Promptless already runs on the repository's merged pull requests, it receives each change twice. One copy comes from the agent and one from the pull request. Add the instruction to repositories without that trigger, or where you want the docs drafted before the pull request merges.
+
+## Ask Promptless from your client
+
+Ask in plain language, and your client picks the tool that matches your request:
+
+| Ask                                                                                       | Promptless                                                                                        |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `Document the new authentication flow in the API docs collection.`                        | Starts a documentation task. Your client follows it and shows the result, such as a docs PR link. |
+| `Triage my open Promptless suggestions, label the P0s, and close anything we've dropped.` | Finds, labels, and closes suggestions.                                                            |
+| `Revise that suggestion to also cover single sign-on.`                                    | Asks Promptless to revise the suggestion and its docs PR.                                         |
+| `In my docs, change the default retry count from 3 to 5 on that suggestion.`              | From a chat app, searches, reads, and edits documentation files on the suggestion's branch.       |
+| `Check the docs screenshots under docs/billing/ against the product.`                     | From a coding agent on `/mcp`, checks your docs screenshots against your product.                 |
+
+For screenshot work, see [Maintain docs screenshots with your coding agent](/docs/for-docs/automate/screenshots-with-your-agent). Your client can auto-approve the read-only tools. Tools that start or change work ask before they run. For what each tool does and which tools are read-only, see the [MCP tools reference](/docs/for-docs/automate/mcp-tools).
+
+Promptless also offers skills, step-by-step guidance for workflows that chain several tools, such as backlog triage or screenshot checks. Skills reach your client over the draft MCP Skills extension (SEP-2640), which many clients don't support yet. A client without it calls the same tools directly.
+
+## Connect integrations from your client
+
+Promptless needs integrations, such as GitHub and Slack, to watch for changes and publish suggestions. A person approves each integration in a browser, so your client creates a link for that person with the [`connect_integration`](/docs/for-docs/automate/mcp-tools#connect_integration) tool.
+
+<Steps>
+  1. Ask your client to connect an integration. For example, enter `Connect Slack to Promptless.` Your client returns a link.
+
+  2. Send the link to someone who can grant Promptless access to that integration. The link works for 24 hours.
+
+  3. Ask that person to sign in to Promptless and open the link.
+
+  4. Ask that person to select **Continue to \{provider}** and approve access with the provider.
+
+  5. Ask your client to check the connection. It calls [`get_account_status`](/docs/for-docs/automate/mcp-tools#get_account_status), which lists the connected integrations.
+</Steps>
+
+The person who opens the link must be a member of your Promptless organization.
+
+## Answer a clarifying question
+
+A task can finish by asking you one clarifying question. If your client supports MCP forms (elicitation), it shows a **Your answer** field. Otherwise, reply in the same conversation. Promptless continues the work in a new task that carries your request and your answer, and your client follows that task too.
+
+## Find your MCP tasks in the dashboard
+
+On the [Triggers page](https://app.gopromptless.ai/triggers), a task started over MCP shows an **MCP Task** pill. Tasks submitted with an `sk-pl-` API key show an **API Task** pill.
+
+To find suggestions that came from MCP on the [Suggestions list](https://app.gopromptless.ai/suggestions), set the **Trigger source** filter to "API". That filter includes both MCP and API key submissions.
+
+## Manage or revoke your connection
+
+A connection lasts 90 days from approval, and your client refreshes its access automatically until then. After 90 days, approve the connection again.
+
+To revoke a connection, remove the `promptless` server from your coding agent or editor. In Claude, remove Promptless in **Customize** > **Connectors**. In ChatGPT, remove the plugin as OpenAI's [custom MCP guide](https://help.openai.com/en/articles/12584461-creating-custom-mcp-apps-in-chatgpt) describes. The dashboard's **Editor connection (MCP)** section shows setup instructions only.
+
+Promptless also revokes the connection when you lose active membership in the organization. Each member manages their own connection, and an Admin can't revoke another member's connection.
+
+## Troubleshoot
+
+- **The approval tab doesn't open, or you canceled**: Start the client's sign-in again. For a coding agent, repeat the last step for your client under [Connect a coding agent or editor](#connect-a-coding-agent-or-editor). In Claude, select **Connect** on the connector.
+- **The approval page says that the request is no longer valid**: The request expired after 30 minutes, or it was already approved or canceled. Start the client's sign-in again.
+- **The approval page says that the request has already been answered**: You approved the same request twice, for example in a second tab. If your client still waits for approval, start its sign-in again.
+- **GitHub waits for an owner to approve the Promptless app**: Your GitHub organization requires an owner to approve app installs. Ask an owner of the GitHub organization to approve the request on the organization's GitHub Apps settings page. Then connect again from your chat app. Your Promptless organization stays saved.
+- **The organization isn't in the picker**: You aren't an active member of that organization. Ask an Admin of the Promptless organization to invite you.
+- **You chose the wrong organization**: Before you select **Back to \{client}**, select **Choose Organization** in the **Set up Promptless** checklist, and choose the correct one. After you return to your client, remove the connection, connect again, and choose the correct organization.
+- **No promptless entry under `/mcp` in Claude Code**: Confirm that the `claude mcp add` command ran, then restart Claude Code.
+- **Cursor's Needs login button doesn't respond**: Remove the `promptless` server and add it again.
+- **A chat app says that a documentation tool doesn't exist**: The connector or plugin uses `https://api.gopromptless.ai/mcp`. That URL has no tools to search, read, or edit documentation. Remove it, and add it again with `https://api.gopromptless.ai/mcp/with-direct-edits`.
+- **Promptless tools don't run in a conversation**: In Claude, turn on Promptless from **+** > **Connectors**. In ChatGPT, select Promptless with `@` in the message. On a ChatGPT Pro plan, tools that change data don't run.
+- **A tool you expect is missing**: Your client loads the tool list when it connects. Reconnect the `promptless` server or start a new conversation.
+- **A connect link says that it's incomplete or has expired**: Ask your client for a new link, and open all of it. A link works for 24 hours.
+
+For an error a tool returns, such as `task_finished` or `stale_head`, see [Tool errors](/docs/for-docs/automate/mcp-tools#tool-errors). To report a problem from a conversation, ask your client to message Promptless support with the [`message_promptless_support`](/docs/for-docs/automate/mcp-tools#message_promptless_support) tool. For other problems, email [help@gopromptless.ai](mailto\:help@gopromptless.ai).
+
+## See also
+
+- [MCP server reference](/docs/for-docs/automate/mcp-server), for the server URLs, sign-in, token lifetimes, and data access
+- [MCP tools reference](/docs/for-docs/automate/mcp-tools), for each tool's arguments, results, annotations, and errors
+- [API triggers](/docs/for-docs/automate/api-triggers), for server-to-server and CI callers that use an API key
+- [Maintain docs screenshots with your coding agent](/docs/for-docs/automate/screenshots-with-your-agent), to check and replace docs screenshots
+- [Access and permissions](/docs/for-docs/security/access-and-permissions), for organization roles and what members can do
+- [Noise and relevance filtering](/docs/for-docs/review/noise), to control which submitted tasks produce suggestions
