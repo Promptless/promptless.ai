@@ -8,7 +8,7 @@ const tasks = [
   { query: 'promptless.yaml', path: '/docs/for-docs/reference/configuration-reference/', within: 1 },
   { query: 'promptles.yaml', path: '/docs/for-docs/reference/configuration-reference/', within: 1 },
   { query: 'slack setup', path: '/docs/for-docs/connect/triggers/slack-messages/', within: 3 },
-  { query: 'slcak', path: '/docs/for-docs/reference/integrations/slack/', within: 3 },
+  { query: 'slcak', path: '/docs/for-docs/connect/integrations/slack/', within: 3 },
   { query: 'slack_listen', path: '/docs/for-docs/connect/triggers/slack-messages/', within: 3 },
   { query: 'PIG_ANALYSIS_MODEL_NAME', path: '/docs/governance/deploy-the-worker/manual-helm-reference/', within: 1 },
   { query: 'API authentication', path: '/docs/for-docs/connect/triggers/api/', within: 3 },
