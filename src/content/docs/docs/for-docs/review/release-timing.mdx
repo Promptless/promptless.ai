@@ -1,28 +1,29 @@
 ---
-title: Time suggestions to your release cycle
-description: >-
-  Match when Promptless drafts and publishes documentation to how your product
-  ships, from pull request to feature-flag rollout
+title: Time suggestions to your releases
+description: Match when Promptless drafts and publishes docs to how your product ships, from pull requests and release tags to flag rollouts and unreleased features.
 id: for-docs-tune-release-timing
 slug: docs/for-docs/review/release-timing
 type: how-to
 action: develop
 tags:
-  - tune
+  - review
   - guide
 keywords:
   - trigger_on
   - first approval
   - merge trigger
   - commit trigger
+  - release tag
   - auto-merge
   - feature flag rollout
+  - unreleased features
+  - Statsig
 language: en
 audiences:
   - aud-enterprise-docs-team
   - aud-scaleup-docs-team
   - aud-engineer-owned-docs
-intent: match when Promptless drafts and publishes documentation to the release cycle by choosing PR, commit, LaunchDarkly, or API trigger events and publishing policies
+intent: match when Promptless drafts and publishes documentation to the release cycle by choosing PR, commit, release tag, LaunchDarkly, or API trigger events and publishing policies, and keep unreleased work out of the docs
 lifecycle: published
 applies-to:
   - promptless-for-docs
@@ -36,36 +37,39 @@ related-pages:
   - for-docs-connect-triggers-github-commits
   - for-docs-connect-triggers-launchdarkly
   - for-docs-connect-triggers-api
+  - for-docs-connect-integrations-statsig
   - for-docs-reference-configuration-reference
 risks:
   - privileged
 sample-questions:
   - Should Promptless trigger when a pull request opens, is first approved, or merges?
+  - How do I run Promptless on a repository only when I push a release tag?
   - Why does my docs PR stay a draft until the source PR merges?
+  - How do I keep Promptless from documenting a feature that hasn't shipped?
   - How do I make Promptless update docs when a feature flag rolls out?
   - How do I trigger Promptless from a deploy pipeline?
-sidebar:
-  hidden: false
-  order: 23
-  label: Release timing
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
 ## Overview
 
-A documentation suggestion is most useful when it arrives as the change becomes real for your users. Drafted too early, it documents work your reviewers haven't finished. Drafted too late, the docs trail the release. Align two things with your release cycle:
+A suggestion is most useful when it arrives as the change becomes real for your users. Drafted too early, it documents work your reviewers haven't finished. Drafted too late, the docs trail the release. Align two things with your release cycle:
 
-- **When Promptless drafts.** The trigger event decides this. It can be a pull request opening or merging, a commit landing, a feature flag changing, or a call from your pipeline.
+- **When Promptless drafts.** The trigger event decides this. It can be a pull request opening or merging, a commit landing, or a pushed release tag. It can also be a feature flag changing, or a call from your pipeline.
 - **When a suggestion publishes.** The publishing policy decides whether a suggestion waits for review or merges on its own.
 
-Both use the trigger and policy settings you already have on the [Configuration page](https://app.gopromptless.ai/configuration).
+Both use the trigger and policy settings you already have on the [Configuration page](https://app.gopromptless.ai/configuration). Promptless doesn't hold work back only because a feature hasn't shipped yet. [Keep unreleased work out of the docs](#keep-unreleased-work-out-of-the-docs) lists the ways to do that.
 
 <Aside type="tip">
   You can also ask Promptless to adjust timing in Slack, Microsoft Teams, or the [dashboard](https://app.gopromptless.ai/new-task). For example, "@Promptless switch my acme/api PR trigger to run on first approval."
 
   See [Ask Promptless to update your configuration](/docs/for-docs/get-the-most-out/ask-promptless-to-update-config).
 </Aside>
+
+## Before you start
+
+- An Admin role in your Promptless organization, to edit triggers and policies on the [Configuration page](https://app.gopromptless.ai/configuration).
 
 ## Match the trigger event to your release stage
 
@@ -83,75 +87,51 @@ Both use the trigger and policy settings you already have on the [Configuration 
   3. Select **Save changes**.
 </Steps>
 
-A new GitHub pull request trigger starts with **When it's opened** and **When it's merged** selected. If suggestions keep arriving before a change has settled, move to a later stage. Select both an early and a late option when you want early feedback and a refresh after merge. See [Choose trigger modes](/docs/for-docs/connect/triggers/github-pull-requests#choose-when-promptless-runs) for the full behavior of each mode, and the [Configuration Reference](/docs/for-docs/reference/configuration-reference#triggers) for the underlying `trigger_on` field.
+A new GitHub pull request trigger starts with **When it's opened** and **When it's merged** selected. If suggestions keep arriving before a change has settled, move to a later stage. Select both an early and a late option when you want early feedback and a refresh after merge. See [Choose when Promptless runs](/docs/for-docs/connect/triggers/github-pull-requests#choose-when-promptless-runs) for the full behavior of each option, and the [Configuration Reference](/docs/for-docs/reference/configuration-reference#triggers) for the underlying `trigger_on` field.
 
 <Aside type="note">
-  **When it's first approved** activates once per pull request, on the first approval only. Later approvals, and re-approvals after requested changes, don't start another run. If you merge your own pull requests without a separate reviewer, it never activates. Use **When it's merged** or a commit trigger instead.
+  **When it's first approved** activates when a pull request goes from no standing approval to one. More approvals while that approval stands don't start another run. If the approval is dismissed, or the reviewer later requests changes, the next approval counts as a new first approval. Approvals from bots and approvals on draft pull requests don't count. If you merge your own pull requests without a separate reviewer, it never activates. Use **When it's merged** or a commit trigger instead.
 </Aside>
 
-To keep suggestions current while a source pull request changes, add `updated` to the trigger's `trigger_on` list in YAML. This mode is available only in YAML. Promptless then re-reviews the open pull request each time someone pushes new commits to it. It runs far more often than the options in the table. Scope it to specific repositories and `trigger_directories`. See [Re-review open PRs on every push](/docs/for-docs/connect/triggers/github-pull-requests#re-review-open-prs-on-every-push).
+To keep suggestions current while a source pull request changes, add `updated` to the trigger's `trigger_on` list in YAML. This option is available only in YAML. Promptless then re-reviews the open pull request each time someone pushes new commits to it. It runs far more often than the options in the table, so it requires an explicit list of repositories. It doesn't work with all repositories. Narrow it further with `trigger_directories`. See [Re-review open PRs on every push](/docs/for-docs/connect/triggers/github-pull-requests#re-review-open-prs-on-every-push).
 
 ## Document only what has shipped
 
 To document changes once they land, add a [commit trigger](/docs/for-docs/connect/triggers/github-commits), which activates when commits reach a monitored branch.
 
 <Steps>
-  1. On the **Triggers** tab, add a GitHub commit trigger.
+  1. On the **Triggers** tab, add a **GitHub commits** trigger.
 
-  2. Point it at the branch you want to watch.
+  2. Under **Which branches?**, enter the branch you want to watch. Leave it empty to watch the default branch.
 
-  3. Save your changes.
+  3. Select **Add trigger**.
 </Steps>
 
-Pair the commit trigger with your PR trigger to get both timings. Promptless comments on pull requests while they're open, then refreshes the suggestion with the final content once the change merges to your default branch.
+Pair the commit trigger with your PR trigger to get both timings. Promptless reviews the pull request while it's open, and runs again once the change reaches the monitored branch.
 
 A commit trigger on its own, without a PR trigger, is the quietest option. Promptless runs only after changes reach the monitored branch.
 
-## Control when a suggestion publishes
+## Check docs only when you tag a release
 
-Trigger timing decides when Promptless drafts. Publishing policies decide when a suggestion publishes. By default, a suggestion waits for someone to review and publish it. The defaults on the **Policies** tab of the [Configuration page](https://app.gopromptless.ai/configuration) apply to every suggestion. A rule overrides them for a specific trigger or doc collection.
-
-Some changes can publish without review, such as internal documentation or changelog updates you want live as soon as the change lands. For those, add a rule scoped to a trigger you trust:
+If you release a repository by pushing a Git tag, such as an SDK at `v2.5.0`, add a GitHub tags trigger. When you push a tag that matches your release pattern, Promptless finds the previous release tag. It then looks for documentation gaps in the changes between the two tags. Use it for a repository that merges many pull requests between releases. Promptless then checks the docs once for each release.
 
 <Steps>
-  1. On the **Policies** tab, add a rule.
+  1. On the **Triggers** tab of the [Configuration page](https://app.gopromptless.ai/configuration), add a **GitHub tags** trigger.
 
-  2. Under **When this matches**, set **Trigger** to the trigger you trust.
+  2. Under **Which repositories?**, choose the repositories you tag.
 
-  3. Under **Promptless does this**, turn on **Open a pull request automatically**.
+  3. In **Which tags are releases?**, enter the pattern that your release tags match, such as `v*`. In the pattern, `*` matches any characters.
 
-  4. Turn on **Merge the pull request automatically**.
-
-  5. Save your changes.
+  4. Select **Add trigger**.
 </Steps>
 
-With both on, Promptless merges each docs PR from that trigger as soon as it creates it. Auto-merge requires automatic PR creation. Suggestions from every other trigger still wait for review. For every policy field and its default, see the [Configuration Reference](/docs/for-docs/reference/configuration-reference#policies).
+The GitHub tags trigger runs independently of your other triggers. To check these repositories only when you tag a release, remove them from your **GitHub pull requests** and **GitHub commits** triggers. If one of those triggers uses **All repositories**, add the tagged repositories to **Skip these repositories** under **More filters (optional)**.
+
+A pattern such as `v*` also matches release candidate tags, such as `v2.5.0-rc1`, and each matching tag starts a check. Promptless finds the previous release tag in the repository, guided by what your Knowledge Base says about your tag names. Describe your tag names in your [Agent Knowledge Base](/docs/for-docs/get-the-most-out/agent-knowledge-base). For example, say which tags are release candidates.
 
 <Aside type="note">
-  Publishing policies resolve at publish time, not when the trigger activates. If you change a policy while Promptless drafts a suggestion, the new values apply when that suggestion publishes.
+  When you push more than three tags at once, GitHub sends no event for them, and Promptless doesn't check them. Push release tags one at a time, or at most three together.
 </Aside>
-
-## Documentation PRs open as drafts until the source PR merges
-
-A source PR is the pull request that contains the code change. On GitLab, the docs PR is a merge request.
-
-When a docs PR links to one or more source PRs, the docs PR is a draft until both of these conditions are true:
-
-- Each linked source PR is merged or closed.
-- At least one linked source PR is merged.
-
-If both conditions are true when Promptless opens the docs PR, the docs PR opens ready for review. If not, Promptless opens the docs PR as a draft. Promptless checks the draft again each time a linked source PR merges or closes, and marks it ready for review when both conditions are true. This behavior is the same on GitHub, GitHub Enterprise, and GitLab.
-
-If all linked source PRs close without a merge, the docs PR stays a draft, because the documented change did not ship.
-
-When Promptless analyzes a replacement for a closed source PR, it checks the open suggestions for the same change. If it finds one, it links the replacement to that suggestion. The link can occur before the replacement merges, for example on a **When it's opened** run. In that case, Promptless marks the docs PR ready for review when the replacement merges.
-
-If the docs PR is still a draft, do one of these steps:
-
-- If the code merged in a different pull request, mark the docs PR ready for review.
-- If the code did not ship, close the docs PR.
-
-A suggestion with no linked source PR opens ready for review immediately. This includes suggestions from Slack, Jira, MCP, or the API.
 
 ## Trigger from a feature-flag rollout
 
@@ -159,12 +139,16 @@ When a feature ships behind a flag, its pull request can merge weeks before user
 
 The trigger requires the [LaunchDarkly integration](/docs/for-docs/connect/integrations/launchdarkly), which is in beta. To connect it, follow [Connect LaunchDarkly](/docs/for-docs/connect/triggers/launchdarkly#connect-launchdarkly).
 
+## Check release state in Statsig
+
+If your team gates features in Statsig, connect the [Statsig integration](/docs/for-docs/connect/integrations/statsig). Statsig doesn't start documentation work, so keep your pull request or commit trigger. When a change depends on a feature behind a Statsig feature gate, experiment, or dynamic config, Promptless reads its current rules while it drafts. It then knows whether the feature is on for every user, for some users, or only outside production. To set what Promptless does with a partial rollout, see [Set how Promptless handles a partial rollout](/docs/for-docs/connect/integrations/statsig#set-how-promptless-handles-a-partial-rollout).
+
 ## Trigger from a deploy or release pipeline
 
 If your release happens in a CI/CD pipeline, use the [API trigger](/docs/for-docs/connect/triggers/api) to request documentation work over HTTP. Add a step after the release completes that calls Promptless and passes release context. The docs then update on the same event that ships the product:
 
 ```bash
-curl -X POST "https://api.gopromptless.ai/triggers" \
+curl -X POST "https://api.gopromptless.ai/v1/triggers" \
   -H "Authorization: Bearer sk-pl-your-api-key" \
   -H "Content-Type: application/json" \
   -d '{
@@ -173,15 +157,77 @@ curl -X POST "https://api.gopromptless.ai/triggers" \
   }'
 ```
 
-The `context` object is optional metadata that appears in the trigger's history. See [API triggers](/docs/for-docs/connect/triggers/api) for the full request format.
+The `context` object is optional. Promptless passes it to the agent as more context for the work. See [API triggers](/docs/for-docs/connect/triggers/api) for the full request format.
 
 <Aside type="tip">
-  These inputs combine. Most teams start by matching the PR trigger event to their review stage. They then add a flag or pipeline trigger for features whose release moment isn't the merge.
+  These inputs combine. Most teams start by matching the PR trigger event to their review stage. They then add a tag, flag, or pipeline trigger for features whose release moment isn't the merge.
 </Aside>
+
+## Control when a suggestion publishes
+
+Trigger timing decides when Promptless drafts. Publishing policies decide when a suggestion publishes. By default, a suggestion waits for someone to review and publish it. The defaults on the **Policies** tab of the [Configuration page](https://app.gopromptless.ai/configuration) apply to every suggestion. A rule overrides them for a specific trigger or doc collection.
+
+Some changes can publish without review, such as internal documentation or changelog updates you want live as soon as the change lands. For those, add a rule scoped to a trigger you trust:
+
+<Steps>
+  1. On the **Policies** tab, select **Add rule**.
+
+  2. Under **When this matches**, set **Trigger** to the trigger you trust.
+
+  3. Under **Promptless does this**, turn on **Open a pull request automatically**.
+
+  4. Turn on **Merge the pull request automatically**.
+
+  5. Select **Save policies**.
+</Steps>
+
+With both on, Promptless merges each docs PR from that trigger as soon as it creates it. Auto-merge requires automatic PR creation. Suggestions from every other trigger still wait for review. Even with auto-merge on, Promptless leaves a docs PR open for a person to merge in these cases:
+
+- The change needs a reviewer's decision before it merges, such as a choice between options or a fact to confirm. Promptless states the decision in the docs PR description.
+- The docs PR is still a draft, because its source PR hasn't merged. See [Docs PRs stay drafts until the source PR merges](#docs-prs-stay-drafts-until-the-source-pr-merges).
+- The repository is an open-source repository, or its base branch is protected on GitHub.
+- The work came from the New Task page. The task's own **Auto-create PRs** choice decides whether the docs PR opens, and it never merges automatically.
+
+For every policy field and its default, see the [Configuration Reference](/docs/for-docs/reference/configuration-reference#policies).
+
+<Aside type="note">
+  Publishing policies resolve at publish time, not when the trigger activates. If you change a policy while Promptless drafts a suggestion, the new values apply when that suggestion publishes.
+</Aside>
+
+## Keep unreleased work out of the docs
+
+Promptless documents a change when its trigger activates, even when the feature hasn't reached users yet. Nothing on a pull request, such as a label or a phrase in its description, tells Promptless to skip it. To keep unreleased work out of your published docs, combine these:
+
+- **Trigger on the release moment.** Use **When it's merged**, a commit trigger on your release branch, or a [GitHub tags trigger](#check-docs-only-when-you-tag-a-release). A [LaunchDarkly flag trigger](#trigger-from-a-feature-flag-rollout) or an [API call from your release pipeline](#trigger-from-a-deploy-or-release-pipeline) also works.
+- **Let the draft wait.** A docs PR stays a draft until its source PR merges. See [Docs PRs stay drafts until the source PR merges](#docs-prs-stay-drafts-until-the-source-pr-merges).
+- **Keep review on.** Leave automatic merging off, so a person decides when each docs PR merges. See [Control when a suggestion publishes](#control-when-a-suggestion-publishes).
+- **Write a rule in your Knowledge Base.** Add an instruction to `PROMPTLESS.md` in your [Agent Knowledge Base](/docs/for-docs/get-the-most-out/agent-knowledge-base), for example `Hold docs for features behind a LaunchDarkly flag until the flag is removed.`
+- **Check release state.** With the [Statsig integration](#check-release-state-in-statsig), Promptless reads whether a gated feature is on for everyone while it drafts.
+- **Close what shouldn't ship.** Close a suggestion with a reason, as [Close a suggestion with feedback](/docs/for-docs/review/feedback#close-a-suggestion-with-feedback) describes.
+
+### Docs PRs stay drafts until the source PR merges
+
+A source PR is the pull request or merge request that contains the code change. On GitLab, Promptless opens a docs MR, and it works the same way.
+
+When a docs PR links to one or more source PRs, the docs PR is a draft until both of these conditions are true:
+
+- Each linked source PR is merged or closed.
+- At least one linked source PR is merged.
+
+If both conditions are true when Promptless opens the docs PR, the docs PR opens ready for review. If not, Promptless opens the docs PR as a draft. Promptless checks the draft again each time a linked source PR merges or closes, and marks it ready for review when both conditions are true. This behavior is the same on GitHub, GitHub Enterprise, and GitLab.
+
+If all linked source PRs close without a merge, the docs PR stays a draft, because the documented change did not ship. If the docs PR is still a draft, do one of these steps:
+
+- If the code merged in a different pull request, mark the docs PR ready for review.
+- If the code did not ship, close the docs PR.
+
+A suggestion with no linked source PR opens ready for review immediately. This includes suggestions from Slack, Jira, MCP, or the API.
 
 ## See also
 
-- [GitHub PRs](/docs/for-docs/connect/triggers/github-pull-requests), for every PR trigger mode and filter
+- [GitHub pull requests](/docs/for-docs/connect/triggers/github-pull-requests), for every PR trigger option and filter
 - [GitHub commits](/docs/for-docs/connect/triggers/github-commits), to document changes once they land on a branch
-- [Filter noise and tune relevance](/docs/for-docs/review/noise), to cut low-value suggestions
+- [Statsig integration](/docs/for-docs/connect/integrations/statsig), to check release state while Promptless drafts
+- [Reduce suggestion noise](/docs/for-docs/review/noise), to cut low-value suggestions
+- [Suggestion lifecycle](/docs/for-docs/review/suggestion-lifecycle), for every state a suggestion and its docs PR move through
 - [Configuration Reference](/docs/for-docs/reference/configuration-reference#policies), for every trigger and policy field
