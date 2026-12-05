@@ -210,6 +210,19 @@ CI workflow; keep their scopes aligned (all target `src/content/docs`):
   you changed but doesn't fail. Fix the findings on pages you edit; run
   `npm run lint:structure -- <page>` locally, and add `--explain` to see
   which template a page routed to. See [ADR 0006](adrs/0006-adopt-manni-lint-structure.md).
+- **Docs quality scripts** (`scripts/docs-quality/`, Python 3 with PyYAML;
+  run each from the repo root with `python3 -I -B`) — the checks Vale and
+  manni can't express. `gate_check.py .` checks that every page has an
+  allowed `type`, routes to a structure template, carries its path variant's
+  base type, and that every `lint.overrides` glob still matches a page.
+  `style_test.py . <page>...` (or `--all`) checks one-sentence descriptions of
+  160 characters or fewer that don't repeat the title, sentences of 30 words
+  or fewer, imperative Steps, and sections that don't open with a pronoun.
+  `openapi_check.py public/openapi/api-triggers.yaml` reports what the
+  generated API spec lacks (examples, 429 and 401 responses, the overview's
+  authentication, versioning and rate limits). `ratchet.py` runs the
+  blocking checks against the backlog (see "Blocking gates and the backlog").
+  See [ADR 0013](adrs/0013-page-types-gates-and-term-base.md).
 - **manni a11y** (`a11y:` in `manni.config.yaml`,
   `.github/workflows/a11y-scheduled.yml`) — accessibility of the *rendered*
   site, not only `src/content/docs`. It doesn't run on pull requests. Every
