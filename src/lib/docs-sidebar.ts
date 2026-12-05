@@ -53,19 +53,21 @@ const forDocsGetStarted = group('Get started with Promptless', [
     { slug: 'docs/for-docs/start-here/open-source-quickstart' },
     { slug: 'docs/for-docs/start-here/get-support' },
   ]),
-  // The security pages keep their current URLs until the rebase's security
-  // stage moves them under start-here/security and adds its overview.
   group('Review security and compliance', [
-    { slug: 'docs/for-docs/security/data-handling-and-classification' },
-    { slug: 'docs/for-docs/security/how-promptless-uses-ai' },
-    { slug: 'docs/for-docs/security/secrets-and-sensitive-data' },
-    { slug: 'docs/for-docs/security/access-and-permissions' },
-    { slug: 'docs/for-docs/connect/source-control' },
-    { slug: 'docs/for-docs/security/network-architecture' },
-    { slug: 'docs/for-docs/security/single-sign-on' },
-    { slug: 'docs/for-docs/security/compliance-and-certifications' },
-    { slug: 'docs/for-docs/security/subprocessors' },
-    { slug: 'docs/for-docs/security/privacy-policy' },
+    { label: 'Overview', slug: 'docs/for-docs/start-here/security' },
+    { slug: 'docs/for-docs/start-here/security/data-handling' },
+    { slug: 'docs/for-docs/start-here/security/how-promptless-uses-ai' },
+    { slug: 'docs/for-docs/start-here/security/secrets-and-sensitive-data' },
+    { slug: 'docs/for-docs/start-here/security/access-and-permissions' },
+    { slug: 'docs/for-docs/start-here/security/source-control-access' },
+    { slug: 'docs/for-docs/start-here/security/network-architecture' },
+    { slug: 'docs/for-docs/start-here/security/single-sign-on' },
+    { slug: 'docs/for-docs/start-here/security/compliance' },
+    { slug: 'docs/for-docs/start-here/security/subprocessors' },
+    { slug: 'docs/for-docs/start-here/security/privacy' },
+    // Signed-in (ADR adrs/0011): the maintainers' test page keeps its URL. The
+    // signed-in plugin shows it only on its own page.
+    { slug: 'docs/for-docs/security/signed-in-access-test' },
   ]),
 ]);
 
@@ -222,13 +224,6 @@ const forDocsImprove = group('Improve your docs set', [
   group('Measure results', [{ slug: 'docs/for-docs/improve/reporting-and-roi' }]),
 ]);
 
-// What's left of the old Security block: the security stage places the
-// signed-in test page.
-const forDocsSecurity = group('Security', [
-  // Signed-in (ADR adrs/0011): the maintainers' test page, shown only on its own page.
-  { slug: 'docs/for-docs/security/signed-in-access-test' },
-]);
-
 // The `New` badge on the group label matches the one on the Agent Instructions
 // topic (docs-products.ts).
 const forDocsStarport = group(
@@ -288,7 +283,6 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
     forDocsTeach,
     forDocsAutomate(apiReference),
     forDocsImprove,
-    forDocsSecurity,
     forDocsStarport,
     forDocsSelfHost,
     forDocsChangelog,
