@@ -43,10 +43,11 @@ New, non-migration architecture decisions go here in `adrs/` using the MADR temp
 
 - [0003 — Adopt Starport search and assistant](0003-starport-search-assistant.md) — accepted
 - [0004 — Drop the docmeta timestamp field](0004-drop-docmeta-timestamp.md) — accepted; partially superseded by [0005](0005-adopt-manni-vocabularies.md)
-- [0005 — Adopt manni and its strict metadata vocabularies](0005-adopt-manni-vocabularies.md) — accepted; partially superseded by [0009](0009-drop-last-updated-frontmatter.md)
-- [0006 — Lint docs page structure by page type with manni lint](0006-adopt-manni-lint-structure.md) — accepted
+- [0005 — Adopt manni and its strict metadata vocabularies](0005-adopt-manni-vocabularies.md) — accepted; partially superseded by [0009](0009-drop-last-updated-frontmatter.md) and [0013](0013-page-types-gates-and-term-base.md)
+- [0006 — Lint docs page structure by page type with manni lint](0006-adopt-manni-lint-structure.md) — accepted; partially superseded by [0013](0013-page-types-gates-and-term-base.md)
 - [0007 — Embed integration procedures as MDX partials and drop integration pages from the nav](0007-embed-integration-procedures-as-partials.md) — accepted
 - [0008 — Check the rendered site's accessibility with manni a11y](0008-adopt-manni-a11y.md) — accepted
 - [0009 — Drop the `last-updated` frontmatter field](0009-drop-last-updated-frontmatter.md) — accepted
 - [0010 — Generate the MCP tools reference from the server's definitions](0010-generate-mcp-tools-reference.md) — proposed
 - [0011 — Serve signed-in docs pages with the Starport gate](0011-signed-in-pages.md) — accepted
+- [0013 — Close the docs page types, make the docs checks block with a backlog, and add a term base](0013-page-types-gates-and-term-base.md) — proposed
