@@ -38,6 +38,6 @@ test('active documentation product follows canonical route prefixes only', () =>
   assert.equal(getActiveDocsProduct('/docs/for-docs/api/operations/submitapitrigger/')?.id, 'for_docs');
   assert.equal(getActiveDocsProduct('/docs/governance/')?.id, 'agent_instructions');
   assert.equal(getActiveDocsProduct('/docs/media-kit'), undefined);
-  assert.equal(getActiveDocsProduct('/docs/marketing-images'), undefined);
+  assert.equal(getActiveDocsProduct('/docs/internal/component-fixtures'), undefined);
   assert.equal(getActiveDocsProduct('/docs'), undefined);
 });
