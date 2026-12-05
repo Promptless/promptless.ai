@@ -44,5 +44,4 @@ export const STATIC_REDIRECTS = {
   '/media-kit': '/docs/media-kit',
   '/brand': '/docs/media-kit',
   '/blog/all': '/blog',
-  '/changelog/all': '/changelog',
 };

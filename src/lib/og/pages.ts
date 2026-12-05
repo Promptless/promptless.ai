@@ -13,6 +13,7 @@
 
 import routeManifest from '../generated/route-manifest.json' with { type: 'json' };
 import type { RouteManifestEntry } from '../route-manifest';
+import { changelogProductOfRoute } from '../changelog-products';
 
 export interface OgPage {
   /**
@@ -99,7 +100,9 @@ function buildPages(): OgPage[] {
   // Blog posts with an explicit socialImage already have a hand-authored card.
   for (const entry of routeManifest as RouteManifestEntry[]) {
     if (entry.hidden || entry.socialImage) continue;
-    add(entry.routePath, entry.title, entry.description, EYEBROW[entry.contentType]);
+    const eyebrow =
+      entry.contentType === 'changelog' ? changelogProductOfRoute(entry.routePath).title : EYEBROW[entry.contentType];
+    add(entry.routePath, entry.title, entry.description, eyebrow);
   }
 
   return entries;
