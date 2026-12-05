@@ -357,9 +357,12 @@ const agentInstructionsDeploy = group('Deploy the PIG trace analyzer', [
   ]),
 ]);
 
-const agentInstructionsOperate = group('Operate PIG', [
-  { slug: 'docs/governance/findings-and-remediation/understand-findings' },
-  { slug: 'docs/governance/findings-and-remediation/remediate-findings' },
+// The ia-tree has one section, "Act on findings", inside the category of the
+// same name. It's flattened here so the nav doesn't repeat the label.
+const agentInstructionsFindings = group('Act on findings', [
+  { label: 'Overview', slug: 'docs/governance/findings' },
+  { slug: 'docs/governance/findings/understand' },
+  { slug: 'docs/governance/findings/remediate' },
 ]);
 
 const agentInstructionsChangelog: SidebarItem = { label: 'See what changed in PIG', link: '/changelog/pig' };
@@ -369,7 +372,7 @@ const agentInstructionsItems: SidebarItem[] = [
   agentInstructionsGetStarted,
   agentInstructionsSetUp,
   agentInstructionsDeploy,
-  agentInstructionsOperate,
+  agentInstructionsFindings,
   agentInstructionsChangelog,
 ];
 
