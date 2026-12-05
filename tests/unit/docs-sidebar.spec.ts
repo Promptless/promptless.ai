@@ -149,3 +149,14 @@ test('every OFF_NAV_PAGES entry still matches a visible page', () => {
     for (const page of matched) assert.ok(!page.hidden, `${page.slug} is hidden, so it doesn't need an OFF_NAV_PAGES entry`);
   }
 });
+
+test('starlight-openapi runs before the signed-in sidebar filter, so the API Reference group survives (F-0313)', () => {
+  // Both plugins add `post` route middleware, which runs in plugin order. The
+  // signed-in filter drops groups that are empty when it runs, and the API
+  // Reference placeholder stays empty until starlight-openapi's middleware fills it.
+  const config = readFileSync(path.join(repoRoot, 'astro.config.mjs'), 'utf8');
+  const openAPI = config.search(/^\s*starlightOpenAPI\(\[/m);
+  const signedIn = config.search(/^\s*starlightSignedIn\(\),/m);
+  assert.ok(openAPI > 0 && signedIn > 0, 'expected both plugins in astro.config.mjs');
+  assert.ok(openAPI < signedIn, 'register starlightOpenAPI() before starlightSignedIn() in astro.config.mjs');
+});

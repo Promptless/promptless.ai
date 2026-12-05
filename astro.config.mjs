@@ -151,6 +151,18 @@ export default defineConfig({
       favicon: '/favicon.ico',
       customCss: ['./src/styles/custom.css', './src/styles/site.css'],
       plugins: [
+        // The generated API reference. Register it before starlightSignedIn():
+        // both add `post` route middleware, which runs in plugin order.
+        // starlight-openapi fills its API Reference placeholder group there,
+        // and the signed-in filter drops sidebar groups that are empty when it
+        // runs, so the other order loses the whole group.
+        starlightOpenAPI([
+          {
+            base: 'docs/for-docs/api',
+            schema: './public/openapi/api-triggers.yaml',
+            sidebar: { label: 'API Reference', collapsed: true },
+          },
+        ]),
         // Signed-in pages: keep signed-in-paths.ts in sync with frontmatter and
         // leave gated pages out of navigation, search, llms*.txt, and twins.
         starlightSignedIn(),
@@ -172,13 +184,6 @@ export default defineConfig({
           docsPaths: ['/docs'],
           exclude: [...hiddenSitemapPaths, ...signedInPaths, '/docs/internal/*', '/docs/marketing-images/*'],
         }),
-        starlightOpenAPI([
-          {
-            base: 'docs/for-docs/api',
-            schema: './public/openapi/api-triggers.yaml',
-            sidebar: { label: 'API Reference', collapsed: true },
-          },
-        ]),
         // /llms-full.txt and /llms-small.txt are generated from the Starlight docs
         // tree at build time by `starlight-llms-txt` (Starport Phase 6, ADR 0004
         // §4), so the site stays fully static. The /llms.txt entrypoint is the
