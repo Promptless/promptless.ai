@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-05
-- Deciders: Manny Silva (docs rebase plan, IA decisions 4, 6 and 8), Promptless docs team
+- Deciders: Manny Silva (docs rebase plan), Promptless docs team
 
 ## Context and Problem Statement
 
@@ -41,15 +41,15 @@ and a unit test can check the list against the pages on disk.
 
 - Docs URLs follow `/docs/<product>/<category>/<page>`, where `<product>` is
   `for-docs` or `governance`.
-- Exceptions keep their current URL:
+- These pages keep their current URL, even when their category changes:
   - Strong search destinations: the welcome page, Keep screenshots current, and
-    How Promptless learns your docs (IA decision 4). Their nav entries sit in
-    their new categories.
-  - Pages the rebase URL map (`url-map-v5`) keeps where they are.
+    How Promptless learns your docs. Their nav entries sit in their new
+    categories.
+  - Other pages the docs rebase plan keeps at their current URL.
   - Site utility pages outside both docs topics, such as `/docs/media-kit`.
-  - Protected URLs that the product or its agents link to. Where the URL map
-    moves one, it moves with a one-hop redirect, and the product link goes to
-    the product team to update.
+- Protected URLs, the ones the product or its agents link to, keep their URL
+  unless the rebase plan moves them. A protected URL that moves gets a one-hop
+  redirect, and the product link goes to the product team to update.
 
 ### Redirects
 

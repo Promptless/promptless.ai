@@ -93,8 +93,8 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
 - **Docs URLs**: `/docs/<product>/<category>/<page>`, where `<product>` is
   `for-docs` or `governance` ([ADR 0012](adrs/0012-docs-urls-nav-and-retirement.md)).
   Strong search destinations (welcome, Keep screenshots current, How Promptless
-  learns your docs) and the pages the rebase URL map keeps stay at their
-  current URLs. A protected URL, one the product or its agents link to, keeps
+  learns your docs) and the other pages the docs rebase keeps in place stay at
+  their current URLs. A protected URL, one the product or its agents link to, keeps
   its URL or moves with a one-hop redirect, and the product link goes to the
   product team.
 - **Redirects**: `src/lib/generated/redirects.json` (hand-maintained; the
