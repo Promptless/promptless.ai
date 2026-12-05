@@ -22,5 +22,5 @@ project-subsets:
 - Promptless for Docs
 - Promptless Instruction Governance
 sources:
-- src/content/docs/docs/for-docs/reference/configuration-reference.mdx#policies
+- src/content/docs/docs/for-docs/teach/configuration-reference.mdx#policies
 ---

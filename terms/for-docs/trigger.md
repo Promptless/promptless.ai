@@ -27,6 +27,6 @@ scope-note: >-
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/reference/configuration-reference.mdx#triggers
-- src/content/docs/docs/for-docs/reference/configuration-reference.mdx#built-in-triggers
+- src/content/docs/docs/for-docs/teach/configuration-reference.mdx#triggers
+- src/content/docs/docs/for-docs/teach/configuration-reference.mdx#built-in-triggers
 ---

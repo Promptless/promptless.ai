@@ -16,5 +16,5 @@ scope-note: Write the file name in code format.
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/get-the-most-out/agent-knowledge-base.mdx
+- src/content/docs/docs/for-docs/teach/agent-knowledge-base.mdx
 ---
