@@ -10,5 +10,5 @@ definition: >-
 project-subsets:
 - general
 sources:
-- src/content/docs/docs/for-docs/scale/versioned-docs.mdx
+- src/content/docs/docs/for-docs/review/versioned-docs.mdx
 ---

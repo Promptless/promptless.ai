@@ -16,5 +16,5 @@ scope-note: The sidebar labels this page Suggestions. Published lists merged sug
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/work-the-queue/assignment-and-routing.mdx
+- src/content/docs/docs/for-docs/review/assignment-and-routing.mdx
 ---
