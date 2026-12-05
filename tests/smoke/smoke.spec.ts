@@ -159,6 +159,41 @@ test('blog and changelog detail pages include top and bottom canonical back link
   assert.match(forDocsHtml, /href="\/changelog\/pig\/october-2026">PIG changelog<\/a>/);
 });
 
+test('/customers lists the case studies, and each story shows its dates, twin and card', async () => {
+  const listing = await fetch(`${preview.baseUrl}/customers`);
+  assert.equal(listing.status, 200);
+  const listingHtml = await listing.text();
+  assert.match(listingHtml, /<h1[^>]*>\s*Case studies\s*<\/h1>/);
+  assert.match(listingHtml, /href="\/customers\/vellum"[^>]*data-track-action="read_customer_story"/);
+
+  const story = await fetch(`${preview.baseUrl}/customers/vellum`);
+  assert.equal(story.status, 200);
+  const storyHtml = await story.text();
+  assert.match(storyHtml, /<h1[^>]*>\s*How Vellum uses Promptless/);
+  assert.match(storyHtml, /Published July 14, 2025 · Figures as of June 27, 2025/);
+  assert.equal((storyHtml.match(/href="\/customers">← All case studies<\/a>/g) ?? []).length, 2);
+  assert.match(storyHtml, /<meta property="og:image" content="https:\/\/promptless\.ai\/og\/customers\/vellum\.png\?v=[a-f0-9]{16}"/i);
+
+  // The homepage's Case studies section links each story.
+  const home = await (await fetch(`${preview.baseUrl}/`)).text();
+  assert.match(home, /href="\/customers\/vellum"[^>]*data-track-location="home_case_studies"/);
+
+  for (const route of ['/customers.md', '/customers/vellum.md']) {
+    const response = await fetch(`${preview.baseUrl}${route}`);
+    assert.equal(response.status, 200, `Expected ${route} to be available.`);
+    assert.match(response.headers.get('content-type') ?? '', /^text\/markdown\b/i);
+    const body = await response.text();
+    assert.match(body, /^# \S.+/m, `Expected ${route} to include a title.`);
+    assert.match(body, /^## \S.+/m, `Expected ${route} to include structured content.`);
+  }
+
+  for (const card of ['/og/customers.png', '/og/customers/vellum.png']) {
+    const response = await fetch(`${preview.baseUrl}${card}`);
+    assert.equal(response.status, 200, `Expected ${card} to exist.`);
+    assert.equal(response.headers.get('content-type'), 'image/png');
+  }
+});
+
 test('pages reference versioned pre-generated Open Graph images', async () => {
   const pricingResponse = await fetch(`${preview.baseUrl}/pricing`);
   assert.equal(pricingResponse.status, 200);
