@@ -44,6 +44,18 @@ const isSitemapPath = createSitemapPathFilter(hiddenSitemapPaths);
 // ---------------------------------------------------------------------------
 const classifySignedInPath = createPathClassifier(signedInPaths);
 
+// Hidden docs pages (`sidebar.hidden: true`) are served at their URL but stay
+// out of every retrieval index, through the same exclusion points as
+// signed-in pages (ADR adrs/0012). Search, the sitemap, `.md` twins, and both
+// llms.txt indexes already skip them. This adds the docs MCP index, and
+// src/lib/starlight-llms-corpora.ts adds llms-full.txt and llms-small.txt.
+// Both lists come from page frontmatter.
+const classifyHiddenDocsPath = createPathClassifier([
+  ...getHiddenDocsPaths(new URL('./src/content/docs/', import.meta.url)),
+]);
+/** Whether a path is a signed-in or hidden docs page, which no retrieval index lists. */
+const isUnindexedPath = (path) => classifySignedInPath(path) !== 'public' || classifyHiddenDocsPath(path) !== 'public';
+
 // ---------------------------------------------------------------------------
 // MCP server (packages/starlight-mcp, ported from the Starport template). The
 // /mcp route is rendered on demand, so enabling it requires the @astrojs/vercel
@@ -104,7 +116,7 @@ export default defineConfig({
       },
     }),
     sitemap({
-      filter: (page) => isSitemapPath(page) && classifySignedInPath(new URL(page).pathname) === 'public',
+      filter: (page) => isSitemapPath(page) && !isUnindexedPath(new URL(page).pathname),
     }),
     starlight({
       title: 'Promptless Documentation',
@@ -171,7 +183,8 @@ export default defineConfig({
         // when MCP_ENABLED=false so the build needs no SSR adapter.
         ...(MCP_ENABLED ? [starlightMcp({
           serverName: 'Promptless Documentation',
-          isSignedInPath: (path) => classifySignedInPath(path) !== 'public',
+          // Anonymous callers never get a signed-in or hidden page.
+          isSignedInPath: isUnindexedPath,
           // Inline embedded src/partials/ procedures so get_page returns them.
           transformContent: (content, file) =>
             inlineMdxPartials(content, { fromFile: file, root: fileURLToPath(new URL('.', import.meta.url)) }),
