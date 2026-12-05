@@ -1,6 +1,6 @@
 ---
 title: GitHub Enterprise integration
-description: Create a custom GitHub App for GitHub Enterprise Server or Cloud when your organization restricts third-party apps.
+description: Register a custom GitHub App on GitHub Enterprise Server, grant its permissions and events, allow Promptless IP addresses, and connect it.
 id: for-docs-reference-integrations-github-enterprise
 slug: docs/for-docs/connect/integrations/github-enterprise
 type: how-to
@@ -10,7 +10,6 @@ tags:
   - integrations
 keywords:
   - GitHub Enterprise Server
-  - GitHub Enterprise Cloud
   - custom GitHub App
   - webhook
   - webhook secret
@@ -19,7 +18,7 @@ keywords:
 language: en
 audiences:
   - aud-enterprise-docs-team
-intent: register a custom GitHub App in GitHub Enterprise Server or Cloud with the required permissions, webhooks, and IP allowlist, then connect it to Promptless
+intent: register a custom GitHub App in GitHub Enterprise Server with the required permissions, webhooks, and IP allowlist, then connect it to Promptless
 lifecycle: published
 applies-to:
   - promptless-for-docs
@@ -48,17 +47,17 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 
 ## Overview
 
-Create a custom GitHub App for Promptless when your organization uses GitHub Enterprise Server (self-hosted). Do the same on GitHub Enterprise Cloud when a policy blocks third-party GitHub Apps. You register the app in your enterprise environment, and Promptless connects to your repositories through it.
+Create a custom GitHub App for Promptless when your organization uses GitHub Enterprise Server (self-hosted). You register the app in your enterprise environment, and Promptless connects to your repositories through it.
 
 <Aside type="caution">
   For a standard GitHub.com organization, use the [standard GitHub integration](/docs/for-docs/connect/integrations/github).
 </Aside>
 
-In the steps below, you register and configure the app, allow Promptless IP addresses through your firewall, and generate credentials. Then you install the app and connect it in the Promptless dashboard.
+In this guide, you register and configure the app, allow Promptless IP addresses through your firewall, and generate credentials. Then you install the app and connect it in the Promptless dashboard.
 
 ## Before you start
 
-- GitHub Enterprise admin access, to create and configure GitHub Apps.
+- GitHub Enterprise administrator access, to create and configure GitHub Apps.
 - A GitHub Enterprise instance that Promptless can reach at a public HTTPS address. See [Hostname requirements](#hostname-requirements).
 - A secure place to store the webhook secret you generate in Step 3 and the private key you generate in Step 7.
 
@@ -79,7 +78,7 @@ Enter the same public host you use to reach your instance in a browser, such as 
 ## Step 1: Register a new GitHub App
 
 <Steps>
-  1. In your GitHub Enterprise admin settings, go to **GitHub Apps** and select **New GitHub App**.
+  1. In your GitHub Enterprise settings, go to **GitHub Apps** and select **New GitHub App**.
 
   2. Fill in the basic app information:
 
@@ -94,7 +93,7 @@ Enter the same public host you use to reach your instance in a browser, such as 
 
 ## Step 2: Configure authentication URLs
 
-Promptless uses these URLs to complete authentication and return you to the dashboard after you install or update the app.
+GitHub's app registration form requires these URLs. Promptless doesn't read the redirect from your instance. The URLs return you to the Promptless Integrations page after you install or update the app.
 
 <Steps>
   1. Set **Callback URL** (required) to `https://app.gopromptless.ai/integrations`.
@@ -120,51 +119,48 @@ The webhook delivers repository events from GitHub Enterprise to Promptless as t
 
 ## Step 4: Configure repository permissions
 
-Grant the app these repository permissions:
+Under **Repository permissions**, grant the app each permission in [Permissions and data access](#permissions-and-data-access), at the access level the table gives. Without the **Checks** permission, Promptless can't detect or fix CI failures on its documentation pull requests.
 
-| Permission      | Access         | What Promptless uses it for                                                                                                                             |
-| --------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pull requests   | Read and write | Reads pull request content and metadata, opens documentation pull requests, and comments on pull requests.                                              |
-| Contents        | Read and write | Reads repository files and structure, and creates and updates documentation files.                                                                      |
-| Commit statuses | Read-only      | Reads the status of commits and pull requests.                                                                                                          |
-| Checks          | Read-only      | Receives check suite events and reads failing check runs, so it can fix CI failures on its documentation pull requests.                                 |
-| Issues          | Read-only      | Reads repositories and pull requests while it researches changes, and receives pull request comments, such as feedback on a documentation pull request. |
-| Webhooks        | Read and write | Manages webhook configuration and receives repository events as they happen.                                                                            |
+## Permissions and data access
 
-Without the **Checks** permission, Promptless can't detect or fix CI failures on its documentation pull requests.
+Promptless uses these repository permissions on your GitHub Enterprise instance:
 
-<img src="https://promptless-customer-doc-assets.s3.amazonaws.com/docs-images/org_2lvkgU9erOFxYhtEVVC0ymPrPdF/41ffdf0d-27c1-4927-b1fc-b0183443a066-github-enterprise-permissions-overview.png" alt="GitHub Enterprise Repository Permissions Overview" />
+| Permission      | Access         | What Promptless uses it for                                                                                       |
+| --------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Metadata        | Read           | Reads repository lists and basic repository details. GitHub grants it to every app.                               |
+| Contents        | Read and write | Reads files and history, and pushes documentation branches.                                                       |
+| Pull requests   | Read and write | Reads pull request content and diffs. Opens and updates docs PRs, and adds comments, labels, and review requests. |
+| Issues          | Read and write | Comments and reacts on issues and pull requests, and reads the issues that start issue-triggered work.            |
+| Workflows       | Write          | Pushes changes to files under `.github/workflows/` when a documentation change includes them.                     |
+| Checks          | Read           | Reads failing check runs on docs PRs, so Promptless can fix them.                                                 |
+| Actions         | Read           | Reads job logs for failed checks on docs PRs.                                                                     |
+| Commit statuses | Read           | Reads the combined commit status of a pull request.                                                               |
+
+The app's write access covers every repository you install it on, source repositories included. Promptless limits its pushes and pull requests to the repositories you set up as [doc collections](/docs/for-docs/connect/github-repositories). GitHub doesn't enforce that limit, so install the app only on the repositories Promptless needs.
 
 ## Step 5: Subscribe to webhook events
 
 Select these events, so Promptless receives every notification it acts on:
 
-| Event                       | Sent when                                                                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Pull request                | A pull request is opened, updated, or closed.                                                                                        |
-| Pull request review         | A pull request review is submitted.                                                                                                  |
-| Pull request review thread  | A review thread is created or updated.                                                                                               |
-| Pull request review comment | A review comment is made.                                                                                                            |
-| Issue comment               | A comment is added to a pull request, including feedback on a documentation pull request.                                            |
-| Check suite                 | CI checks finish, so Promptless can fix failures on its documentation pull requests. Requires the **Checks** permission from Step 4. |
-| Push                        | Code is pushed to a repository.                                                                                                      |
-| Release                     | A release is created or updated.                                                                                                     |
-| Repository                  | Repository settings change.                                                                                                          |
-
-<img src="https://promptless-customer-doc-assets.s3.amazonaws.com/docs-images/org_2lvkgU9erOFxYhtEVVC0ymPrPdF/41ffdf0d-27c1-4927-b1fc-b0183443a066-github-enterprise-webhook-events-updated.png" alt="GitHub Enterprise Webhook Events" />
+| Event                       | Sent when                                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Pull request                | A pull request is opened, updated, or closed.                                                                            |
+| Pull request review         | A pull request review is submitted.                                                                                      |
+| Pull request review comment | A review comment is made.                                                                                                |
+| Issue comment               | A comment is added to a pull request, including feedback on a documentation pull request.                                |
+| Issues                      | An issue changes, so a GitHub issue trigger can start documentation work.                                                |
+| Check suite                 | CI checks finish, so Promptless can fix failures on its documentation pull requests. Requires the **Checks** permission. |
+| Push                        | Code is pushed to a repository.                                                                                          |
+| Repository                  | Repository settings change.                                                                                              |
 
 ## Step 6: Allow Promptless IP addresses
 
-If your GitHub Enterprise instance is behind a firewall or uses IP restrictions, add these addresses to your allow list. Promptless needs them for webhook delivery and API calls. If they're blocked, Promptless can't receive GitHub events or access your repositories.
+If your GitHub Enterprise instance is behind a firewall or uses IP restrictions, allow these addresses. Promptless needs them for API calls and webhook delivery. If they're blocked, Promptless can't receive GitHub events or access your repositories.
 
-```text
-3.143.177.103
-3.131.121.250
-3.13.184.175
-18.223.104.40
-```
-
-API requests from Promptless appear in your GitHub Enterprise logs from `3.143.177.103`, the primary egress address (NAT gateway) for Promptless infrastructure.
+| Address                                          | Traffic                                                                                                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `3.143.177.103`                                  | Promptless calls your instance from this address, its NAT gateway. Your GitHub Enterprise logs show Promptless API requests from it. Allow it inbound.        |
+| `3.131.121.250`, `3.13.184.175`, `18.223.104.40` | The addresses that `api.gopromptless.ai` resolves to. Your instance sends webhook deliveries to them. Allow them where your firewall limits outbound traffic. |
 
 ## Step 7: Generate credentials
 
@@ -218,6 +214,16 @@ When the connection succeeds, the GitHub Enterprise card shows **Webhook signatu
 
 To add or change the webhook secret later, select **Disconnect GitHub Enterprise** on the card, and connect again with the new secret. Update the secret on your GitHub App at the same time, because Promptless rejects deliveries signed with any other secret.
 
+## Disconnect GitHub Enterprise
+
+<Steps>
+  1. On the [Integrations](https://app.gopromptless.ai/integrations) page, on the GitHub Enterprise card, select **Disconnect GitHub Enterprise**.
+
+  2. In the confirmation dialog, select **Delete**.
+</Steps>
+
+Promptless stops using the connection. The GitHub App stays installed on your GitHub Enterprise instance, and its private key stays valid. To end Promptless's access, uninstall the app on your instance, or delete the app's private key.
+
 ## Troubleshoot the connection
 
 <details>
@@ -251,7 +257,6 @@ To add or change the webhook secret later, select **Disconnect GitHub Enterprise
 <details>
   <summary>Authentication fails</summary>
 
-  - Check the callback and setup URLs from Step 2.
   - Confirm that the private key is valid.
   - Check that the App ID matches your GitHub App.
   - Confirm that the installation completed.
@@ -260,7 +265,7 @@ To add or change the webhook secret later, select **Disconnect GitHub Enterprise
 <details>
   <summary>Promptless reports permission errors</summary>
 
-  - Confirm that every permission in Step 4 is granted.
+  - Confirm that every permission in [Permissions and data access](#permissions-and-data-access) is granted.
   - Check that the app is installed on the right repositories.
   - Confirm the webhook events from Step 5.
   - If Promptless doesn't fix failed CI checks on its pull requests, confirm the **Checks** read-only permission and the **Check suite** event.
@@ -272,5 +277,5 @@ For help with configuration or troubleshooting, email [help@gopromptless.ai](mai
 ## See also
 
 - [GitHub integration](/docs/for-docs/connect/integrations/github), for standard GitHub.com organizations
-- [Source control](/docs/for-docs/connect/source-control), to compare GitHub, GitHub Enterprise, and GitLab connections
-- [GitHub pull requests](/docs/for-docs/connect/triggers/github-pull-requests), to start documentation updates from pull requests
+- [Source control and access scope](/docs/for-docs/connect/source-control), to compare GitHub, GitHub Enterprise, and GitLab connections
+- [GitHub pull request trigger](/docs/for-docs/connect/triggers/github-pull-requests), to start documentation updates from pull requests
