@@ -42,7 +42,10 @@ src/
 +-- partials/           # MDX partials embedded in docs pages (@partials/*); integrations/ holds connection procedures (ADR adrs/0007)
 |   +-- generated/mcp/  # Generated MCP tools reference partials; don't edit (scripts/mcp-reference/, ADR adrs/0010)
 +-- data/mcp/           # catalog.json: exported MCP tool, skill, and resource definitions
-+-- lib/                # Shared utilities (navigation, route manifest, content ordering)
++-- lib/                # Shared utilities (route manifest, content ordering)
+|   +-- docs-sidebar.ts # The docs nav, listed explicitly by product and category (ADR adrs/0012)
+|   +-- static-redirects.mjs # Short-link and dynamic redirects; redirects.json holds the rest
+|   +-- retired-routes.ts # Retired docs URLs that answer 410 Gone (middleware.ts)
 |   +-- agent-score/    # Agent Score API contract types, metadata, slug rules, report/OG builders, fixtures
 +-- styles/             # Global CSS (custom.css, site.css); agent-score.css is imported by its components only
 packages/
@@ -52,8 +55,9 @@ scripts/                # Build/migration scripts; agent-score-mock-api.ts is th
 tests/smoke/            # Smoke tests
 tests/unit/             # Unit tests (node --import tsx --test tests/unit/*.spec.ts)
 adrs/                   # Architecture Decision Records (MADR format); see adrs/README.md
-astro.config.mjs        # Astro config, redirects, Starlight setup
-middleware.ts           # Vercel Routing Middleware: signed-in page gate, then Markdown content negotiation
+archive/                # Retired docs page sources (archive/docs/) and archive/LOG.md; not built
+astro.config.mjs        # Astro config, Starlight setup; imports the sidebar and redirect modules
+middleware.ts           # Vercel Routing Middleware: signed-in page gate, 410 for retired pages, then Markdown content negotiation
 signed-in-paths.ts      # Generated list of signed-in routes; commit it when it changes
 schemas/                # Local manni frontmatter schemas (access.schema.json)
 vercel.json             # Vercel deploy config, generated redirects
@@ -86,32 +90,74 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
   `isPublicEntry`, or classify paths with `createPathClassifier(signedInPaths)`
   (see `packages/starlight-signed-in/README.md`). `npm run dev` and
   `npm run preview` don't run the middleware, so gated pages are public there.
-- **Redirects**: Defined in `astro.config.mjs` (static) merged with
-  `src/lib/generated/redirects.json`. `redirects.json` is hand-maintained (the
-  manifest script never writes it), so add redirect entries for moved or renamed
-  pages by hand. Every source also matches with a trailing slash
+- **Docs URLs**: `/docs/<product>/<category>/<page>`, where `<product>` is
+  `for-docs` or `governance` ([ADR 0012](adrs/0012-docs-urls-nav-and-retirement.md)).
+  Strong search destinations (welcome, Keep screenshots current, How Promptless
+  learns your docs) and the pages the rebase URL map keeps stay at their
+  current URLs. A protected URL, one the product or its agents link to, keeps
+  its URL or moves with a one-hop redirect, and the product link goes to the
+  product team.
+- **Redirects**: `src/lib/generated/redirects.json` (hand-maintained; the
+  manifest script never writes it) merged with the short links and dynamic
+  patterns in `src/lib/static-redirects.mjs`. A moved docs page gets three
+  permanent redirects in `redirects.json`, in the same PR as the move: its
+  HTML URL, its `.md` twin (`<old>.md` → `<new>.md`), and its social card
+  (`/og<old>.png` → `/og<new>.png`). Every redirect is one hop: when a page
+  merges or moves again, re-point every redirect that ended at it. No docs
+  redirect points to `/`, and every `/docs` destination is a live page.
+  `tests/unit/redirects.spec.ts` checks all of this in `npm run check`.
+  Every source also matches with a trailing slash
   (`scripts/normalize-vercel-redirects.ts`), so add only the no-slash form.
-- **Sidebar**: The docs nav is **directory-driven** (Starport Phase 3, ADR
-  0003). `starlight-sidebar-topics` wraps Starlight's native folder
-  `autogenerate` in `astro.config.mjs`, walking the `src/content/docs/docs/`
-  tree. Placement and visibility still come from each page's `sidebar.order` and
-  `sidebar.hidden` frontmatter, and per-page nav text from `sidebar.label`
-  (falling back to `title`) — Starlight reads those natively. What changed: the
-  section/group labels (`Start Here`, `Connect`, `Get the Most Out`, …) are now
-  set **explicitly in the `starlight-sidebar-topics` config**, not derived from
-  an index page's frontmatter. There is no generated `sidebar.json` anymore, and
-  no `buildSidebar()` step — the old frontmatter→`sidebar.json` pipeline was
-  retired. To change nav placement or a page label, edit that page's frontmatter;
-  to rename a section/group or reorder groups, edit the topic config in
-  `astro.config.mjs`. `scripts/generate-manifest.ts` still runs via
-  `generate:manifest` / `prebuild`, but now only produces `route-manifest.json`
-  (used by the `.md` endpoints). [ADR 0002](adrs/0002-split-documentation-by-product.md)
-  supersedes only the single-topic decision in Starport ADR 0004 §2. Keep the
-  two product topics separate: Promptless for Docs owns `/docs/for-docs/*`
-  (including its OpenAPI pages), while Promptless for Agent Instructions owns
-  `/docs/governance` until that product's docs expand. Shared product metadata
-  lives in `src/lib/docs-products.ts`; the custom Sidebar switcher uses the
-  plugin's current-topic route data.
+- **Retiring a page**: if another page answers the same need, redirect there.
+  If none does, add the path to `src/lib/retired-routes.ts`; `middleware.ts`
+  answers every URL form of it, including `.md`, with 410 Gone on Vercel. A
+  path outside `/docs/` also needs a `config.matcher` entry in `middleware.ts`.
+  Fix every link to the page at its source first. Then `git mv` its source to
+  `archive/docs/<old path>.mdx`, add an `archived` block (date, reason,
+  redirect target) at the top of its frontmatter, remove its
+  `docs.metadata.yaml` entry and its nav entry, and add a row to
+  `archive/LOG.md`. Nothing under `archive/` is built or indexed.
+  `tests/unit/retired-routes.spec.ts` checks the 410s and the log.
+- **Sidebar**: The docs nav is listed explicitly in `src/lib/docs-sidebar.ts`
+  ([ADR 0012](adrs/0012-docs-urls-nav-and-retirement.md), which supersedes the
+  folder-autogenerated nav of Starport ADR 0003). `astro.config.mjs` passes it
+  to `starlight-sidebar-topics`. Each product topic lists its categories, and
+  each category is one block of `{ slug }` entries in nav order. To add a page
+  to the nav, add its slug to its category's block; to change a category,
+  replace its block; to add a category, add a block and put it in its topic's
+  list. An entry with only a `slug` takes its nav text from the page's
+  `sidebar.label`, or its `title` when that's unset; set `label` in the module
+  only to show different nav text. Frontmatter `sidebar.order` no longer orders
+  the nav. `sidebar.hidden: true` keeps a page out of the nav and out of every
+  retrieval index (see Hidden pages); a hidden page under `/docs/for-docs/`
+  must also be listed in `docsSidebarTopicsOptions.topics.for_docs`, or the
+  build fails with "Failed to find the topic". Visible pages left out of the
+  nav on purpose are listed in `OFF_NAV_PAGES` with a reason: today, the
+  integration pages ([ADR 0007](adrs/0007-embed-integration-procedures-as-partials.md)),
+  until the rebase's Connect stage adds them. Signed-in pages are listed like
+  public ones; the signed-in plugin removes them for signed-out readers.
+  `tests/unit/docs-sidebar.spec.ts` fails when a visible docs page is missing
+  or listed twice, or a nav entry isn't a page. The generated API reference is
+  one group, `openAPISidebarGroups`, which `starlight-openapi` fills at render
+  time: register `starlightOpenAPI` before `starlightSignedIn` in
+  `astro.config.mjs`, or the signed-in sidebar filter drops the empty group.
+  [ADR 0002](adrs/0002-split-documentation-by-product.md) keeps the two product
+  topics separate: Promptless for Docs owns `/docs/for-docs/*` (including its
+  OpenAPI pages), and Promptless for Agent Instructions owns `/docs/governance`.
+  Shared product metadata lives in `src/lib/docs-products.ts`; the custom
+  Sidebar switcher uses the plugin's current-topic route data.
+  `scripts/generate-manifest.ts` runs via `generate:manifest` / `prebuild` and
+  produces only `route-manifest.json` (used by the `.md` endpoints).
+- **Hidden pages**: `sidebar.hidden: true` serves a page at its URL but keeps
+  it out of the nav and every retrieval index: search, the sitemap, `.md`
+  twins, `llms.txt`, `docs/llms.txt`, `llms-full.txt`, `llms-small.txt`, and
+  the docs MCP server. It reuses the signed-in exclusion points (ADR 0012):
+  `astro.config.mjs` passes hidden paths to the MCP server's `isSignedInPath`
+  and the sitemap filter, and `src/lib/starlight-llms-corpora.ts` chains
+  `src/lib/indexed-content.ts` behind the signed-in plugin's public-only
+  `astro:content`. Both lists come from frontmatter, so there's no list to
+  maintain. Use `access: signed-in` instead when signed-in readers need the
+  page and signed-out readers mustn't see it.
 
 ## Commands
 
