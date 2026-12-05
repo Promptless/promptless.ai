@@ -222,11 +222,9 @@ const forDocsImprove = group('Improve your docs set', [
   group('Measure results', [{ slug: 'docs/for-docs/improve/reporting-and-roi' }]),
 ]);
 
-// What's left of the old Security block: self-hosting moves to its own
-// category in the rebase's self-host stage, and the security stage places the
+// What's left of the old Security block: the security stage places the
 // signed-in test page.
 const forDocsSecurity = group('Security', [
-  { slug: 'docs/for-docs/security/self-hosting' },
   // Signed-in (ADR adrs/0011): the maintainers' test page, shown only on its own page.
   { slug: 'docs/for-docs/security/signed-in-access-test' },
 ]);
@@ -249,6 +247,25 @@ const forDocsStarport = group(
   { badge: { text: 'New', variant: 'note' } },
 );
 
+// Self-hosted Promptless for Docs runs in the customer's AWS account. The
+// operate pages get their own group after the install path.
+const forDocsSelfHost = group('Self-host Promptless for Docs', [
+  { label: 'Overview', slug: 'docs/for-docs/self-hosting' },
+  group('Plan and install', [
+    { label: 'How it works', slug: 'docs/for-docs/self-hosting/overview' },
+    { label: 'Requirements and sizing', slug: 'docs/for-docs/self-hosting/requirements-and-sizing' },
+    { slug: 'docs/for-docs/self-hosting/prepare-aws' },
+    { slug: 'docs/for-docs/self-hosting/deploy' },
+    { slug: 'docs/for-docs/self-hosting/verify' },
+    { slug: 'docs/for-docs/self-hosting/connect-slack' },
+  ]),
+  group('Operate', [
+    { slug: 'docs/for-docs/self-hosting/upgrades' },
+    { slug: 'docs/for-docs/self-hosting/troubleshoot' },
+    { slug: 'docs/for-docs/self-hosting/configuration-reference' },
+  ]),
+]);
+
 /**
  * The Promptless for Docs nav. `apiReference` is starlight-openapi's
  * `openAPISidebarGroups`: a placeholder group that its route middleware fills
@@ -265,6 +282,7 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
     forDocsImprove,
     forDocsSecurity,
     forDocsStarport,
+    forDocsSelfHost,
   ];
 }
 

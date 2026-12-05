@@ -1,0 +1,478 @@
+---
+title: Troubleshoot self-hosted Promptless for Docs
+description: Find the cause of a failed Helm render, migration, webhook delivery, GitHub connection, sign-in or agent run in self-hosted Promptless for Docs, and fix it.
+id: for-docs-self-hosting-troubleshoot
+slug: docs/for-docs/self-hosting/troubleshoot
+type: troubleshooting
+action: troubleshoot
+tags:
+  - self-hosting
+  - deployment
+keywords:
+  - self-hosted Promptless troubleshooting
+  - Helm execution error
+  - migration Job failed
+  - webhook 401
+  - GitHub connection failed
+  - invalid_state
+  - Clerk sign-up
+  - agent Job Pending
+  - Bedrock AccessDenied
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: diagnose and fix a failed render, migration, webhook delivery, GitHub connection, sign-in or agent run in a self-hosted Promptless for Docs installation
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+  - cloud:aws
+concepts:
+  - self-hosting
+  - helm
+  - kubernetes
+  - github app
+related-pages:
+  - for-docs-self-hosting-upgrades
+  - for-docs-self-hosting-configuration-reference
+risks:
+  - read-only
+sample-questions:
+  - Why does Helm stop with an execution error when I install self-hosted Promptless?
+  - Why do GitHub deliveries to my self-hosted installation return 401?
+  - Why doesn't a source PR produce a suggestion in self-hosted Promptless?
+  - What does GitHub connection failed mean in self-hosted Promptless?
+sidebar:
+  label: Troubleshoot
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+A source change passes through several stages before it becomes a docs pull request (PR). The chart renders and the migration Job prepares the database. Then the load balancer routes signed webhooks to the runtime, the runtime matches triggers, and agent Jobs call Amazon Bedrock. A healthy pod or an accepted webhook covers only part of that path. Start with the symptom you see, and check the stages before it.
+
+<Aside type="note" title="Pilot">Self-hosted Promptless for Docs is in a pilot for Enterprise customers that Promptless approves. [Contact us](mailto\:hello@gopromptless.ai) to request access.</Aside>
+
+The installation sends no vendor telemetry, so you diagnose it from Kubernetes, the GitHub App's delivery history, and the database. The commands assume the release name `docs` and these shell variables:
+
+```bash
+export NAMESPACE='<namespace>'
+export DOCS_DB_READ_SERVICE='<read-only-service>'
+export ORG_ID='<clerk-organization-id>'
+export BEDROCK_REGION='<bedrock-region>'
+```
+
+To list the release's workloads and read recent runtime logs:
+
+```bash
+kubectl -n "$NAMESPACE" get deployments,pods,jobs,cronjobs
+kubectl -n "$NAMESPACE" logs deployment/docs -c runtime --since=1h
+```
+
+## Symptom: Helm stops with an execution error before it installs anything
+
+### Cause: A required value is missing or has the wrong form
+
+The chart checks its values before it creates any resource. Helm reports an `execution error` that names the failed template and ends with one of these messages:
+
+| Message                                                                        | Condition and fix                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtimeImage must be a registry image pinned by sha256 digest`                | `runtimeImage` needs a digest, such as `<account-id>.dkr.ecr.<region>.amazonaws.com/<repository>@sha256:<digest>`. Pass `mirror-images.yaml` as the last values file.                                                                               |
+| `pin browser.dashboardImage by sha256 digest`                                  | `browser.dashboardImage` isn't pinned by digest. Use the dashboard image reference from `mirror-images.yaml`.                                                                                                                                       |
+| `set browser.operatorCidrs to the approved operator IPv4 /32 addresses`        | `browser.enabled` is `true` and `browser.operatorCidrs` is empty. Add the addresses that may reach the dashboard.                                                                                                                                   |
+| `browser.operatorCidrs requires individual IPv4 /32 addresses`                 | An entry is a range or an IPv6 address. List each address as a `/32`, such as `192.0.2.10/32`.                                                                                                                                                      |
+| `enable browser before enabling Slack`                                         | `slack.enabled` is `true` and `browser.enabled` is `false`. Slack installation uses the dashboard, so turn on the browser listener.                                                                                                                 |
+| `set jobs.bedrockRoleArn to the workload role`                                 | `jobs.enabled` is `true` and `jobs.bedrockRoleArn` is empty. Set it to the `RoleArn` output of the Bedrock role stack.                                                                                                                              |
+| `set certificateArn`                                                           | Set `certificateArn` to the ACM certificate for the webhook hostname.                                                                                                                                                                               |
+| `set browser.certificateArn`                                                   | Set `browser.certificateArn` to the ACM certificate that covers the dashboard and API hostnames.                                                                                                                                                    |
+| `set browser.apiHostname`                                                      | Set `browser.apiHostname` to the API hostname built into your dashboard image.                                                                                                                                                                      |
+| `set dashboardUrl`                                                             | Set `dashboardUrl` to the dashboard origin built into your dashboard image.                                                                                                                                                                         |
+| `set retainClassicIngress to true during DNS migration or false after cutover` | An upgrade needs `retainClassicIngress` set to a boolean, and any install fails when it's set to anything else, such as the quoted string `"false"`. Set it to an unquoted `false` unless you're moving an installation off Classic Load Balancers. |
+
+### Solution: Correct the value and render again
+
+<Steps>
+  1. Find the value that the message names in `customer-values.yaml`.
+
+  2. Correct the value. Keep credentials out of the values file.
+
+  3. Run the same `helm upgrade --install` command again, with `customer-values.yaml` first and `mirror-images.yaml` last.
+</Steps>
+
+For every value and its default, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference#helm-values).
+
+## Symptom: The migration Job fails
+
+The migration Job `docs-migrate` runs before Helm starts the runtime on every install and upgrade. It doesn't retry, and it stops after 15 minutes. A failed Job stays in the namespace until the next attempt replaces it, so read its logs first:
+
+```bash
+kubectl -n "$NAMESPACE" describe job docs-migrate
+kubectl -n "$NAMESPACE" logs job/docs-migrate
+```
+
+### Cause: The migration Secret doesn't name the application role
+
+The log shows `DOCS_APPLICATION_ROLE: set the application database role in the migration Secret`. The Job checks this key before it migrates anything, so the schema is unchanged. After the migration, the Job grants the application role access to the `screenshots_service` schema. It reads that role from the `DOCS_APPLICATION_ROLE` key of the `docs-migration` Secret.
+
+### Solution: Set the application role
+
+<Steps>
+  1. In your secret management system, set `DOCS_APPLICATION_ROLE` in `docs-migration` to the PostgreSQL login name in the `docs-runtime` connection string.
+
+  2. Run the Helm upgrade again.
+</Steps>
+
+### Cause: The migration login lacks a database privilege
+
+The migrations create extensions, roles, and schemas, including the `pgcrypto` and `pg_stat_statements` extensions and a `runtime_agent` role. A login without those privileges fails with a PostgreSQL permission error. When a `runtime_agent` role already exists with login rights, other privileges, or memberships, the log shows `runtime_agent must be an unprivileged NOLOGIN role with no memberships`.
+
+### Solution: Give the migration login the privileges it needs
+
+<Steps>
+  1. Find the failed statement in the Job's log.
+
+  2. Grant the migration login permission to create extensions, roles, and schemas in the Docs database.
+
+  3. Confirm that the database server preloads `pg_stat_statements` through `shared_preload_libraries`.
+
+  4. If the log names `runtime_agent`, remove that role's login right, extra privileges, and memberships.
+
+  5. Run the database grants in [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws) again.
+
+  6. Run the Helm upgrade again.
+</Steps>
+
+### Cause: The Job can't connect to PostgreSQL over TLS
+
+Both connection strings use `sslmode=verify-full` with the CA bundle that the chart mounts at `/etc/pilot/db/ca.pem` from the `docs-db-ca` ConfigMap. The pod doesn't start without the ConfigMap, and the connection fails when the bundle doesn't match the server certificate.
+
+### Solution: Check the CA bundle and the network path
+
+<Steps>
+  1. Confirm that the `docs-db-ca` ConfigMap exists and holds the regional RDS trust bundle under `ca.pem`.
+
+  2. Confirm that the connection string in `docs-migration` uses the database's hostname as it appears in its certificate.
+
+  3. Confirm that pods on the `system` node group can reach the database port.
+
+  4. Run the Helm upgrade again.
+</Steps>
+
+## Symptom: The load balancer marks the new pod unhealthy, or traffic doesn't reach it
+
+### Cause: The pod started before its readiness gates existed
+
+The AWS Load Balancer Controller adds a readiness gate to each pod when the pod is created, for each target group that routes to it. The chart can create the first runtime pod before the target group bindings exist. That pod has no gates, so its readiness doesn't wait for the load balancer's health checks. Gate injection also needs the namespace label `elbv2.k8s.aws/pod-readiness-gate-inject=enabled`.
+
+### Solution: Restart the runtime after the bindings exist
+
+<Steps>
+  1. Confirm that the namespace has the readiness gate label with `kubectl get namespace "$NAMESPACE" --show-labels`.
+
+  2. Follow the steps in [Check the readiness gates](/docs/for-docs/self-hosting/deploy#check-the-readiness-gates). They list the bindings, restart the runtime, and check the gates and target health.
+</Steps>
+
+Repeat the restart after you turn on the browser listener if the running pod started before the `docs-browser` binding existed.
+
+## Symptom: GitHub deliveries fail, or the webhook probe reports a rejected signature
+
+### Cause: The webhook secret doesn't match the GitHub App
+
+The runtime rejects a GitHub delivery whose signature doesn't match `RUNTIME_GITHUB_APP_WEBHOOK_SECRET`, and returns HTTP 401. The App's delivery history then shows 401 responses. The kit's probe, `check_webhook.py`, sends a modified request that must return 401 and a signed request that must return 200. With a mismatched secret, the signed request fails with this message:
+
+```text
+POST /integrations/github/events returned 401, expected 200
+```
+
+In a passing run, the probe prints `POST /integrations/github/events returned 401` for its modified request. That line is expected. The runtime logs each rejected delivery as `Rejected GitHub webhook with invalid signature`.
+
+When the running runtime has no webhook secret, it returns HTTP 503 for every delivery. If `docs-runtime` lacks the `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` key, the probe stops with `expected the webhook secret on stdin`. If you added the key after the runtime pod started, the probe fails with `returned 503, expected 401`. Add the key from the App registration if it's missing, and restart the runtime.
+
+### Solution: Make the secrets match
+
+<Steps>
+  1. In your GitHub App settings, check the webhook secret.
+
+  2. In your secret management system, set `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` in `docs-runtime` to the same value.
+
+  3. Restart the runtime with `kubectl -n "$NAMESPACE" rollout restart deployment/docs`.
+
+  4. Run the probe again, as in [Publish and test the webhook hostname](/docs/for-docs/self-hosting/deploy#publish-and-test-the-webhook-hostname).
+
+  5. In the App's delivery history, redeliver the failed deliveries.
+</Steps>
+
+## Symptom: The dashboard shows "GitHub connection failed"
+
+### Cause: GitHub returned to the dashboard without a usable installation
+
+When you select **Connect GitHub** on the **Set up Promptless Docs** page, GitHub returns you to that page. If the connection didn't finish, the page shows `GitHub connection failed (<code>).` The code names the condition:
+
+| Code                        | Condition                                                                        | Fix                                                                                                                                               |
+| --------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cancelled`                 | The installation was cancelled in GitHub.                                        | Select **Connect GitHub** again.                                                                                                                  |
+| `access_denied`             | GitHub didn't let you approve the request.                                       | Ask an owner of the GitHub organization to connect it.                                                                                            |
+| `installer_not_authorized`  | Your GitHub account doesn't administer every repository the installation covers. | Connect with a GitHub account that administers each selected repository, such as an organization owner.                                           |
+| `installer_no_repositories` | The installation covers no repositories, and you don't own its GitHub account.   | In the installation's settings in GitHub, select the source, docs, and Knowledge Base repositories. Connect again.                                |
+| `installer_code_rejected`   | GitHub's return link was opened a second time, for example by a page reload.     | Reload the setup page. The first attempt might have connected.                                                                                    |
+| `already_connected`         | The GitHub organization is connected to another Promptless organization.         | In the other Promptless organization, an administrator disconnects GitHub, or connect a different GitHub organization.                            |
+| `approval_capture_failed`   | GitHub accepted an approval request that the runtime couldn't record.            | Select **Connect GitHub** again.                                                                                                                  |
+| `completion_failed`         | The runtime couldn't check your repository access or save the installation.      | Read the runtime logs for entries that start with `GitHub OAuth callback`. Confirm that the runtime can reach the GitHub API, then connect again. |
+
+### Solution: Fix the condition and connect again
+
+<Steps>
+  1. Find the code in the message and fix its condition as the table describes.
+
+  2. On the **Set up Promptless Docs** page, select **Connect GitHub**.
+
+  3. Reload the page and confirm that it shows the connected GitHub owner.
+</Steps>
+
+If the App is already installed on the right repositories, your platform engineer can bind that installation instead. See [Bind an existing installation](/docs/for-docs/self-hosting/deploy#bind-an-existing-installation).
+
+## Symptom: The setup page says an organization owner needs to approve the installation
+
+### Cause: The user who connected GitHub can't install the App
+
+The page shows `A GitHub organization owner needs to approve the installation.` GitHub turned the installation into a request for an organization owner. After the owner approves it, GitHub returns the owner's browser to the callback on your API hostname. The runtime then matches the approval to the recorded request.
+
+### Solution: Have an owner approve from an allowed address
+
+<Steps>
+  1. Confirm that the owner's network address is in `browser.operatorCidrs`. The callback is reachable only from those addresses.
+
+  2. Ask the owner to approve the request in GitHub.
+
+  3. Reload the **Set up Promptless Docs** page and confirm that it shows the connected GitHub owner.
+</Steps>
+
+If the page doesn't show the connection, have your platform engineer bind the installation as in [Bind an existing installation](/docs/for-docs/self-hosting/deploy#bind-an-existing-installation).
+
+## Symptom: The Integrations page says "The connection to GitHub timed out"
+
+### Cause: The runtime couldn't verify the connection's signed state
+
+The runtime signs each GitHub connection attempt with `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. When GitHub returns with state that the runtime can't verify, the runtime sends the browser to the **Integrations** page with the `invalid_state` code. It happens in these cases:
+
+- The secret changed after the attempt started.
+- The attempt expired before you returned.
+- The callback arrived without state and matched no pending approval request.
+
+A visit to the callback URL without state also shows this result, which is expected during verification.
+
+### Solution: Start the connection again
+
+<Steps>
+  1. Confirm that `RUNTIME_GITHUB_OAUTH_STATE_SECRET` in `docs-runtime` has the same value as when the attempt started, and that the runtime restarted after any change.
+
+  2. Open the **Set up Promptless Docs** page and select **Connect GitHub**.
+
+  3. Finish the GitHub steps in the same browser.
+</Steps>
+
+## Symptom: The dashboard or API hostname doesn't respond
+
+### Cause: The browser's address isn't allowed, or DNS points elsewhere
+
+The browser load balancer accepts HTTPS only from the addresses in `browser.operatorCidrs`. Both the dashboard and API hostnames must resolve to the `docs-browser` load balancer. The webhook hostname uses the separate `docs-webhook` load balancer.
+
+### Solution: Check the allowlist and DNS
+
+<Steps>
+  1. Find your public IPv4 address and confirm that `browser.operatorCidrs` lists it as a `/32`.
+
+  2. Confirm that the browser load balancer's security group allows HTTPS from that address.
+
+  3. Read the `docs-browser` load balancer hostname with `kubectl -n "$NAMESPACE" get ingress docs-browser`.
+
+  4. Confirm that the DNS records for the dashboard and API hostnames point to that hostname.
+</Steps>
+
+## Symptom: Sign-up or sign-in doesn't finish
+
+### Cause: A browser policy or egress filter blocks Clerk
+
+Clerk runs registration checks in the browser, including Clerk Protect and a Cloudflare challenge frame. An additional content security policy or a browser egress filter can block those checks, and sign-up then doesn't complete.
+
+### Solution: Allow Clerk's browser requirements
+
+<Steps>
+  1. Compare your content security policy and egress rules with [Clerk's browser policy requirements](https://clerk.com/docs/guides/secure/best-practices/csp-headers).
+
+  2. Allow the Clerk Protect ports and the Cloudflare challenge frame that Clerk documents.
+
+  3. Register again at `/sign-up` on the dashboard hostname.
+</Steps>
+
+## Symptom: A signed-in user gets HTTP 403
+
+### Cause: The person isn't a member of the selected Clerk organization
+
+The runtime checks each person's Clerk organization membership on each request, and returns `403` to a nonmember. A removed membership takes effect on the next request, even with an unexpired session.
+
+### Solution: Add the person to the organization
+
+<Steps>
+  1. In the Clerk Dashboard for your application, add the person to the organization.
+
+  2. Ask them to sign in again and select that organization.
+</Steps>
+
+## Symptom: A source PR doesn't produce a suggestion
+
+Check the causes in order. An accepted delivery shows only that the runtime received the event.
+
+### Cause: Agent jobs are off
+
+With `jobs.enabled` set to `false`, the runtime accepts deliveries but starts no agent Jobs.
+
+### Solution: Turn on agent jobs
+
+<Steps>
+  1. In `customer-values.yaml`, set `jobs.enabled` to `true` and `jobs.bedrockRoleArn` to the Bedrock role ARN.
+
+  2. Run the Helm upgrade, as in [Upgrade and recover self-hosted Promptless for Docs](/docs/for-docs/self-hosting/upgrades).
+</Steps>
+
+### Cause: The Knowledge Base isn't connected, or its configuration isn't loaded
+
+The runtime reads triggers from the `promptless.yaml` file in your Knowledge Base repository. It loads the file again when a push to the repository's `main` branch arrives.
+
+### Solution: Connect the Knowledge Base and load its configuration
+
+<Steps>
+  1. Confirm that you ran `bind-github` for the Knowledge Base repository. See [Connect the Knowledge Base repository](/docs/for-docs/self-hosting/deploy#connect-the-knowledge-base-repository).
+
+  2. Push a change to `promptless.yaml` on the Knowledge Base repository's `main` branch.
+
+  3. In the GitHub App's delivery history, confirm that the push was delivered.
+
+  4. Check the loaded commit and any error with a read-only database connection:
+
+     ```bash
+     psql "service=$DOCS_DB_READ_SERVICE" -XAt -v ON_ERROR_STOP=1 -v org_id="$ORG_ID" <<'SQL'
+     SELECT kb_commit_sha, last_error FROM promptless_config_materializations WHERE org_id = :'org_id';
+     SQL
+     ```
+
+     The commit matches your push, and `last_error` is empty.
+</Steps>
+
+### Cause: No trigger matches the pull request
+
+A trigger runs only for the repository and events its `promptless.yaml` entry names. The kit's reference `promptless.yaml` listens for opened PRs in the source repository.
+
+### Solution: Compare the trigger with the event
+
+<Steps>
+  1. Open `promptless.yaml` and find the trigger for the source repository.
+
+  2. Compare its repository and match fields with the PR. See the [configuration file reference](/docs/for-docs/teach/configuration-reference#triggers).
+
+  3. Correct the trigger, push it to the Knowledge Base repository's `main` branch, and open a new PR.
+</Steps>
+
+### Cause: Agent Jobs can't schedule on the runner node group
+
+Agent Jobs run on the tainted runner node group. In the reference cluster, that is the `job-runners` node group with the `workload=job-runners` taint. When the group has no free capacity, agent pods stay `Pending`.
+
+### Solution: Add runner capacity
+
+<Steps>
+  1. Run `kubectl -n "$NAMESPACE" get pods` and find agent pods in `Pending`.
+
+  2. Run `kubectl -n "$NAMESPACE" describe pod` on one of them and read its scheduling events.
+
+  3. Raise the size of the runner node group, or free capacity on it.
+</Steps>
+
+## Symptom: Agent Jobs fail when they call Bedrock
+
+### Cause: The Bedrock role doesn't cover a profile, model, or workload
+
+The role allows the cross-Region inference profiles you listed and their foundation models in each destination Region. A profile can route to a Region whose model ARN the role doesn't list. The role also trusts only the `docs-web`, `docs-runner`, and `docs-runner-aws` service accounts in the namespace you gave the stack.
+
+### Solution: Compare the role with the profiles
+
+<Steps>
+  1. Read the agent pod's logs with `kubectl -n "$NAMESPACE" logs <pod>`.
+
+  2. List each profile's destinations:
+
+     ```bash
+     aws bedrock get-inference-profile --region "$BEDROCK_REGION" \
+       --inference-profile-identifier us.anthropic.claude-opus-5-5 \
+       --query '{profile:inferenceProfileArn,targets:models[].modelArn}'
+     ```
+
+     Repeat for `us.anthropic.claude-sonnet-5-5` and `us.anthropic.claude-haiku-5-5`.
+
+  3. Confirm that the role stack's `Profiles` parameter lists all three profile ARNs, and its `FoundationModels` parameter lists every model ARN from the output.
+
+  4. Confirm that the stack's `Namespace` and `Release` parameters match your namespace and the release `docs`.
+
+  5. Confirm that `RUNTIME_BEDROCK_REGION` in `docs-runtime` is the Region of those profiles.
+
+  6. Deploy the role stack again with the corrected parameters, and send a new source event.
+</Steps>
+
+## Symptom: A Slack suggestion card doesn't show the published state
+
+### Cause: Slack rejects the automatic update of a shared message
+
+After a docs PR is published, Promptless updates the suggestion's Slack card. On a card in a message that a member shared, Slack can reject that update with `channel_not_found`.
+
+### Solution: Refresh the card
+
+- On the card, select **Refresh**. The card then shows the docs PR link.
+
+## Symptom: The Integrations page says "Slack is disabled for this deployment"
+
+### Cause: The chart has Slack turned off
+
+The dashboard offers Slack only when `slack.enabled` is `true` in the release values.
+
+### Solution: Turn on Slack
+
+- Follow [Connect Slack to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-slack).
+
+## Symptom: A docs branch conflicts with its base branch
+
+### Cause: Automatic conflict resolution isn't in the self-hosted release yet
+
+Automatic conflict resolution isn't in the self-hosted release yet. With the Bedrock workload role, the runtime doesn't start it for suggestions. Promptless still keeps a suggestion's branch in sync with its base when the branches don't conflict.
+
+### Solution: Resolve the conflict in GitHub
+
+<Steps>
+  1. Open the docs PR in GitHub.
+
+  2. Resolve the conflict on the docs branch.
+</Steps>
+
+## Symptom: A docs evaluation doesn't start
+
+### Cause: Docs evaluations aren't in the self-hosted release yet
+
+Docs evaluations aren't in the self-hosted release yet. With the Bedrock workload role, the runtime doesn't start docs evaluation sessions.
+
+### Solution: Ask Promptless about availability
+
+- [Contact Promptless](/docs/for-docs/start-here/get-support) about docs evaluations in a self-hosted installation.
+
+## Symptom: Logs show delivery errors for connection emails or internal notifications
+
+### Cause: The runtime tries notification channels that a self-hosted installation doesn't configure
+
+On a fresh installation, the runtime logs delivery errors for the GitHub connection email and for the Promptless operations notifications it would post to Slack. A self-hosted installation configures neither channel. Slack replies to your users still work.
+
+### Solution: No action is needed
+
+- Confirm that your integrations show as connected. The errors don't affect replies to your users.
+
+## For more information
+
+- [Upgrade and recover self-hosted Promptless for Docs](/docs/for-docs/self-hosting/upgrades) covers failed upgrades, rollback, and restores.
+- The [configuration reference](/docs/for-docs/self-hosting/configuration-reference) lists the Helm values, Secrets, endpoints, and fixed settings.
+- When you [contact Promptless support](/docs/for-docs/start-here/get-support), include the kit version, the Helm revision, the time window, and the GitHub delivery ID. Leave out Secret values and repository content.
