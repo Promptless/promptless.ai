@@ -11,8 +11,8 @@ const tasks = [
   { query: 'slcak', path: '/docs/for-docs/connect/integrations/slack/', within: 3 },
   { query: 'slack_listen', path: '/docs/for-docs/connect/triggers/passive-listening/', within: 3 },
   { query: 'PIG_ANALYSIS_MODEL_NAME', path: '/docs/governance/deploy-the-worker/manual-helm-reference/', within: 1 },
-  { query: 'API authentication', path: '/docs/for-docs/connect/triggers/api/', within: 3 },
-  { query: 'API triggers error responses', path: '/docs/for-docs/connect/triggers/api/', within: 1 },
+  { query: 'API authentication', path: '/docs/for-docs/automate/api-triggers/', within: 3 },
+  { query: 'API triggers error responses', path: '/docs/for-docs/automate/api-triggers/', within: 1 },
   { query: 'promptless ingestion', path: '/docs/for-docs/connect/doc-locations/how-promptless-learns-your-docs/', within: 3 },
   // The usage guide and endpoint reference are both useful for this task.
   { query: 'submit API trigger', path: '/docs/for-docs/automate/api/operations/submitapitrigger/', within: 3 },
