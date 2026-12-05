@@ -21,5 +21,5 @@ project-subsets:
 - Promptless for Docs
 sources:
 - src/content/docs/docs/for-docs/connect/context-sources.mdx
-- src/content/docs/docs/for-docs/reference/configuration-reference.mdx#context-sources
+- src/content/docs/docs/for-docs/teach/configuration-reference.mdx#context-sources
 ---

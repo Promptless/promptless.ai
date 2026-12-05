@@ -1,0 +1,166 @@
+---
+title: Check suggestions with Vale
+description: How Promptless runs Vale on every suggestion before it publishes, which rules it checks, and how to point it at your own Vale config.
+id: for-docs-audit-standards-enforcement
+slug: docs/for-docs/teach/vale
+type: how-to
+action: develop
+tags:
+  - teach
+  - guide
+keywords:
+  - Vale
+  - prose linting
+  - style enforcement
+  - default rules
+  - Vale config
+  - .vale.ini
+language: en
+audiences:
+  - aud-scaleup-docs-team
+  - aud-enterprise-docs-team
+  - aud-engineer-owned-docs
+intent: know how Promptless runs Vale on its suggestions and point it at the doc collection's own Vale config
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+concepts:
+  - vale
+  - style guide
+  - doc collection
+  - Agent Knowledge Base
+related-pages:
+  - for-docs-audit-vale-rules
+  - for-docs-tune-teaching-conventions
+risks:
+  - privileged
+sample-questions:
+  - How does Promptless use my Vale configuration?
+  - Which Vale findings does Promptless fix before it publishes?
+  - Why does my Vale CI still fail on a Promptless suggestion?
+  - How do I set the Vale config path for a doc collection?
+sidebar:
+  hidden: false
+  order: 36
+  label: Check with Vale
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+## Overview
+
+[Vale](https://vale.sh/) is an open-source prose linter that checks text against style rules. Promptless runs Vale on every suggestion before it publishes, in every doc collection, with or without a Vale config. It checks the files it changed against their starting versions and fixes the new findings its edits introduce. Findings that were already in a file stay, so existing errors can still fail your CI.
+
+Promptless checks its own default rules, your organization's rules and the doc collection's own Vale config. Promptless writes your organization's rules from your style guide. See [How Promptless builds your Vale rules](/docs/for-docs/teach/vale-rules). Your stated guidance outranks the defaults, and the collection's Vale config wins for any rule it sets.
+
+<Aside type="note">
+  Vale also holds cleaned-up pages to your style, so legacy content doesn't drift again after you fix it. See [Audit and keep your docs healthy](/docs/for-docs/audit/keep-docs-healthy).
+</Aside>
+
+## Before you start
+
+- The Admin role in your Promptless organization, to set the Vale config path on the [Configuration page](https://app.gopromptless.ai/configuration).
+
+## Set the Vale config path
+
+With no path set, Promptless uses the Vale config at the root of your docs repository. It looks for `.vale.ini`, `_vale.ini`, `vale.ini`, `.vale` and `_vale`, in that order. When your CI's Vale job names a config, Promptless uses that config. Set the path when your config isn't at the repository root.
+
+<Steps>
+  1. On the **Doc collections** tab of the [Configuration page](https://app.gopromptless.ai/configuration), expand the doc collection.
+
+  2. Select **More filters (optional)**.
+
+  3. In **Vale config path**, enter the path to your Vale configuration file, relative to the repository root, such as `docs/.vale.ini`.
+
+  4. Select **Save changes**.
+</Steps>
+
+In YAML, set the same path as the collection's `vale_config_path`. See the [configuration reference](/docs/for-docs/teach/configuration-reference#doc-collections).
+
+## Create a Vale config
+
+If you don't have a Vale configuration yet, create a `.vale.ini` file in your docs repository root:
+
+```ini
+StylesPath = .vale/styles
+MinAlertLevel = warning
+
+[*.md]
+BasedOnStyles = Vale
+```
+
+This minimal config turns on Vale's built-in rules. For more style checks, add external packages:
+
+```ini
+StylesPath = .vale/styles
+MinAlertLevel = warning
+
+Packages = Microsoft, write-good
+
+[*.md]
+BasedOnStyles = Vale, Microsoft, write-good
+```
+
+See the [Vale documentation](https://vale.sh/docs/) for configuration options and style packages.
+
+## Review the rules Promptless checks
+
+| Rules                            | When Promptless uses them                                                                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Promptless default rules         | Always, unless your guidance or Vale config turns a rule off. See the default rules list.                                                                                                   |
+| Your organization's rules        | When the rule set exists. Promptless writes it from your style guide, or syncs it from your rules repository. See [How Promptless builds your Vale rules](/docs/for-docs/teach/vale-rules). |
+| The doc collection's Vale config | When the collection has a Vale config. See [Set the Vale config path](#set-the-vale-config-path).                                                                                           |
+
+A rule that your Vale config turns off, or sets a level for, keeps that setting. Vale lints prose only. It skips code blocks, commands, configuration, frontmatter, schemas and tables.
+
+<details>
+  <summary>Promptless default rules</summary>
+
+  | Rule                         | Level   | What it flags                                             |
+  | ---------------------------- | ------- | --------------------------------------------------------- |
+  | `House.Scaffolding`          | error   | Sentences about the document itself, not its subject.     |
+  | `Voices.Banned`              | error   | Inflated words that need the sentence rewritten.          |
+  | `Voices.BinaryContrast`      | error   | A sentence that negates one idea to set up a grander one. |
+  | `Voices.ColonReveal`         | warning | A short phrase, a colon, then a reveal.                   |
+  | `Voices.InflatedWords`       | error   | Inflated words that have a plain replacement.             |
+  | `Voices.Puffery`             | error   | Claims that something is important or impressive.         |
+  | `Voices.Recap`               | error   | Endings that restate what the text already said.          |
+  | `Voices.SuperficialAnalysis` | error   | Trailing "-ing" clauses that add an unsupported claim.    |
+  | `Voices.ThroatClearing`      | error   | Openers that announce a point before they make it.        |
+  | `Voices.WeakVerbs`           | error   | Verb phrases that one verb can replace.                   |
+  | `Voices.Weasel`              | error   | Appeals to unnamed sources.                               |
+  | `Direct.Hedging`             | error   | Qualifiers that soften a claim.                           |
+  | `Direct.Length`              | error   | Sentences over 25 words.                                  |
+  | `Direct.Preamble`            | error   | Lead-ins that delay the point.                            |
+  | `Moose.EmDash`               | error   | Em dashes and double hyphens.                             |
+</details>
+
+## Turn off a default rule
+
+Your style guide can take a position on something a default rule covers, such as sentence length, em dashes or hedging. Promptless then drops that default rule for your organization, and your guide's rule applies instead.
+
+To turn off a default rule yourself, set it to `NO` in the collection's Vale config, for example `Direct.Length = NO`. Four rules stay on unless your Vale config turns them off: `House.Scaffolding`, `Voices.SuperficialAnalysis`, `Voices.ThroatClearing` and `Voices.Weasel`.
+
+## Match the Vale command your CI runs
+
+When a doc collection has its own Vale config, Promptless also runs the Vale command your CI runs:
+
+1. It reads the Vale job in your GitHub Actions workflows or `.gitlab-ci.yml`. If the job calls a wrapper script, it reads the script too.
+2. It downloads the style packages that your config references, such as Microsoft or write-good, if they aren't in your repository.
+3. It runs the command on the files it changed.
+
+To add a check that Promptless must run, write the command in `PROMPTLESS.md` in your [Agent Knowledge Base](/docs/for-docs/teach/agent-knowledge-base). State that the command must pass. Promptless then pushes the branch only after the command passes.
+
+## Fix Vale failures in CI
+
+Promptless fixes only the findings its own edits introduce. A file that already failed Vale before the suggestion still fails in CI. Fix those existing findings in your repository. To clean up existing violations of your style guide's rules, ask Promptless to fix the collection's style violations. See [How Promptless fixes existing violations](/docs/for-docs/teach/vale-rules#how-promptless-fixes-existing-violations).
+
+If Vale fails in CI on a Promptless suggestion, see [CI check and build fixes](/docs/for-docs/connect/github-repositories#ci-check-and-build-fixes) for GitHub or [Pipeline failures](/docs/for-docs/connect/gitlab-projects#pipeline-failures) for GitLab.
+
+## See also
+
+- [How Promptless builds your Vale rules](/docs/for-docs/teach/vale-rules), for how Promptless creates and maintains your organization's rule set
+- [Teach your style guide and conventions](/docs/for-docs/teach/style-and-conventions), to give Promptless your style guide
+- [Build your Agent Knowledge Base](/docs/for-docs/teach/agent-knowledge-base), where Promptless records your style rules
+- [Audit and keep your docs healthy](/docs/for-docs/audit/keep-docs-healthy), for how Vale fits with Deep Analysis and Doc Detective
+- [GitHub repos (docs as code)](/docs/for-docs/connect/github-repositories#configure-a-github-doc-collection), for every doc collection setting

@@ -17,5 +17,5 @@ related-terms:
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/reference/configuration-reference.mdx#trigger-types
+- src/content/docs/docs/for-docs/teach/configuration-reference.mdx#trigger-types
 ---

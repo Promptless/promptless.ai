@@ -18,5 +18,5 @@ scope-note: >-
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/reference/configuration-reference.mdx
+- src/content/docs/docs/for-docs/teach/configuration-reference.mdx
 ---
