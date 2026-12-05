@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { startPreviewServer, type PreviewServer } from './preview-server';
+import { isRetiredPath } from '../../src/lib/retired-routes';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const legacyRoutes = JSON.parse(
@@ -403,7 +404,10 @@ test('Docs disclosures expose keyboard and dismissal behavior', async () => {
 });
 
 test('utility documentation pages stay outside product sidebars', async () => {
-  for (const route of legacyRoutes.utilityHtml) {
+  // Retired utility pages (ADR 0012) return 410 from the middleware, which
+  // the static preview server doesn't run; tests/unit/retired-routes.spec.ts
+  // covers them.
+  for (const route of legacyRoutes.utilityHtml.filter((r) => !isRetiredPath(r))) {
     const response = await fetch(`${preview.baseUrl}${route}`);
     assert.equal(response.status, 200, route);
     const html = await response.text();
