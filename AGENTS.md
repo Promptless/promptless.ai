@@ -140,7 +140,9 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
   ([ADR 0007](adrs/0007-embed-integration-procedures-as-partials.md)) to the nav. Signed-in pages are listed like
   public ones; the signed-in plugin removes them for signed-out readers.
   `tests/unit/docs-sidebar.spec.ts` fails when a visible docs page is missing
-  or listed twice, or a nav entry isn't a page. The generated API reference is
+  or listed twice, or a nav entry isn't a page. Each product nav ends with a
+  `link` to its changelog listing (`/changelog/for-docs`, `/changelog/pig`),
+  the only `link` entries the test allows. The generated API reference is
   one group, `openAPISidebarGroups`, which `starlight-openapi` fills at render
   time: register `starlightOpenAPI` before `starlightSignedIn` in
   `astro.config.mjs`, or the signed-in sidebar filter drops the empty group.

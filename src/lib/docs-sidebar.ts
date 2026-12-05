@@ -266,6 +266,14 @@ const forDocsSelfHost = group('Self-host Promptless for Docs', [
   ]),
 ]);
 
+// Each product nav ends with a link to its changelog listing, which lives
+// outside the docs (`/changelog/**` has no docs topic). These are the only
+// `link` entries the nav allows; tests/unit/docs-sidebar.spec.ts lists them.
+const forDocsChangelog: SidebarItem = {
+  label: 'See what changed in Promptless for Docs',
+  link: '/changelog/for-docs',
+};
+
 /**
  * The Promptless for Docs nav. `apiReference` is starlight-openapi's
  * `openAPISidebarGroups`: a placeholder group that its route middleware fills
@@ -283,6 +291,7 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
     forDocsSecurity,
     forDocsStarport,
     forDocsSelfHost,
+    forDocsChangelog,
   ];
 }
 
@@ -347,12 +356,15 @@ const agentInstructionsReference = group('Reference', [
   { slug: 'docs/governance/reference/faq' },
 ]);
 
+const agentInstructionsChangelog: SidebarItem = { label: 'See what changed in PIG', link: '/changelog/pig' };
+
 const agentInstructionsItems: SidebarItem[] = [
   agentInstructionsUnderstand,
   agentInstructionsSetUp,
   agentInstructionsDeploy,
   agentInstructionsOperate,
   agentInstructionsReference,
+  agentInstructionsChangelog,
 ];
 
 // ---------------------------------------------------------------------------
