@@ -1,6 +1,6 @@
 ---
 title: Hand docs work to a Teammate from Claude Code
-description: Connect Claude Code to a Teammate on your self-hosted installation with an API key, submit a docs task, and collect the result before the session ends.
+description: Connect Claude Code to one Teammate with an API key, submit a docs task, and collect the result before the session ends.
 id: for-docs-connect-triggers-teammate-mcp
 slug: docs/for-docs/automate/teammate-mcp
 type: how-to
@@ -11,7 +11,7 @@ tags:
   - mcp
 keywords:
   - Teammate MCP endpoint
-  - self-hosted MCP
+  - Teammate API key grant
   - Claude Code API key
   - submit_task
   - check_task
@@ -20,7 +20,7 @@ language: en
 audiences:
   - aud-engineer-owned-docs
   - aud-enterprise-docs-team
-intent: connect Claude Code to one Teammate on a self-hosted Promptless installation, hand it a docs task, and collect the result
+intent: connect Claude Code to one Teammate, hand it a docs task, and collect the result
 lifecycle: published
 applies-to:
   - promptless-for-docs
@@ -30,14 +30,13 @@ concepts:
 related-pages:
   - for-docs-connect-triggers-mcp
   - for-docs-reference-mcp-server
-  - for-docs-security-self-hosting
 risks:
   - destructive
   - open-world
 sample-questions:
-  - How do I connect Claude Code to a Teammate on my self-hosted Promptless?
+  - How do I connect Claude Code to a Teammate?
   - What does check_task finished mean?
-  - Why does my Teammate MCP endpoint return 405?
+  - Why does my Teammate MCP endpoint return 404?
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
@@ -48,40 +47,63 @@ import { Aside, Steps } from '@astrojs/starlight/components';
   To hand a documentation task to Promptless itself, not to a Teammate, use the cloud Model Context Protocol (MCP) server. See [MCP setup](/docs/for-docs/automate/mcp).
 </Aside>
 
-Your coding agent can hand docs work to one Teammate on your self-hosted Promptless installation. The agent submits a task, keeps coding, and checks the task before it finishes. The result is usually a docs pull request.
+Your coding agent can hand docs work to one Teammate in your organization. The agent submits a task, keeps coding, and checks the task before it finishes. The result is usually a docs pull request.
 
-Each Teammate has its own MCP URL on your installation:
+Promptless serves each Teammate at its own MCP URL:
 
 ```text
-https://<your-promptless-host>/mcp/teammates/<slug>
+https://api.gopromptless.ai/mcp/teammates/<slug>
 ```
 
-`<slug>` is the Teammate's slug. The URL names the Teammate, so no tool argument names one. Your installation serves this endpoint itself. Promptless's cloud doesn't proxy to it. For example, Promptless's own installation serves its technical writer at `https://hooks.dogfood.promptless.ai/mcp/teammates/technical-writer`.
+`<slug>` is the name of the Teammate's folder in your organization's Knowledge Base. The URL names the Teammate, so no tool argument names one. An API key reaches a Teammate only after an Admin grants that key access to it.
 
 This endpoint differs from the cloud MCP server:
 
-|               | Teammate endpoint                            | Cloud MCP server                                           |
-| ------------- | -------------------------------------------- | ---------------------------------------------------------- |
-| URL           | `/mcp/teammates/<slug>` on your installation | `https://api.gopromptless.ai/mcp` and the other cloud URLs |
-| Sign-in       | Organization API key in a header             | OAuth in the browser                                       |
-| Sends work to | One Teammate                                 | Your organization's documentation tasks                    |
+|               | Teammate endpoint                                                        | Cloud MCP server                                           |
+| ------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| URL           | `https://api.gopromptless.ai/mcp/teammates/<slug>`                       | `https://api.gopromptless.ai/mcp` and the other cloud URLs |
+| Sign-in       | Organization API key that an Admin granted to this Teammate, in a header | OAuth in the browser                                       |
+| Sends work to | One Teammate                                                             | Your organization's documentation tasks                    |
 
 ## Before you start
 
-- A self-hosted Promptless installation that your machine can reach over HTTPS.
+- Teammates turned on for your organization. Promptless turns them on, so contact Promptless if your organization doesn't have them.
 - The slug of the Teammate that should do the work.
-- Your Organization's API key, which starts with `sk-pl-`.
+- An organization API key, which starts with `sk-pl-`. See [Create an API key](/docs/for-docs/automate/api-triggers#create-an-api-key).
+- An Admin's grant of that key to that Teammate. See [Grant a key access to a Teammate](#grant-a-key-access-to-a-teammate).
 - Claude Code.
+
+## Grant a key access to a Teammate
+
+An Admin grants each API key access to each Teammate it should reach. Send these requests with your signed-in dashboard session as an Admin. The grant takes effect at once.
+
+<Steps>
+  1. Get your organization ID from the `org_id` field of [`GET /v1/account`](/docs/for-docs/automate/api-triggers#account), called with the API key.
+
+  2. Get the key's ID from the `id` field of its entry in `GET https://api.gopromptless.ai/organizations/<org-id>/api-trigger-keys`.
+
+  3. Open the Teammate's page in the dashboard. The Teammate's ID is the last part of the page's URL.
+
+  4. Send a `PUT` request with an empty body:
+
+     ```http
+     PUT https://api.gopromptless.ai/organizations/<org-id>/micro-employees/<teammate-id>/mcp-api-keys/<key-id>
+     ```
+
+     HTTP 204 means the key can now reach the Teammate. HTTP 404 means Promptless found no Teammate or key with those IDs in your organization.
+</Steps>
+
+To withdraw the grant, send a `DELETE` request to the same URL. The key then loses access to that Teammate, including the tasks it already started. Revoking the key ends its access to every Teammate.
 
 ## Connect Claude Code
 
 The connection sends the API key in a static `Authorization: Bearer` header. Promptless checks the key on every request, including `initialize`. Keep the key out of config files: Claude Code expands `${VAR}` in the header when it connects.
 
 <Steps>
-  1. Optional. Check that the endpoint is reachable. A GET returns HTTP 405, because the endpoint accepts only POST. That is the expected MCP behavior.
+  1. Optional. Check that the endpoint is reachable. A GET without a key returns HTTP 401, which means the endpoint is reachable.
 
      ```sh
-     curl -s -o /dev/null -w '%{http_code}\n' https://<your-promptless-host>/mcp/teammates/<slug>
+     curl -s -o /dev/null -w '%{http_code}\n' https://api.gopromptless.ai/mcp/teammates/<slug>
      ```
 
   2. Set the API key in your shell profile or secret manager, not in a repository:
@@ -93,7 +115,7 @@ The connection sends the API key in a static `Authorization: Bearer` header. Pro
   3. Add the server at user scope. Single-quote the JSON, so that the shell doesn't expand `${PROMPTLESS_API_KEY}`:
 
      ```sh
-     claude mcp add-json --scope user technical-writer '{"type":"http","url":"https://<your-promptless-host>/mcp/teammates/<slug>","headers":{"Authorization":"Bearer ${PROMPTLESS_API_KEY}"}}'
+     claude mcp add-json --scope user technical-writer '{"type":"http","url":"https://api.gopromptless.ai/mcp/teammates/<slug>","headers":{"Authorization":"Bearer ${PROMPTLESS_API_KEY}"}}'
      ```
 
      Replace `technical-writer` with a server name for your Teammate. `~/.claude.json` stores only the `${PROMPTLESS_API_KEY}` placeholder. User scope keeps the server out of a project's checked-in `.mcp.json`.
@@ -101,7 +123,7 @@ The connection sends the API key in a static `Authorization: Bearer` header. Pro
   4. In Claude Code, run `/mcp`. The server shows as connected.
 </Steps>
 
-A connection reaches only the tasks that the same API key started with the same Teammate. A `task_id` from another key, Teammate, or Organization returns the tool error `Conversation not found.`
+A connection reaches only the tasks that the same API key started with the same Teammate. A `task_id` from another key, Teammate, or organization returns the tool error `Conversation not found.`
 
 ## Send the Teammate a task
 
@@ -114,8 +136,9 @@ The agent uses these tools. The `task_id` is the conversation ID. It stays the s
 | `send_task_message` | Adds input to running work, or starts finished or failed work again.                          | `outcome`: `delivered`, `resumed`, or `already_sent` |
 | `stop_task`         | Asks the Teammate to stop running work. Takes an optional `reason`, which the Teammate reads. | `outcome`: `stop_requested` or `already_finished`    |
 
-- `already_sent` means the Teammate hasn't received the same message yet, so nothing new is sent.
+- `already_sent` means the same message is still waiting for the Teammate, so Promptless doesn't send it twice.
 - A stop is a request, not a kill. The Teammate decides what to stop. Check the task afterward to see what it did.
+- A request can be up to 4 MiB. Instructions, a follow-up message, and a stop reason can each be up to 256,000 characters.
 - While the Teammate is paused, `submit_task`, `send_task_message`, and `stop_task` on unfinished work return tool errors.
 
 ## Read the task status
@@ -127,7 +150,7 @@ The agent uses these tools. The `task_id` is the conversation ID. It stays the s
 | `running`  | The Teammate is working on the task.                                                               | How long the work has run, then the Teammate's latest message |
 | `finished` | The Teammate replied after your latest message.                                                    | Every message the Teammate sent since the work last started   |
 | `failed`   | The Teammate stopped without a reply. `send_task_message` starts the work again.                   | What became of the work, then the Teammate's latest message   |
-| `paused`   | The Teammate is paused. It doesn't work on the task until someone in your Organization resumes it. | What became of the work, then the Teammate's latest message   |
+| `paused`   | The Teammate is paused. It doesn't work on the task until someone in your organization resumes it. | What became of the work, then the Teammate's latest message   |
 
 ### What the status can't tell you yet
 
@@ -161,15 +184,16 @@ Promptless watches how interactive sessions use the endpoint, to decide whether 
 
 ## Troubleshoot the connection
 
-| Response                  | Cause                                                    | Fix                                                                                                      |
-| ------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| HTTP 401                  | The API key is missing, invalid, or revoked.             | Check that `PROMPTLESS_API_KEY` is set in the shell that starts Claude Code, and that the key is active. |
-| HTTP 404                  | No Teammate in the key's Organization has this slug.     | Check the slug in the URL.                                                                               |
-| HTTP 405 on a GET         | Expected. The endpoint accepts only POST.                | None.                                                                                                    |
-| `Conversation not found.` | Another key, Teammate, or Organization started the task. | Use a `task_id` that this connection's key started with this Teammate.                                   |
+| Response                      | Cause                                                                                                                 | Fix                                                                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| HTTP 401                      | The API key is missing, invalid, or revoked.                                                                          | Check that `PROMPTLESS_API_KEY` is set in the shell that starts Claude Code, and that the key is active.                  |
+| HTTP 403                      | The request has an `Origin` header that isn't an HTTP or HTTPS origin, such as `null`.                                | Remove the `Origin` header, or send a full origin such as `https://example.com`.                                          |
+| HTTP 404                      | No Teammate in your organization has this slug, the key has no grant for it, or Teammates aren't turned on for your organization. | Check the slug in the URL. Then ask an Admin to [grant the key access](#grant-a-key-access-to-a-teammate) to the Teammate. |
+| HTTP 405 on an authorized GET | Expected. The endpoint accepts only POST.                                                                             | None.                                                                                                                     |
+| `Conversation not found.`     | Another key, Teammate, or organization started the task.                                                              | Use a `task_id` that this connection's key started with this Teammate.                                                    |
 
 ## See also
 
 - [MCP setup](/docs/for-docs/automate/mcp), to connect a client to the cloud MCP server with OAuth
 - [MCP server reference](/docs/for-docs/automate/mcp-server), for the cloud server's URLs and sign-in
-- [Self-hosting overview](/docs/for-docs/self-hosting/overview), for self-hosted Promptless installations
+- [API triggers](/docs/for-docs/automate/api-triggers), to create and revoke organization API keys
