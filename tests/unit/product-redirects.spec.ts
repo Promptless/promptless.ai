@@ -61,7 +61,8 @@ test('historical redirects terminate directly in the canonical product namespace
 
   for (const { destination } of redirectManifest.redirects) {
     if (destination.startsWith('/docs/') && !fixture.utilityHtml.includes(destination)) {
-      assert.match(destination, /^\/docs\/(for-docs|governance)\//);
+      // A product home, such as /docs/governance, is the root of its namespace.
+      assert.match(destination, /^\/docs\/(for-docs|governance)(\/|\.md$|$)/);
     }
   }
 });

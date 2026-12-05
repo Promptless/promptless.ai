@@ -263,7 +263,7 @@ export const GET: APIRoute = async ({ props, site }) => {
       'You may be looking for:',
       '',
       '- [Promptless for Docs](/docs/for-docs/start-here/welcome)',
-      '- [Promptless for Agent Instructions](/docs/governance)',
+      '- [Promptless Instruction Governance](/docs/governance)',
       '- [Blog](/blog)',
       '- [Changelog](/changelog)',
       '- [Full content index](/llms.txt)',

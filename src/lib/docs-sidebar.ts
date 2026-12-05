@@ -296,14 +296,21 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
 }
 
 // ---------------------------------------------------------------------------
-// Promptless for Agent Instructions
+// Promptless Instruction Governance
 // ---------------------------------------------------------------------------
 
-const agentInstructionsUnderstand = group('Understand PIG', [
-  { label: 'Overview', slug: 'docs/governance' },
-  { slug: 'docs/governance/start-here/how-it-works' },
-  { slug: 'docs/governance/start-here/key-concepts' },
-  { slug: 'docs/governance/start-here/trust-and-data-model' },
+// The product home. The PIG topic link opens it, so it sits above the
+// categories rather than inside one (it keeps its URL).
+const agentInstructionsHome: SidebarItem = { label: 'Promptless Instruction Governance', slug: 'docs/governance' };
+
+const agentInstructionsGetStarted = group('Get started with PIG', [
+  { label: 'Overview', slug: 'docs/governance/start-here' },
+  group('Learn how PIG works', [
+    { slug: 'docs/governance/start-here/how-it-works' },
+    { slug: 'docs/governance/start-here/key-concepts' },
+    { slug: 'docs/governance/start-here/trust-and-data-model' },
+    { slug: 'docs/governance/start-here/supported-agents' },
+  ]),
 ]);
 
 const agentInstructionsSetUp = group('Set up an instruction hub', [
@@ -352,14 +359,13 @@ const agentInstructionsOperate = group('Operate PIG', [
 const agentInstructionsReference = group('Reference', [
   { slug: 'docs/governance/reference/pig-cli-reference' },
   { slug: 'docs/governance/reference/trace-object-and-sources' },
-  { slug: 'docs/governance/reference/supported-agents' },
-  { slug: 'docs/governance/reference/faq' },
 ]);
 
 const agentInstructionsChangelog: SidebarItem = { label: 'See what changed in PIG', link: '/changelog/pig' };
 
 const agentInstructionsItems: SidebarItem[] = [
-  agentInstructionsUnderstand,
+  agentInstructionsHome,
+  agentInstructionsGetStarted,
   agentInstructionsSetUp,
   agentInstructionsDeploy,
   agentInstructionsOperate,

@@ -273,7 +273,7 @@ test('llms endpoints remain available', async () => {
   assert.match(llmsFullBody, /<SYSTEM>/i);
   assert.match(llmsFullBody, /Promptless/i);
   assert.match(llmsFullBody, /# Promptless overview/i);
-  assert.match(llmsFullBody, /# Promptless for Agent Instructions/i);
+  assert.match(llmsFullBody, /# Promptless Instruction Governance/i);
   assert.match(llmsFullBody, /\/docs\/for-docs\//i);
 
   const llmsSmall = await fetch(`${preview.baseUrl}/llms-small.txt`);
@@ -314,7 +314,7 @@ test('primary nav keeps canonical routes with free tools tab', async () => {
   assertLink(nav, '/pricing', 'Pricing');
   assert.match(nav, /<summary[^>]*aria-label="Docs: choose a documentation product"[^>]*>/i);
   assertLink(nav, '/docs/for-docs/start-here/welcome', 'Promptless for Docs');
-  assertLink(nav, '/docs/governance', 'Promptless for Agent Instructions');
+  assertLink(nav, '/docs/governance', 'Promptless Instruction Governance');
   assert.match(nav, /class="pl-docs-product-badge">New<\/span>/i);
   assertLink(nav, '/blog', 'Blog');
   assertLink(nav, '/changelog', 'Changelog');
@@ -409,11 +409,11 @@ test('each documentation product gets only its own active topic and product meta
   assert.match(governanceSwitcher, /pl-docs-product-switcher-eyebrow">Product<\/span>/i);
   assert.match(
     governanceSwitcher,
-    /pl-docs-product-switcher-label">\s*for Agent Instructions\s*<\/span>/i
+    /pl-docs-product-switcher-label">\s*Instruction Governance\s*<\/span>/i
   );
   assert.match(
     governanceSwitcher,
-    /pl-docs-product-switcher-option active[\s\S]*?<span>Promptless for Agent Instructions<\/span>/i
+    /pl-docs-product-switcher-option active[\s\S]*?<span>Promptless Instruction Governance<\/span>/i
   );
   assert.doesNotMatch(governanceSwitcher, /Documentation product|pl-docs-product-badge/i);
 
@@ -426,7 +426,7 @@ test('each documentation product gets only its own active topic and product meta
     governanceHtml,
     /href="\/docs\/for-docs\/start-here\/welcome\/" aria-current="page"/i
   );
-  assert.match(governanceHtml, /<h1[^>]*>Promptless for Agent Instructions<\/h1>/i);
+  assert.match(governanceHtml, /<h1[^>]*>Promptless Instruction Governance<\/h1>/i);
   assert.match(
     governanceHtml,
     /Promptless Instruction Governance \(PIG\)/i

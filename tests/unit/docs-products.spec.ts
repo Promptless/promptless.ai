@@ -23,7 +23,7 @@ test('documentation product metadata is complete and centrally badges the new pr
       },
       {
         id: 'agent_instructions',
-        label: 'Promptless for Agent Instructions',
+        label: 'Promptless Instruction Governance',
         href: '/docs/governance',
         description: 'Govern and improve your AI workforce.',
         icon: 'agent_instructions',
