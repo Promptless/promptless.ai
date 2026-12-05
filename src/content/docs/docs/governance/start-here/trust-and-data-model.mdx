@@ -1,6 +1,6 @@
 ---
-title: Trust and data model
-description: Understand where PIG stores traces, what Promptless and your model provider receive, and which credentials connect each component.
+title: PIG trust and data model
+description: Where Promptless Instruction Governance stores traces, what Promptless and your model provider receive, and which credentials connect each component.
 id: governance-start-here-trust-and-data-model
 slug: docs/governance/start-here/trust-and-data-model
 type: reference
@@ -21,7 +21,7 @@ keywords:
 language: en
 audiences:
   - aud-agent-governance
-intent: review where PIG stores session traces, what Promptless and the model provider receive, and which credentials connect each component before enrolling hosts
+intent: review where Promptless Instruction Governance stores session traces, what Promptless and the model provider receive, and which credentials connect each component before enrolling hosts
 lifecycle: published
 applies-to:
   - promptless-for-agent-instructions
@@ -45,14 +45,17 @@ sample-questions:
   - Where are raw traces and canonical trace objects stored?
   - Which credentials does PIG use for the analyzer, hosts, and repositories?
   - Does the collector remove secrets from transcripts before upload?
+  - Does Promptless receive usernames or hostnames from enrolled hosts?
 sidebar:
   hidden: false
   order: 3
 ---
 
-PIG stores raw traces and canonical trace objects in your infrastructure. Analysis sends session-derived input to the model provider you configure. Promptless receives trace status and findings, whose text can describe details from a session.
+This page covers Promptless Instruction Governance (PIG). PIG stores raw traces and canonical trace objects in your infrastructure, and analysis sends session-derived input to the model provider you configure. Promptless receives enrollment details, trace status, usage measurements, analyzer health reports, and findings, whose text can describe details from a session.
 
-Use this page to decide which hosts to enroll, where to run analysis, and who should have access to the resulting data. The [architecture overview](/docs/governance/start-here/how-it-works) shows how the components connect.
+For Promptless for Docs, see the [Promptless for Docs security overview](/docs/for-docs/start-here/security) and [Data handling and classification](/docs/for-docs/start-here/security/data-handling).
+
+Use this page to decide which hosts to enroll, where to run analysis, and who should have access to the resulting data. [How PIG works](/docs/governance/start-here/how-it-works) shows how the components connect.
 
 ## Use cases
 
@@ -63,61 +66,81 @@ Use this page to decide which hosts to enroll, where to run analysis, and who sh
 
 ## Where data goes
 
-| Data                                                     | Destination                                             | Purpose                                                    |
-| -------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
-| Instruction assets and plugin definitions                | Your Git repository and CI                              | Review and publish shared instructions                     |
-| Compiled plugins                                         | Installed agent hosts                                   | Make instructions available during agent work              |
-| Native transcript records                                | Your analyzer and trace bucket                          | Preserve the source evidence for analysis                  |
-| Canonical traces and optional context snapshots          | Your customer-owned storage                             | Reconstruct sessions and the context available to an agent |
-| Host attribution, ingestion progress, and analysis state | Your PostgreSQL database                                | Track uploads and coordinate processing                    |
-| Session and instruction context                          | Your configured model provider                          | Analyze behavior and prepare proposed improvements         |
-| Trace identity, counts, and processing status            | Promptless                                              | Show collection and analysis progress                      |
-| Findings, evidence summaries, and remediation state      | Promptless and connected GitHub issues or pull requests | Explain problems and review proposed changes               |
-| Configured operational telemetry                         | Your selected observability systems                     | Diagnose deployment and analysis failures                  |
+| Data                                                                                                                  | Destination                                             | Purpose                                                          |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
+| Instruction assets and plugin definitions                                                                             | Your Git repository and CI                              | Review and publish shared instructions                           |
+| Compiled plugins                                                                                                      | Installed agent hosts                                   | Make instructions available during agent work                    |
+| Native transcript records                                                                                             | Your analyzer and trace bucket                          | Preserve the source evidence for analysis                        |
+| Canonical traces and optional context snapshots                                                                       | Your customer-owned storage                             | Reconstruct sessions and the context available to an agent       |
+| Host attribution, ingestion progress, and analysis state                                                              | Your PostgreSQL database                                | Track uploads and coordinate processing                          |
+| Session and instruction context                                                                                       | Your configured model provider                          | Analyze behavior and prepare proposed improvements               |
+| Host enrollment details, including the host label (`username@hostname`), platform, and plugin and toolchain versions | Promptless                                              | Let an organization member approve the host                      |
+| Trace identity, host label, counts, and processing status                                                            | Promptless                                              | Show collection and analysis progress                            |
+| Analysis usage measurements, such as duration, token counts, model provider cost, and a trace fingerprint            | Promptless                                              | Report what analysis used and cost                               |
+| Analyzer health reports, with versions, supported trace sources, a configuration hash, status, and a diagnostic       | Promptless                                              | Show analyzer status and decide which agents can enroll          |
+| Findings, evidence summaries, and remediation state                                                                   | Promptless and connected GitHub issues or pull requests | Explain problems and review proposed changes                     |
+| Finding titles, issue and pull request links, and remediation choices                                                 | Promptless's internal Slack workspace                   | Let Promptless staff follow remediations and choose between options |
+| Configured operational telemetry                                                                                      | Your selected observability systems                     | Diagnose deployment and analysis failures                        |
 
 A native transcript can contain prompts, tool arguments and outputs, file excerpts, and other content the agent records. Treat it according to the sensitivity of the work your agents perform. The collector uploads native records as the agent wrote them and doesn't remove secrets from transcripts before upload.
 
+## From hosts to Promptless
+
+When a host enrolls, it opens the Promptless enrollment page in a browser. The request carries the host label, made of the operating system username and hostname, `username@hostname`, up to 240 characters. It also carries the host's platform, the plugin ID and version, and the package ID. It includes the toolchain and bootstrap versions and the host and deployment IDs as well. An organization member approves the request on that page.
+
+Transcript content doesn't go to Promptless. The host sends sessions only to your analyzer.
+
 ## From hosts to your analyzer
 
-After you enable managed trace ingestion and enroll a host, its collector sends new complete records from supported session logs to your analyzer. Uploads use HTTPS and include source identity, offsets, checksums, and collector information so the analyzer can authenticate and reconcile them.
+After you turn on managed trace ingestion and enroll a host, its collector sends new complete records from supported session logs to your analyzer. Uploads use HTTPS and include source identity, offsets, checksums, and collector information so the analyzer can authenticate and reconcile them.
 
 Optional analysis-context snapshots describe what instructions, tools, or artifacts were available and which hub release was installed. The analyzer stores these with the session context in customer-owned storage.
 
 The collector keeps a local upload ledger that records acknowledged ranges. If an upload fails, the collector retries the unacknowledged ranges on a later collection pass. A newly discovered source can upload its existing session history from the beginning. Later collection resumes from the acknowledged position. Keep local transcripts until their uploads reach the analyzer, because the collector retries from them.
 
-Collection runs only for enabled, supported host sources. A new hub has `trace_ingestion.enabled` set to `false`. Turning the setting off, publishing, and refreshing installed plugins removes the managed hooks from those installations. Data already ingested and your deployed analyzer stay as they are.
+Collection runs only for enabled, supported host sources. A new hub has `trace_ingestion.enabled` set to `false`. Turning the setting off, publishing, and refreshing installed plugins removes the managed hooks from those installations. Stored traces, findings, and your deployed analyzer stay as they are, so manage their retention separately.
 
 ## From the analyzer to Promptless
 
-The analyzer sends a limited **trace-status projection**: identifiers, host attribution, timestamps, lifecycle and processing status, and event and turn counts. This projection excludes raw and canonical transcript content, prompts, tool activity, working directories, Git metadata, models, and source fingerprints.
+The analyzer sends a limited **trace-status projection** for each trace. It holds identifiers, the host label, agent and parent session identifiers, timestamps, lifecycle and processing status, and event and turn counts. This projection excludes raw and canonical transcript content, prompts, tool activity, working directories, Git metadata, and models.
 
-Findings are a separate flow. The analyzer writes their summaries, impact descriptions, explanations, and evidence occurrences to Promptless. A model writes these descriptions, and they can refer to session content. Connected GitHub issues and remediation pull requests also make that information available to people who can access the repository.
+After each successful analysis, the analyzer reports usage measurements for the session. They hold the session's duration, input, output, and cache token counts, and the model provider cost. Each measurement identifies the analyzed trace by a SHA-256 fingerprint, not by its content.
+
+The analyzer also checks in with Promptless. Each check-in reports the analyzer and chart versions, the trace sources it supports, a hash of its configuration, and its status. A check-in can carry one diagnostic code with a detail of up to 500 characters.
+
+Findings are a separate flow. The analyzer writes each finding's title, summary, impact, instruction failure, notes, and evidence occurrences to Promptless. A model writes these descriptions, and they can refer to session content. Each evidence occurrence also records the Instruction Hub releases seen in that session. It can carry the measured duration, token usage, and cost of the part of the session it cites.
+
+Connected GitHub issues and remediation pull requests also make finding information available to people who can access the repository. Promptless posts each finding's title and links to its GitHub issue and remediation pull request in Promptless's internal Slack workspace. When a remediation has more than one reasonable option, the analyzer sends the question, each option's change and tradeoff, and its recommendation there. Promptless staff then choose the option.
 
 ## From the analyzer to your model provider
 
 The analyzer sends session-derived input and relevant instruction context to the configured model endpoint. You choose the provider, endpoint, model, and authentication in the deployment configuration.
 
-Current providers are OpenAI, Azure OpenAI, and AWS Bedrock. Available authentication depends on the provider. Bedrock can use AWS identity, and API-key configurations need the provider's key. Hosting the analyzer on Azure or GCP does not automatically select a model provider.
+Current providers are OpenAI, Azure OpenAI, and AWS Bedrock. Available authentication depends on the provider. Bedrock can use AWS identity, and API-key configurations need the provider's key. Hosting the analyzer on Azure or GCP doesn't automatically select a model provider.
 
 Review the provider's data-handling terms and your organization's model-access policy for the work you plan to collect. See [Deployment configuration](/docs/governance/deploy-the-worker/configuration-reference) for the available settings.
 
 ## Credentials and access
 
-| Credential or identity             | Used by                              | Grants access to                                        |
-| ---------------------------------- | ------------------------------------ | ------------------------------------------------------- |
-| Deployment install token, `plih_…` | Your analyzer                        | Promptless for the configured deployment                |
-| Per-host credential, `plihost_…`   | An enrolled host                     | Your analyzer's authenticated host endpoints            |
-| PostgreSQL credentials             | Analyzer and migration job           | The customer database and required schema operations    |
-| Cloud workload identity            | Analyzer                             | The configured trace bucket and authorized model access |
-| Model API key                      | Analyzer, for API-key authentication | The configured model endpoint                           |
-| Analysis repository token          | Analyzer                             | Read access to each selected instruction repository     |
-| Remediation repository token       | An isolated remediation task         | Repository-scoped operations to prepare its change      |
+| Credential or identity             | Used by                              | Grants access to                                                |
+| ---------------------------------- | ------------------------------------ | --------------------------------------------------------------- |
+| Deployment install token, `plih_…` | Your analyzer                        | Promptless for the configured deployment                        |
+| Per-host credential, `plihost_…`   | An enrolled host                     | Your analyzer's authenticated host endpoints                    |
+| PostgreSQL credentials             | Analyzer and migration job           | The customer database and required schema operations            |
+| Cloud workload identity            | Analyzer                             | The configured trace bucket and authorized model access         |
+| Model API key                      | Analyzer, for API-key authentication | The configured model endpoint                                   |
+| Analysis repository token          | Analyzer                             | Read access to each selected instruction repository             |
+| Remediation repository token       | An isolated remediation task         | Contents and pull requests write on the selected repository     |
 
-An organization member approves enrollment in Promptless. The host caches its own credential locally and sends it to your analyzer for authenticated requests. The analyzer validates the credential through Promptless using its hash, deployment identity, and host target. A credential for one host family or deployment cannot be substituted for another.
+An organization member approves enrollment in Promptless. The host caches its own credential locally and sends it to your analyzer for authenticated requests. The analyzer validates the credential through Promptless using its hash, deployment identity, and host target. A credential for one host family or deployment can't be substituted for another.
 
 Keep the deployment token in your cluster's secret-management system, out of distributed plugins. Each host has its own credential, so the team shares no single secret.
 
 Repository credentials have distinct roles. When the analyzer requests its instruction sources, Promptless issues a GitHub App token that reads each selected repository. Promptless uses the connected GitHub integration for issues and supplies a repository-scoped token for an isolated remediation task. None of these tokens is part of an uploaded trace or a published plugin.
+
+## Analyzer workload security
+
+The analyzer and its Jobs run as a non-root user, with user ID, group ID, and `fsGroup` 10001 and the `RuntimeDefault` seccomp profile. Each container has a read-only root filesystem, can't escalate privileges, and drops all Linux capabilities. The supervisor and the manually managed Helm chart both apply these settings, and no deployment setting changes them.
 
 ## Your operational responsibilities
 
@@ -125,8 +148,12 @@ Choose database and bucket access, encryption, retention, backup, and restore se
 
 Treat logs as another place where trace data can appear. The analyzer emits structured diagnostics that can include trace-related labels or analysis details. Apply your normal log access and retention controls when enabling an observability integration.
 
-Automatic updates maintain PIG application releases and schema migrations within the installed permissions. Your team owns cloud infrastructure, including database sizing, storage, IAM, and backups, through Terraform. See [GitOps ownership](/docs/governance/deploy-the-worker/gitops-ownership) for the permission and ownership model.
+Automatic updates maintain PIG application releases and schema migrations within the installed permissions. Your team owns cloud infrastructure, including database sizing, storage, IAM, and backups, for example with Terraform. See [GitOps ownership](/docs/governance/deploy-the-worker/gitops-ownership) for the permission and ownership model.
 
-## Next steps
+## Security documents
+
+Promptless's security documents, including its SOC 2 Type II report, are in the [Promptless trust center](https://trust.promptless.ai/).
+
+## Related resources
 
 Review [deployment planning](/docs/governance/deploy-the-worker/plan-your-deployment) with your platform team, then deploy the analyzer [with Helm](/docs/governance/deploy-the-worker/deploy-the-analyzer-worker) or a cloud recipe. Next, [enroll a pilot host](/docs/governance/get-started/enroll-your-hosts) and verify its collection path before expanding to more users.
