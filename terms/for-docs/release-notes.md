@@ -11,5 +11,5 @@ scope-note: A changelog is the running record. Release notes cover one release.
 project-subsets:
 - general
 sources:
-- src/content/docs/docs/for-docs/get-the-most-out/release-notes.mdx
+- src/content/docs/docs/for-docs/improve/release-notes.mdx
 ---

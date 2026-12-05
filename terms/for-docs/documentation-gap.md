@@ -15,5 +15,5 @@ related-terms:
 project-subsets:
 - general
 sources:
-- src/content/docs/docs/for-docs/get-the-most-out/fluid-topics-analytics.mdx
+- src/content/docs/docs/for-docs/improve/docs-platform-analytics.mdx
 ---

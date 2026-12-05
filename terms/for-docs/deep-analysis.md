@@ -13,5 +13,5 @@ scope-note: >-
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/get-the-most-out/pay-down-docs-debt.mdx
+- src/content/docs/docs/for-docs/improve/docs-debt.mdx
 ---
