@@ -313,14 +313,20 @@ const agentInstructionsGetStarted = group('Get started with PIG', [
   ]),
 ]);
 
-const agentInstructionsSetUp = group('Set up an instruction hub', [
-  { slug: 'docs/governance/get-started/set-up-your-instruction-hub' },
-  { slug: 'docs/governance/get-started/migrate-existing-instructions' },
-  { slug: 'docs/governance/get-started/publish-and-install-plugins' },
-  { slug: 'docs/governance/get-started/enroll-your-hosts' },
-  { slug: 'docs/governance/get-started/capture-cloud-agent-traces' },
-  // Agent-facing companion to the setup guides, listed after them so it stays secondary.
-  { label: 'Set up with a coding agent', slug: 'docs/governance/agent-setup-guide' },
+const agentInstructionsSetUp = group('Set up an Instruction Hub', [
+  { label: 'Overview', slug: 'docs/governance/hub' },
+  group('Publish instructions', [
+    { slug: 'docs/governance/hub/set-up' },
+    { slug: 'docs/governance/hub/migrate-instructions' },
+    { slug: 'docs/governance/hub/plugins' },
+    { slug: 'docs/governance/hub/agent-setup-guide' },
+    { slug: 'docs/governance/hub/pig-cli' },
+  ]),
+  group('Capture traces', [
+    { slug: 'docs/governance/hub/enroll-hosts' },
+    { slug: 'docs/governance/hub/cloud-agent-traces' },
+    { slug: 'docs/governance/hub/trace-object' },
+  ]),
 ]);
 
 const agentInstructionsDeploy = group('Deploy trace analysis', [
@@ -356,11 +362,6 @@ const agentInstructionsOperate = group('Operate PIG', [
   { slug: 'docs/governance/findings-and-remediation/remediate-findings' },
 ]);
 
-const agentInstructionsReference = group('Reference', [
-  { slug: 'docs/governance/reference/pig-cli-reference' },
-  { slug: 'docs/governance/reference/trace-object-and-sources' },
-]);
-
 const agentInstructionsChangelog: SidebarItem = { label: 'See what changed in PIG', link: '/changelog/pig' };
 
 const agentInstructionsItems: SidebarItem[] = [
@@ -369,7 +370,6 @@ const agentInstructionsItems: SidebarItem[] = [
   agentInstructionsSetUp,
   agentInstructionsDeploy,
   agentInstructionsOperate,
-  agentInstructionsReference,
   agentInstructionsChangelog,
 ];
 

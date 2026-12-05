@@ -433,8 +433,8 @@ test('each documentation product gets only its own active topic and product meta
   );
   assert.match(governanceHtml, /href="\/docs\/governance\/start-here\/how-it-works"/i);
   for (const journey of [
-    'get-started/set-up-your-instruction-hub',
-    'get-started/migrate-existing-instructions',
+    'hub/set-up',
+    'hub/migrate-instructions',
     'deploy-the-worker/plan-your-deployment',
     'deploy-the-worker/deploy-the-analyzer-worker',
     'deploy-the-worker/manage-updates-and-recovery',
