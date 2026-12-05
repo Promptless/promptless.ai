@@ -202,6 +202,7 @@ const forDocsImprove = group('Improve your docs set', [
   { label: 'Overview', slug: 'docs/for-docs/improve' },
   group('Keep more kinds of content current', [
     { slug: 'docs/for-docs/get-the-most-out/screenshots' },
+    { slug: 'docs/for-docs/improve/code-examples' },
     { slug: 'docs/for-docs/improve/localization' },
     { slug: 'docs/for-docs/improve/release-notes' },
   ]),
