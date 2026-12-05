@@ -1,6 +1,6 @@
 ---
 title: Access and permissions
-description: 'See how Promptless keeps access least-privilege: what it reads and writes, how to scope each connection, read-only options, and how to revoke access.'
+description: See what Promptless for Docs reads and writes in each connected tool, how to scope or revoke each connection, and what each Promptless role can do.
 id: for-docs-security-access-and-permissions
 slug: docs/for-docs/start-here/security/access-and-permissions
 type: reference
@@ -19,6 +19,8 @@ keywords:
   - GitLab group access token
 language: en
 audiences:
+  - aud-security-reviewers
+  - aud-connection-admins
   - aud-enterprise-docs-team
   - aud-oss-maintainer
 intent: confirm what Promptless can read and write and scope or revoke each connection for a security review
@@ -35,94 +37,124 @@ related-pages:
   - for-docs-security-data-handling-and-classification
   - for-docs-reference-integrations-github-read-only
   - for-docs-reference-integrations-gitlab
+  - for-docs-reference-integrations-github
   - for-docs-security-single-sign-on
   - for-docs-security-network-architecture
 risks:
   - read-only
 sample-questions:
   - Does Promptless write back to Jira, Linear, or Confluence?
+  - Where does Promptless write outside our docs repository?
   - How do I limit which repositories and paths Promptless can change?
   - Is there a read-only option for the Promptless GitHub app or GitLab token?
   - What can the Admin, Editor, and Collaborator roles do in Promptless?
+  - Can Promptless staff access our organization?
 sidebar:
   hidden: false
   order: 38
   label: Access & permissions
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+This page covers Promptless for Docs, the Promptless cloud service. It lists what Promptless reads and writes in your tools, how to keep each connection's scope tight, and how to revoke access. Promptless pushes changes only to the repositories and paths you set up as doc collections. It proposes each change in a pull request (PR) on GitHub or a merge request (MR) on GitLab. It also writes comments and messages in some connected tools, and [Other writes Promptless makes](#other-writes-promptless-makes) lists each one. For Promptless Instruction Governance (PIG), see [Trust and data model](/docs/governance/start-here/trust-and-data-model).
 
-Promptless connects to the tools your team already uses, and follows the principle of least privilege: each connection grants only the access the work needs. Promptless reads from your tools, writes only to your documentation repository, and keeps each connection within the scope you set. You can revoke that access at any time. This page describes that posture for a security review and links to the pages that cover each connection in detail.
+## What Promptless reads and writes
 
-## Use cases
+Each kind of connection gets a different level of access:
 
-- Answer a security reviewer's questions about which systems Promptless reads, which it writes to, and how far each connection reaches.
-- Choose how to connect a documentation repository: with write access limited by path scope, or through the read-only GitHub app.
-- Plan how to revoke or rotate Promptless's access, for example at the end of a pilot.
-- Decide which Promptless role each member of your team needs.
+| Connection                                          | Access         | What Promptless does                                                                                                                                            |
+| --------------------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linear, Confluence, Notion, Google Drive, and Slite | Read-only      | Reads content to inform suggestions. Your issues, pages, and files there stay unchanged.                                                                        |
+| Jira                                                | Read and write | Reads issues for context. Also comments, links docs PRs, and creates or moves issues, as [Other writes Promptless makes](#other-writes-promptless-makes) lists. |
+| Source code repositories and projects               | Read, comment  | Reads code changes for context and pushes no code to them. Promptless can comment on their pull requests and merge requests.                                    |
+| Documentation repositories on GitHub or GitLab      | Write          | Pushes a branch and opens a docs PR on GitHub or a docs MR on GitLab. Path scope limits which files it can change.                                              |
 
-## What Promptless reads versus writes
+The GitHub app can write to every repository you select, source repositories included. Promptless itself limits its pushes and pull requests to your doc collections, and GitHub doesn't enforce that limit. The [GitHub](/docs/for-docs/connect/integrations/github#permissions-and-data-access) and [GitHub Enterprise](/docs/for-docs/connect/integrations/github-enterprise#permissions-and-data-access) integration pages list each permission the app uses.
 
-Promptless writes in one place, your documentation repository. Every other connection is for reading:
+By default, you review every docs PR or docs MR before it merges. If you turn on [`auto_merge`](/docs/for-docs/teach/configuration-reference#policies) in a publishing policy, Promptless can merge its own changes without review.
 
-| Connection                                                                         | Access    | What Promptless does                                                                                                                                                                                            |
-| ---------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Context sources, such as Jira, Linear, Confluence, Notion, Google Drive, and Slite | Read-only | Reads content to inform suggestions. Your tickets, issues, and pages stay unchanged.                                                                                                                            |
-| Source code, such as a GitLab project that sends merge request triggers            | Read-only | Reads code changes for context and pushes no code to these projects. Connecting a GitLab group does write to GitLab: Promptless creates merge request webhooks on the group's projects and sets its bot avatar. |
-| Documentation repositories on GitHub or GitLab                                     | Write     | Pushes a branch and opens a pull request on GitHub or a merge request on GitLab. Path scope limits which files it can change.                                                                                   |
+Promptless processes source code, support conversations, and context-source data in real time without keeping a copy. It doesn't use customer data to train or fine-tune models. For what Promptless stores, see [Data handling and classification](/docs/for-docs/start-here/security/data-handling).
 
-By default, you review every pull or merge request before it merges. If you enable [`auto_merge`](/docs/for-docs/teach/configuration-reference#policies) in a publishing policy, Promptless merges its own changes without review.
+## Other writes Promptless makes
 
-Promptless also stores little. It keeps the feedback you give it and integration auth tokens, but not the content behind those tokens. It processes source code, support conversations, and context-source data in real time without keeping a copy. It doesn't use customer data to train or fine-tune models. For the full breakdown, see [Data handling and classification](/docs/for-docs/security/data-handling-and-classification).
+Besides its docs changes, Promptless makes these writes:
+
+| System                                             | What Promptless writes                                                                     | When                                                                                   | How to limit or stop it                                                                                                  |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| GitHub and GitLab source changes                   | A summary comment that links the docs PR or docs MR                                        | After it creates a suggestion from a pull request or merge request, by default         | Set `suppress_source_pr_comments: true` in a publishing [policy](/docs/for-docs/teach/configuration-reference#policies). |
+| GitHub and GitLab pull requests and merge requests | Replies and reactions                                                                      | When someone mentions Promptless, or comments where Promptless follows comments        | **PR and MR Comment Trigger Mode** in **Settings** > **Organization** sets which comments Promptless follows.            |
+| GitHub docs PRs                                    | Labels and review requests                                                                 | On the docs PRs it opens                                                               | Not configurable.                                                                                                        |
+| GitHub docs repositories                           | Changes to files under `.github/workflows/`                                                | When a docs change includes them                                                       | Set a [path scope](#limit-where-promptless-can-write) that leaves out `.github/workflows/`.                              |
+| GitLab projects                                    | Project webhooks for merge request, comment, and push events, and the bot user's avatar    | When you connect a group, on each project where the token has the Maintainer role      | Disconnecting leaves the webhooks in place. Delete them in each project's webhook settings.                              |
+| Jira                                               | A reply on the issue that started a task, and a remote link to the docs PR                 | When a Jira issue triggers Promptless                                                  | Don't use the [Jira trigger](/docs/for-docs/connect/triggers/jira), or disconnect Atlassian.                             |
+| Jira                                               | Comments on other issues, new issues, and issue status changes                             | Only when a request or your Agent Knowledge Base asks for one                          | Leave these requests out of your tasks and Knowledge Base.                                                               |
+| Jira                                               | A webhook for issue events                                                                 | When you connect Atlassian                                                             | Disconnecting Atlassian deletes it.                                                                                      |
+| Slack and Microsoft Teams                          | Replies, notifications, and messages such as reports                                       | On requests, in the notification channels you set, and where your Knowledge Base names | Leave the notification channels unset, and remove posting instructions from your Knowledge Base.                         |
+| Email                                              | Escalation emails                                                                          | Only to the addresses in `escalation.email`                                            | Leave `escalation.email` empty, the default.                                                                             |
+| Heretto and Contentful                             | Proposed changes, published only when someone with the Editor or Admin role publishes them | When Promptless saves a suggestion, and when someone publishes it                      | Don't connect a CCMS.                                                                                                    |
+| Agent Knowledge Base                               | Commits to your Knowledge Base                                                             | As Promptless learns from your feedback and requests                                   | Not configurable.                                                                                                        |
+| Documentation repositories                         | A merge of its own docs PR or docs MR                                                      | Only with `auto_merge` on                                                              | Leave `auto_merge` off, the default.                                                                                     |
+
+Promptless makes no writes in Linear, Confluence, Notion, Google Drive, or Slite.
 
 ## Scope each connection
 
 Each integration reaches only what you authorize:
 
-| Connection          | How to keep its scope tight                                                                                                                                                                                                                                                                                             |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub repositories | When you install the GitHub app, choose **Only select repositories** and grant only the repositories Promptless needs. See the [GitHub](/docs/for-docs/connect/integrations/github) and [GitHub Enterprise](/docs/for-docs/connect/integrations/github-enterprise) integration pages.                                   |
-| GitLab groups       | Scope the group access token to a group or subgroup that contains only the projects Promptless needs. See the [GitLab](/docs/for-docs/connect/integrations/gitlab) integration page.                                                                                                                                    |
-| Context sources     | These connect through OAuth, so Promptless inherits the permissions of the account that authorized the connection. It searches only the projects, spaces, or drives you configure. For the tightest scope, connect through a dedicated service account, and share only the drives and folders Promptless needs with it. |
-| MCP connections     | Each MCP URL has its own tools. To limit a coding agent to screenshot work, connect it to `https://api.gopromptless.ai/mcp/only-screenshots`. See the [MCP server reference](/docs/for-docs/automate/mcp-server#server-urls).                                                                                           |
+| Connection                               | How to keep its scope tight                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub repositories                      | When you install the GitHub app, choose **Only select repositories** and grant only the repositories Promptless needs. See the [GitHub](/docs/for-docs/connect/integrations/github) and [GitHub Enterprise](/docs/for-docs/connect/integrations/github-enterprise) integration pages.                                                                                                                    |
+| GitLab groups                            | Scope the group access token to a group or subgroup that contains only the projects Promptless needs. See the [GitLab](/docs/for-docs/connect/integrations/gitlab) integration page.                                                                                                                                                                                                                     |
+| Context sources                          | Promptless can read whatever the connected account or key can read. [Context source](/docs/for-docs/teach/configuration-reference#context-sources) settings, such as a Jira project, Confluence space, Linear team, Notion page, or Google Drive folder, limit what Promptless reads. For the tightest scope, connect through a dedicated service account, and share only what Promptless needs with it. |
+| Model Context Protocol (MCP) connections | Each MCP URL offers its own set of tools. For a coding agent that only works on screenshots, connect it to `https://api.gopromptless.ai/mcp/only-screenshots`, which offers the screenshot tools and a support tool. See the [MCP server reference](/docs/for-docs/automate/mcp-server#server-urls).                                                                                                     |
 
 ## Read-only options
 
 If you don't need Promptless to write to a repository, you can connect it read-only:
 
-| Provider | Read-only option                                                                                                                                                                                               |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub   | The [GitHub (read-only) app](/docs/for-docs/connect/integrations/github-read-only) reads any repository you grant it. It publishes documentation to a public repository by opening a pull request from a fork. |
-| GitLab   | None. One `api`-scoped group access token serves reads and writes. Limit its reach by scoping it to a group or subgroup with only the projects Promptless needs.                                               |
+| Provider | Read-only option                                                                                                                                                                                                                                                        |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub   | The [GitHub (read-only) app](/docs/for-docs/connect/integrations/github-read-only) reads any repository you grant it. It publishes documentation to a public repository by opening a pull request from a fork. A shared Promptless service account pushes to that fork. |
+| GitLab   | None. One `api`-scoped group access token serves reads and writes. Limit its reach by scoping it to a group or subgroup with only the projects Promptless needs.                                                                                                        |
 
 For how GitLab tokens limit what Promptless can reach, see [Token scope considerations](/docs/for-docs/connect/integrations/gitlab#token-scope-considerations).
 
 ## Limit where Promptless can write
 
-Path scope limits which files Promptless can change in a documentation repository it has write access to. Set it with **Only watch these folders** when you set up a doc collection. Promptless then changes only files that match one of those paths or sit inside them. It rejects a suggestion that reaches outside that scope, with an error that lists the out-of-scope files. Path scope keeps writes inside your documentation area, which matters in a monorepo where docs live beside source code. For setup, see [GitHub repos (docs as code)](/docs/for-docs/connect/github-repositories) and [GitLab projects (docs as code)](/docs/for-docs/connect/gitlab-projects).
+Path scope limits which files Promptless can change in a documentation repository it has write access to. Set it with **Only watch these folders** when you set up a doc collection. Promptless then changes only files that match one of those paths or sit inside them. It rejects a suggestion that reaches outside that scope, with an error that lists the out-of-scope files. Promptless checks each suggestion against the path scope, and the scope doesn't limit the token itself. Path scope matters most in a monorepo where docs live beside source code. For setup, see [GitHub repos (docs as code)](/docs/for-docs/connect/github-repositories) and [GitLab projects (docs as code)](/docs/for-docs/connect/gitlab-projects).
 
 ## Revoke or rotate access
 
 You can end Promptless's access at any time:
 
-- Disconnect an integration from its card on the [integrations page](https://app.gopromptless.ai/integrations). Disconnecting revokes Promptless's access to that service.
-- Uninstall the GitHub app. You or Promptless can revoke the GitHub app connection.
+- Disconnect the GitHub or GitHub (read-only) app from its card on the [integrations page](https://app.gopromptless.ai/integrations). Promptless uninstalls the app from GitHub.
+- Disconnect any other integration from its card. Promptless stops using the connection. To revoke the token itself, revoke it in that tool.
+- Uninstall the app in GitHub or GitHub Enterprise.
 - Rotate or remove a provider token, such as a GitLab group access token, on the provider's side.
 
 ## Roles inside Promptless
 
-Role-based access control governs what each person can do in Promptless itself:
+Role-based access control governs what each person signed in to Promptless can do:
 
-| Role         | What it can do                                                                                                                          |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Admin        | Full access to organization settings, team management, integrations, projects, and all suggestions, including the Agent Knowledge Base. |
-| Editor       | Edit suggestions and create tasks. Editors can't manage organization settings, integrations, or team members.                           |
-| Collaborator | View suggestions and leave comments. Collaborators can't edit suggestions or send requests to Promptless.                               |
+| Role         | What it can do                                                                                                                                                                                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Admin        | Change configuration, doc collections, the Agent Knowledge Base, environment variables, API keys, billing, and the default role. Admins can also do everything an Editor can.                                |
+| Editor       | Edit suggestions and create tasks. Editors can't change configuration, the Knowledge Base, environment variables, API keys, or billing.                                                                      |
+| Collaborator | View suggestions and leave comments. The dashboard shows Collaborators a read-only view of each suggestion. Promptless refuses their requests to open a pull request or publish to a CCMS from a suggestion. |
 
 To assign roles, see [Account management](/docs/for-docs/connect/account-management).
 
+Promptless roles apply to people signed in to Promptless. Anyone who can mention Promptless in a connected Slack or Microsoft Teams channel can send it a request. A chat request can change your Promptless configuration. To require a review first, see [Ask Promptless to update your configuration](/docs/for-docs/teach/ask-promptless-to-update-config#set-a-review-rule-for-configuration-changes).
+
+## Promptless staff access
+
+Promptless staff can add themselves to your organization with the Admin role to troubleshoot it. Promptless logs each time a staff member joins an organization.
+
+## Security documents
+
+Request the SOC 2 Type II report and other security documents from the [Promptless trust center](https://trust.promptless.ai/), or email [help@gopromptless.ai](mailto\:help@gopromptless.ai).
+
 ## Related resources
 
-- [Single sign-on (SSO) setup](/docs/for-docs/security/single-sign-on) for sign-in through your identity provider.
-- [Network architecture](/docs/for-docs/security/network-architecture) for multi-tenant isolation and encryption.
-- [Compliance and certifications](/docs/for-docs/security/compliance-and-certifications) for SOC 2, penetration testing, and incident notification.
+- [Single sign-on (SSO) setup](/docs/for-docs/start-here/security/single-sign-on) for sign-in through your identity provider.
+- [Network architecture and data flow](/docs/for-docs/start-here/security/network-architecture) for organization isolation and the systems Promptless connects to.
+- [SOC 2 and compliance reports](/docs/for-docs/start-here/security/compliance) for SOC 2, penetration testing, and incident notification.
