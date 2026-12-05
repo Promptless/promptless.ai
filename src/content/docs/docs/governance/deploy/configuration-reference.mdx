@@ -50,7 +50,7 @@ sample-questions:
   - Which model providers can spec.analysis.model use?
 ---
 
-This reference lists the `PIGDeployment` fields and `pig-supervisor` bootstrap chart values used by the [default Helm installation](/docs/governance/deploy/install-with-helm). It covers resource identity, the collector Ingress, release policy, analyzer pod settings, the hosted connection, storage, and analysis. For a manually managed installation, see the [manual Helm reference](/docs/governance/deploy/manual-helm-reference), which covers the worker chart `0.3.6` values. Those values are a separate interface.
+This reference lists the Promptless Instruction Governance (PIG) `PIGDeployment` fields and `pig-supervisor` bootstrap chart values used by the [default Helm installation](/docs/governance/deploy/install-with-helm). It covers resource identity, the collector Ingress, release policy, analyzer pod settings, the hosted connection, storage, and analysis. For a manually managed installation, see the [manual Helm reference](/docs/governance/deploy/manual-helm-reference), which covers the worker chart `0.3.6` values. Those values are a separate interface.
 
 ## Resource identity
 
@@ -80,15 +80,15 @@ The `pig-supervisor` bootstrap chart creates the HTTPS collector Ingress. Config
 | Value                      | Meaning                                                                                                                                  |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `watchNamespace`           | Required. Namespace of the `PIGDeployment`, its Secrets, and the analyzer, such as `pig`. The Ingress is created there.                  |
-| `image.digest`             | Supervisor image digest. The published chart sets it; carry forward the running digest before a later `helm upgrade`.                    |
+| `image.digest`             | Supervisor image digest. The published chart sets it. Carry forward the running digest before a later `helm upgrade`.                    |
 | `releaseCatalogURL`        | Release catalog the supervisor reads. Defaults to the public stable catalog.                                                             |
 | `ingress.serviceName`      | Required. The analyzer Service name, your `PIGDeployment` name followed by `-analyzer`, such as `acme-analyzer`. Also names the Ingress. |
 | `ingress.hostname`         | Required. Analyzer hostname reachable from enrolled hosts.                                                                               |
 | `ingress.ingressClassName` | Required. An existing Kubernetes ingress class.                                                                                          |
-| `ingress.tlsSecretName`    | Optional TLS Secret covering the hostname; omit when the ingress controller supplies the certificate, such as ACM.                       |
+| `ingress.tlsSecretName`    | Optional TLS Secret covering the hostname. Omit it when the ingress controller supplies the certificate, such as ACM.                    |
 | `ingress.annotations`      | Controller-specific annotations, such as the ingress-nginx request-body limit or AWS ALB scheme and ACM certificate.                     |
 
-The Ingress belongs to the bootstrap Helm release. Deleting or pausing the `PIGDeployment` leaves it in place; uninstalling the bootstrap release removes it. Ingress changes do not change the analyzer's registered configuration or trigger its revalidation. To change them, follow [change the collector ingress](/docs/governance/deploy/gitops#change-the-collector-ingress).
+The Ingress belongs to the bootstrap Helm release. Deleting or pausing the `PIGDeployment` leaves it in place, and uninstalling the bootstrap release removes it. Ingress changes do not change the analyzer's registered configuration or trigger its revalidation. To change them, follow [Change the collector ingress](/docs/governance/deploy/gitops#change-the-collector-ingress).
 
 ## Release policy
 
@@ -98,12 +98,12 @@ Fields are under `spec.release`:
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `channel`                   | `stable` follows every stable release, including major releases and schema migrations.                                         |
 | `paused`                    | `false` permits release transitions. `true` stops new transitions while preserving service and credential refresh.             |
-| `pinnedVersion`             | Empty follows the channel; an exact supported release pins the target. A pause takes precedence.                               |
+| `pinnedVersion`             | Empty follows the channel. An exact supported release pins the target. A pause takes precedence.                               |
 | `confirmation.configMapRef` | Name of a customer-owned ConfigMap in the deployment namespace with confirmations for the exact deployment and target release. |
 
 The policy coordinates the analyzer and supervisor together. A pin does not bypass compatibility or migration checks. See [updates and recovery](/docs/governance/deploy/updates-and-recovery).
 
-The confirmation ConfigMap binds `releaseDigest` and the Kubernetes object's `deploymentUID`. Recovery confirmation uses `confirmedAt`, `postgresRecoveryPoint`, and `objectRecoveryPoint`. Operator capacity acknowledgement uses `capacityConfirmedAt`, `capacityRequirementsDigest`, and `capacityEvidence`. Supply the fields required by the target release; see [confirm release prerequisites](/docs/governance/deploy/updates-and-recovery#confirm-release-prerequisites). These acknowledgements do not replace live dependency checks or mirror Terraform state.
+The confirmation ConfigMap binds `releaseDigest` and the Kubernetes object's `deploymentUID`. Recovery confirmation uses `confirmedAt`, `postgresRecoveryPoint`, and `objectRecoveryPoint`. Operator capacity acknowledgement uses `capacityConfirmedAt`, `capacityRequirementsDigest`, and `capacityEvidence`. Supply the fields the target release requires, as [Confirm release prerequisites](/docs/governance/deploy/updates-and-recovery#confirm-release-prerequisites) describes. These acknowledgements do not replace live dependency checks or mirror Terraform state.
 
 ## Analyzer pods and hosted connection
 
@@ -113,7 +113,7 @@ Fields are under `spec`:
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `serviceAccountName`           | Existing analyzer ServiceAccount, such as `pig-analyzer`, with cloud data-access bindings.                                                                                                                                                                                            |
 | `podLabels`                    | Additional analyzer pod labels required by your platform, such as Azure's workload identity opt-in.                                                                                                                                                                                   |
-| `nodeSelector`                 | Optional node labels that the analyzer pod and its preflight and migration Jobs must match. On GKE Standard, set `iam.gke.io/gke-metadata-server-enabled: "true"`. Omit it on GKE Autopilot, which rejects it; see [Deploy on GCP](/docs/governance/deploy/google-cloud). |
+| `nodeSelector`                 | Optional node labels that the analyzer pod and its preflight and migration Jobs must match. On GKE Standard, set `iam.gke.io/gke-metadata-server-enabled: "true"`. Omit it on GKE Autopilot, which rejects it. See [Deploy the analyzer on Google Cloud](/docs/governance/deploy/google-cloud).     |
 | `hosted.runtimeURL`            | Optional Promptless endpoint override. Defaults to `https://api.gopromptless.ai`.                                                                                                                                                                                                     |
 | `hosted.installTokenSecretRef` | Secret `name` and `key` containing the deployment token.                                                                                                                                                                                                                              |
 
@@ -126,11 +126,11 @@ Fields are under `spec.storage`. Configure `postgres` and exactly one of `s3`, `
 | Field                                                             | Meaning                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `postgres.dsnSecretRef`                                           | Secret `name` and `key` containing the database connection string with TLS settings.                                                                                                                                                                                  |
-| `postgres.migrationDsnSecretRef`                                  | Optional Secret `name` and `key` for a [separate migration credential](/docs/governance/deploy/postgresql#separate-the-migration-credential). The supervisor passes it to preflight and migration Jobs; the serving analyzer uses `postgres.dsnSecretRef`. |
+| `postgres.migrationDsnSecretRef`                                  | Optional Secret `name` and `key` for a [separate migration credential](/docs/governance/deploy/postgresql#separate-the-migration-credential). The supervisor passes it to preflight and migration Jobs. The serving analyzer uses `postgres.dsnSecretRef`. |
 | `postgres.caConfigMapRef`                                         | Optional ConfigMap `name` and `key` for a CA bundle mounted at `/etc/pig/postgres-ca/ca.pem`.                                                                                                                                                                         |
 | `s3.region`, `s3.bucket`, `s3.prefix`                             | AWS region, bucket, and dedicated trace prefix. Uses the analyzer's AWS workload identity.                                                                                                                                                                            |
 | `azureBlob.accountURL`, `azureBlob.container`, `azureBlob.prefix` | HTTPS storage account URL, private container, and trace prefix. Uses Microsoft Entra Workload ID.                                                                                                                                                                     |
-| `gcs.bucket`, `gcs.prefix`                                        | Google Cloud Storage bucket and trace prefix. Uses Workload Identity Federation for GKE.                                                                                                                                                                              |
+| `gcs.bucket`, `gcs.prefix`                                        | Google Cloud Storage bucket and trace prefix. Uses workload identity federation for GKE.                                                                                                                                                                              |
 
 Storage configuration grants no cloud management authority. Changing a location does not move existing data. Plan that transition using the [object-storage guidance](/docs/governance/deploy/object-storage).
 
@@ -141,14 +141,14 @@ Fields are under `spec.analysis`:
 | Field                   | Meaning                                                                                 |
 | ----------------------- | --------------------------------------------------------------------------------------- |
 | `activationAt`          | Timezone-aware ISO timestamp for analysis eligibility. Leave empty for ingestion only.  |
-| `quietWindowHours`      | Positive interval after session activity before analysis; the example uses `0.5` hours. |
+| `quietWindowHours`      | Positive interval after session activity before analysis. The example uses `0.5` hours. |
 | `model.provider`        | `openai`, `azure_openai`, or `aws_bedrock`.                                             |
 | `model.authentication`  | `api_key`, or `aws_sigv4` for Bedrock.                                                  |
 | `model.baseURL`         | A supported HTTPS Responses API endpoint.                                               |
 | `model.name`            | The model or deployment name available in your provider account.                        |
-| `model.apiKeySecretRef` | Secret `name` and `key`; omit for Signature Version 4.                                  |
+| `model.apiKeySecretRef` | Secret `name` and `key`. Omit it for Signature Version 4.                               |
 
-The `model` settings are required even when `activationAt` is empty. An organization administrator selects the instruction repositories the analyzer reads in [PIG Settings](/docs/governance/deploy/install-with-helm#7-select-instruction-repositories). The analyzer reads GitHub repositories with a `main` branch. Analysis and remediation work with GitHub repositories only, even when your hub publishes to another Git host.
+The `model` settings are required even when `activationAt` is empty. A Promptless Admin selects the instruction repositories the analyzer reads in [PIG Settings](/docs/governance/deploy/install-with-helm#7-select-instruction-repositories). The analyzer reads GitHub repositories with a `main` branch. Analysis and remediation work with GitHub repositories only, even when your hub publishes to another Git host.
 
 For accepted endpoint shapes and authentication, see [Model providers](/docs/governance/deploy/model-providers). Create Repo Issues and Propose Remediations use write access granted to the connected GitHub App for the selected repositories. A successful analysis clone does not verify that access.
 
