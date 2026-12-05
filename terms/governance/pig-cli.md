@@ -13,5 +13,5 @@ project-subsets:
 - Promptless Instruction Governance
 sources:
 - src/content/docs/docs/governance/start-here/key-concepts.mdx
-- src/content/docs/docs/governance/reference/pig-cli-reference.mdx
+- src/content/docs/docs/governance/hub/pig-cli.mdx
 ---
