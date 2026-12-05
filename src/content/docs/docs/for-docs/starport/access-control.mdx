@@ -1,0 +1,191 @@
+---
+title: Control who can see Starport pages and Ask AI
+description: Restrict Starport pages to signed-in readers, restrict the whole site, turn Ask AI off, and keep a record of the questions readers ask it.
+id: for-docs-starport-access-control
+slug: docs/for-docs/starport/access-control
+type: how-to
+action: develop
+tags:
+  - starport
+  - guide
+keywords:
+  - signed-in pages
+  - gated docs pages
+  - private docs pages
+  - access control
+  - role-based access
+  - Clerk
+  - Vercel Deployment Protection
+  - Ask AI
+  - Ask AI conversation logs
+language: en
+audiences:
+  - aud-enterprise-docs-team
+  - aud-scaleup-docs-team
+  - aud-engineer-owned-docs
+intent: control who can see a Starport site's pages, restrict pages or the whole site to signed-in readers, and decide who can use Ask AI and whether its questions are recorded
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - starport
+concepts:
+  - starport
+  - agent-ready docs
+next-steps:
+  - for-docs-starport-configuring-starport
+related-pages:
+  - for-docs-starport-whats-included
+  - for-docs-starport-agent-ready
+  - for-docs-starport-analytics
+risks:
+  - privileged
+sample-questions:
+  - Can a Starport site show some pages only to signed-in readers?
+  - Does Starport support role-based access to docs pages?
+  - Can Ask AI or the docs MCP server answer from signed-in pages?
+  - Can I limit Ask AI to signed-in readers?
+  - Does Starport keep a log of Ask AI conversations?
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+## Overview
+
+A Starport site is public by default. You control who can see it at three levels: individual pages, the whole site, and **Ask AI**, the site's optional assistant. This page covers each one, and how to keep a record of what readers ask Ask AI.
+
+To keep individual pages for your own users, mark them signed-in. A signed-in page opens only for readers who sign in through Clerk, the identity service the site's sign-in check uses. Signed-in pages have no roles or groups. Every reader who can sign in to your Clerk instance can open every signed-in page, including readers who sign up on their own. To keep the whole site private instead, use your hosting provider's access control.
+
+Ask AI and the docs Model Context Protocol (MCP) server never use signed-in pages. Ask AI answers only from public pages, and it's open to every visitor who can reach the site. The docs MCP server requires no authentication and returns public pages only. For Starport's other limits, see [What's included in Starport](/docs/for-docs/starport/whats-included#limits).
+
+## Before you start
+
+- A Starport site that deploys to Vercel with the template's default `@astrojs/vercel` adapter. Signed-in pages work only on Vercel, and the build fails on any other adapter.
+- The signed-in pages package, `packages/starlight-signed-in`, in your site's repository. Sites on a template version before signed-in pages don't have it.
+- A Clerk instance for your readers, with its publishable key and secret key.
+- Write access to your site's Git repository, and access to your Vercel project's environment variables and your GitHub repository's Actions secrets.
+
+## Restrict a page to signed-in readers
+
+Mark the page, add the middleware that checks each request for a session, and give it your Clerk keys.
+
+<Steps>
+  1. In the page's frontmatter, set `access: signed-in`:
+
+     ```yaml
+     ---
+     title: Partner pricing
+     access: signed-in
+     ---
+     ```
+
+  2. If your repository has no `middleware.ts` at its root, next to `package.json`, add one. Put the page's path in `config.matcher`, followed by `(.*)` so every URL form of the page matches:
+
+     ```ts
+     // middleware.ts
+     import { createVercelMiddleware } from './packages/starlight-signed-in/src/vercel.js';
+     import { signedInPaths } from './signed-in-paths.js';
+
+     export const config = {
+       matcher: [
+         // Paths that decoding or normalization could turn into a signed-in page's path.
+         '/((?!(?:_astro/[\\w-][\\w.-]*|(?:[a-z0-9_~-][a-z0-9._~-]*(?:/[a-z0-9_~-][a-z0-9._~-]*)*)?/?)$).*)',
+         // Astro's image endpoint.
+         '/_image',
+         // One entry per signed-in page, or one per section that holds them.
+         '/guides/partner-pricing(.*)',
+       ],
+       runtime: 'nodejs',
+     };
+
+     export default createVercelMiddleware({ gatedPaths: signedInPaths, env: process.env });
+     ```
+
+     If `middleware.ts` already exists, add the page's path to its `config.matcher`. If your site sets an Astro `base`, see the matcher notes in `packages/starlight-signed-in/README.md`.
+
+  3. In your Vercel project's environment variables, set `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` to your Clerk instance's keys. Without both keys, every signed-in page answers with the site's 404 page.
+
+  4. Optional. If your docs domain is a Clerk satellite of your app's domain, set `CLERK_IS_SATELLITE` to `true`. Then set `CLERK_DOMAIN` to your docs domain, and `CLERK_SIGN_IN_URL` to your app's sign-in URL.
+
+  5. Run `npm run build`. The build updates `signed-in-paths.ts`, the list of signed-in paths, and stops so you can commit it.
+
+  6. Commit `signed-in-paths.ts`, `middleware.ts`, and the page.
+
+  7. Run `npm run build` again. The build ends with a leak check. It fails when a public file links to a signed-in page or repeats eight consecutive words of one.
+</Steps>
+
+`npm run dev` and `npm run preview` don't run the middleware, so signed-in pages open for anyone on your machine. Only a Vercel deployment checks for a session.
+
+## Publish a signed-in page
+
+The publish workflow checks each deployment before it gives the deployment your domains.
+
+<Steps>
+  1. Optional. If Vercel Deployment Protection covers your deployment URLs, add a GitHub Actions secret named `VERCEL_AUTOMATION_BYPASS_SECRET`. Set it to the Vercel project's Protection Bypass for Automation secret, so the workflow can reach each deployment.
+
+  2. Merge the change to `main`. The publish workflow requests each signed-in page from the new deployment without a session. It gives the deployment your domains only when no signed-in page is served.
+
+  3. On the published site, sign in and open the page. The page renders, and its response carries `Cache-Control: private, no-store`.
+</Steps>
+
+### What readers and other requests get
+
+The site answers each request for a signed-in page this way:
+
+| Request for a signed-in page                               | Response                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| A signed-in reader                                         | The page, with `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`. |
+| A signed-out reader opening the page in a browser          | A redirect to sign in, which returns the reader to the page.                   |
+| Any other request without a session                        | The site's 404 page.                                                           |
+| Any request while the Clerk keys are missing or incomplete | The site's 404 page.                                                           |
+
+The build keeps signed-in pages out of these places, and turns off page actions on them:
+
+- The sidebar and the previous and next links.
+- Site search and Ask AI.
+- The sitemap and the llms.txt files.
+- Markdown copies and PDF exports.
+- The docs MCP server.
+
+Signed-in pages also have these limits:
+
+- Anyone can tell that a signed-in page exists, because a signed-out visit redirects to sign in while a missing page returns 404. Keep confidential details out of page slugs.
+- Images and other files a signed-in page imports are public files. Keep confidential material out of images.
+- A public page can't link to a signed-in page or repeat eight consecutive words of one. Link to a signed-in page only from another signed-in page.
+- A signed-in page that sets a `groups` field fails the build, because the sign-in check can't enforce groups.
+- A language version marked `access: signed-in` makes the page signed-in in every language.
+- The sign-in check protects the published site, not the repository. In a public docs repository, the source of a signed-in page stays readable.
+
+## Restrict the whole site
+
+To keep every page private, use your hosting provider's access control in front of the site, such as Vercel Deployment Protection or Cloudflare Access. Vercel Deployment Protection lets in members of your Vercel team, not your customers. For readers outside your team, use signed-in pages or an access control that signs in your own users.
+
+## Turn off the Ask AI assistant
+
+Ask AI is on for every visitor while your site has an Anthropic API key, and off without one. It can't be limited to signed-in readers.
+
+<Steps>
+  1. In your hosting provider's environment variables, remove `ANTHROPIC_API_KEY`.
+
+  2. Redeploy the site. Site search keeps working, and the site header hides the **Ask AI** button.
+</Steps>
+
+To turn Ask AI back on, see [Turn on the site assistant](/docs/for-docs/starport/configure#turn-on-the-site-assistant).
+
+## Keep a record of Ask AI questions
+
+Starport keeps no record of Ask AI conversations. The site's server doesn't log questions, and each conversation stays in the reader's browser tab. To keep the questions readers ask, send them to your own analytics provider. [Starport analytics](/docs/for-docs/starport/analytics) covers the forwarding setup.
+
+<Steps>
+  1. Forward the site's browser events to your analytics provider.
+
+  2. In your provider, filter for the `assistant_question` event. Its `question` property holds the question the reader asked.
+</Steps>
+
+The event carries each question, not the answer Ask AI gave.
+
+## See also
+
+- [What's included in Starport](/docs/for-docs/starport/whats-included), for every capability and limit of a Starport site.
+- [Agent-ready docs on Starport](/docs/for-docs/starport/agent-ready), for what Ask AI and the docs MCP server give readers and agents.
+- [Configure your Starport site](/docs/for-docs/starport/configure), for the other environment variables and deploy settings.
+- [Starport analytics](/docs/for-docs/starport/analytics), for every event your site reports.
