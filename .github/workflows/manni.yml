@@ -1,12 +1,16 @@
-# Two manni jobs, both configured in manni.config.yaml:
+# manni jobs, configured in manni.config.yaml:
 #
-# - validate: frontmatter validation. Blocks merge when a docs page's metadata
+# - validate: frontmatter validation. Blocks merge when a page's metadata
 #   violates any schema in manni.config.yaml (Starlight contract, the six manni
-#   vocabularies with their strict overlays, TGDP page types), or when a
-#   stewardship stamp (created, owner) disagrees with git or CODEOWNERS. See adrs/0005-adopt-manni-vocabularies.md.
+#   vocabularies with their strict overlays, TGDP page types, Seven-Action and
+#   promptless:docs:1.0), or when a stewardship stamp (created, owner)
+#   disagrees with git or CODEOWNERS. Runs on the whole site. See
+#   adrs/0005-adopt-manni-vocabularies.md.
 # - structure: document-structure lint by page `type:` (`manni lint
-#   structure`). Advisory for now: most existing pages predate the templates,
-#   so findings are reported as annotations but don't fail the check.
+#   structure`), run through scripts/docs-quality/ratchet.py. Blocks on the
+#   pages a PR adds or changes, except failures already listed in
+#   scripts/docs-quality/backlog.yaml, which are advisory. See
+#   adrs/0013-page-types-gates-and-term-base.md.
 #
 # Lives in its own workflow (not check.yml) because manni requires Node >= 24
 # while the rest of the toolchain runs Node 22.
@@ -17,8 +21,13 @@ on:
     paths:
       - "src/content/docs/**/*.md"
       - "src/content/docs/**/*.mdx"
+      - "src/content/changelog/**/*.mdx"
       - "manni.config.yaml"
       - "docs.metadata.yaml"
+      - "templates/**"
+      - "schemas/**"
+      - "terms/**"
+      - "scripts/docs-quality/**"
       - ".github/CODEOWNERS"
       - "package.json"
       - "package-lock.json"
@@ -76,28 +85,23 @@ jobs:
 
       - run: npm ci --no-audit --no-fund
 
-      # On a pull request, lint only the docs pages it adds or changes, so the
-      # inline annotations land on pages the author is editing. GitHub shows
-      # at most 10 error annotations per step, so a full-site run would
-      # bury them. `continue-on-error` keeps the check advisory until the
-      # existing pages pass; remove it to make structure findings block merge.
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - run: python -m pip install --quiet pyyaml==6.0.2
+
+      # On a pull request, lint the pages it adds or changes (every page when
+      # it changes the gates themselves). A failure blocks unless the page's
+      # line in scripts/docs-quality/backlog.yaml lists `structure`, and a
+      # listed page that now passes blocks until its line is updated.
       - name: Lint structure of changed pages
         if: github.event_name == 'pull_request'
-        continue-on-error: true
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mapfile -t pages < <(git diff --name-only --diff-filter=ACMR "$BASE_SHA"...HEAD -- \
-            'src/content/docs/**/*.md' 'src/content/docs/**/*.mdx')
-          if [ "${#pages[@]}" -eq 0 ]; then
-            echo "No docs pages changed."
-            exit 0
-          fi
-          npx manni lint structure --format github -- "${pages[@]}"
+        run: python -I -B scripts/docs-quality/ratchet.py --checks structure --changed-from "$BASE_SHA" --format github
 
-      # On main, lint every page in the `site` collection and print the full
-      # report, which tracks the remaining structure backlog.
+      # On main, lint every page and check the backlog against it.
       - name: Lint structure of all pages
         if: github.event_name != 'pull_request'
-        continue-on-error: true
-        run: npx manni lint structure
+        run: python -I -B scripts/docs-quality/ratchet.py --checks structure --all
