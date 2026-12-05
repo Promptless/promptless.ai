@@ -49,6 +49,15 @@ Chosen option: block on added and changed pages with a backlog.
   Permissions and data access table), security pages (a Security documents
   paragraph that names the trust center) and evaluation pages (a comparison,
   limits and next steps).
+- **Older changelog months.** The changelog template's entry rule (at most two
+  sentences, then a See link) began on 2026-11-05. On 2026-11-25, Manny
+  decided to reformat the older months without rewording their entries. So
+  the Promptless for Docs months from October 2024 to October 2026 route by
+  path to a `changelog-legacy` variant. It keeps every changelog rule except
+  the entry pattern: no H2s, only the three labels, and each entry starts with
+  a label. Newer months and every PIG month use the strict template. Those
+  months had a format-only pass: headings became the three labels, and
+  sentences over 30 words were split without dropping a fact.
 - **Blocking checks.** Structure lint, Vale at error level (including the new
   PromptlessDocs style and the Terms style), `scripts/docs-quality/style_test.py`,
   `scripts/docs-quality/gate_check.py` and `manni term check` block on the pages

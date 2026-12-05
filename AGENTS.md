@@ -140,7 +140,9 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
   ([ADR 0007](adrs/0007-embed-integration-procedures-as-partials.md)) to the nav. Signed-in pages are listed like
   public ones; the signed-in plugin removes them for signed-out readers.
   `tests/unit/docs-sidebar.spec.ts` fails when a visible docs page is missing
-  or listed twice, or a nav entry isn't a page. The generated API reference is
+  or listed twice, or a nav entry isn't a page. Each product nav ends with a
+  `link` to its changelog listing (`/changelog/for-docs`, `/changelog/pig`),
+  the only `link` entries the test allows. The generated API reference is
   one group, `openAPISidebarGroups`, which `starlight-openapi` fills at render
   time: register `starlightOpenAPI` before `starlightSignedIn` in
   `astro.config.mjs`, or the signed-in sidebar filter drops the empty group.
@@ -283,8 +285,10 @@ known failures (see "Blocking gates and the backlog" below):
   extra required sections: the quickstarts, the integration and
   context-source pages (a Permissions and data access table), the security
   pages (a Security documents paragraph that names the trust center), and the
-  evaluation pages (comparison, limits, next steps). When a page in one of
-  those sets moves, update its glob; the gate check fails on a glob that
+  evaluation pages (comparison, limits, next steps). The Promptless for Docs
+  changelog months up to October 2026 route to `changelog-legacy`, which
+  drops the entry pattern because those months keep their published wording.
+  When a page in one of those sets moves, update its glob; the gate check fails on a glob that
   matches no page. For example, a how-to needs an `Overview` H2 first, its
   first task holds a `<Steps>` procedure, and a `See also` H2 comes last. Run
   `npx manni lint templates show ./templates/lint/promptless.yaml#how-to` (or
