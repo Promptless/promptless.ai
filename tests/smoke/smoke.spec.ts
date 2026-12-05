@@ -551,6 +551,9 @@ test('a page whose file path differs from its URL serves its page, twin and card
   }
   const markdown = await (await fetch(`${preview.baseUrl}/docs/for-docs/automate/mcp-tools.md`)).text();
   assert.match(markdown, /submit_documentation_task/, 'The .md twin must carry the tools page content.');
+  // A landing lives in index.mdx, so its URL and path differ too.
+  const landing = await (await fetch(`${preview.baseUrl}/docs/for-docs/automate.md`)).text();
+  assert.match(landing, /^# Automate with agents and the API/, 'A landing page\'s .md twin must carry its content.');
   assert.ok(existsSync(path.join(REPO_ROOT, 'public', 'og', 'docs', 'for-docs', 'automate', 'mcp-tools.png')), 'The social card must exist at the URL path.');
 });
 
