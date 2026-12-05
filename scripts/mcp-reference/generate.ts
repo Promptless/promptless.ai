@@ -4,7 +4,9 @@
  * Input: `src/data/mcp/catalog.json`, exported from the MCP server's tool,
  * skill, and resource definitions.
  * Output: MDX partials under `src/partials/generated/mcp/`, which
- * `src/content/docs/docs/for-docs/reference/mcp-tools.mdx` embeds:
+ * `src/content/docs/docs/for-docs/reference/mcp-tools.mdx` embeds. That page
+ * serves at /docs/for-docs/automate/mcp-tools through its `slug`, but its file
+ * stays here, because the product's refresh job writes to this path (ADR 0012):
  *
  * - `tools/<tool_name>.mdx`: one tool's description, annotation, arguments,
  *   and result fields. The page keeps each `### <tool_name>` heading, because

@@ -5,6 +5,11 @@ is generated from the MCP server's own definitions. That covers each tool's desc
 annotation, arguments, and result fields, and the skills and resources each server path
 serves. Nobody writes those sections by hand.
 
+The page serves at `/docs/for-docs/automate/mcp-tools` through its `slug`, but its file stays
+at `src/content/docs/docs/for-docs/reference/mcp-tools.mdx`. Promptless's refresh job writes to
+that path, so moving the file breaks the job until the job's path changes too
+([ADR 0012](../../adrs/0012-docs-urls-nav-and-retirement.md)).
+
 | File | Role |
 | --- | --- |
 | `export-catalog.py` | Writes what `tools/list`, `skills/list`, and `resources/list` return on each documented server path to `src/data/mcp/catalog.json`. `DOCUMENTED_SURFACES` lists those paths by profile key. A server path missing from it isn't exported. Promptless's refresh job runs it. |
