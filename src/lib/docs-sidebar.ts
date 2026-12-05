@@ -36,6 +36,7 @@ const forDocsStartHere = group('Start Here', [
   { slug: 'docs/for-docs/start-here/quickstart' },
   { slug: 'docs/for-docs/start-here/run-a-pilot' },
   { slug: 'docs/for-docs/start-here/open-source-quickstart' },
+  { slug: 'docs/for-docs/start-here/glossary' },
 ]);
 
 const forDocsConnect = group('Connect', [
