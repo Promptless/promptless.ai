@@ -1,6 +1,6 @@
 # Embed integration procedures as MDX partials and drop integration pages from the nav
 
-- Status: accepted; partially superseded by [0012](0012-docs-urls-nav-and-retirement.md) (integration pages out of the nav)
+- Status: accepted; partially superseded by [0012](0012-docs-urls-nav-and-retirement.md) (integration pages out of the nav). On 2026-12-05 the rebase's Connect stage moved the integration pages to `/docs/for-docs/connect/integrations/` and listed them in the nav. The partials decision stands.
 - Date: 2026-10-19
 - Deciders: Promptless docs team (requested through a Promptless dashboard task, 2026-10-19)
 - Context source: [Starlight: Using components](https://starlight.astro.build/components/using-components/), [Astro MDX: importing MDX files](https://docs.astro.build/en/guides/integrations-guide/mdx/)
