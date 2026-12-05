@@ -127,7 +127,9 @@ test('the generated API reference is one group in the Promptless for Docs nav', 
 test('pages outside the nav still belong to a topic or are excluded from topics', () => {
   const { topics: topicRoutes, exclude } = docsSidebarTopicsOptions;
   for (const page of pages) {
-    if (page.draft || navSlugs.includes(page.slug)) continue;
+    // Drafts too: `npm run dev` renders them, and starlight-sidebar-topics
+    // fails on a page with no topic.
+    if (navSlugs.includes(page.slug)) continue;
     const route = `/${page.slug}`;
     const topic = topicOf(page.slug);
     if (topic === 'for_docs') {

@@ -10,7 +10,10 @@
  */
 import { pageKey } from '../../packages/starlight-signed-in/src/paths.js';
 
-/** Retired paths, without a trailing slash. Every one also needs a `config.matcher` entry in middleware.ts. */
+/**
+ * Retired paths, without a trailing slash. A path outside `/docs/` also needs
+ * a `config.matcher` entry in middleware.ts.
+ */
 export const RETIRED_ROUTES: readonly string[] = [
   // The October 2026 referral offer, and the short links that pointed to it.
   '/docs/for-docs/referral-program',
@@ -44,7 +47,7 @@ const GONE_HTML = `<!doctype html>
 <main>
 <h1>This page was removed</h1>
 <p>The page at this address was retired and has no replacement.</p>
-<p><a href="/docs">Go to the Promptless documentation</a></p>
+<p><a href="/docs/for-docs/start-here/welcome">Go to the Promptless documentation</a></p>
 </main>
 </body>
 </html>

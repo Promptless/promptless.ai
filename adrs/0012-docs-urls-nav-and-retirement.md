@@ -99,6 +99,9 @@ and a unit test can check the list against the pages on disk.
   feed the same exclusion points as signed-in pages, and both come from page
   frontmatter, not from a hand-kept list.
 - A retired page isn't built, so no index has it.
+- The docs MCP server marks a hidden page `signed-in`, so anonymous callers
+  never get it. Today every MCP caller is anonymous. If the server starts
+  accepting signed-in callers, hidden pages need their own exclusion there.
 
 ### What this supersedes
 
