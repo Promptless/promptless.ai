@@ -217,7 +217,7 @@ export default defineConfig({
       routeMiddleware: './src/starlightRouteData.ts',
       titleDelimiter: '|',
       markdown: {
-        processedDirs: ['./src/content/blog', './src/content/changelog', './src/content/website'],
+        processedDirs: ['./src/content/blog', './src/content/changelog', './src/content/customers', './src/content/website'],
       },
       editLink: {
         baseUrl: 'https://github.com/Promptless/promptless.ai/tree/main',

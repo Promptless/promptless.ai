@@ -35,7 +35,8 @@ changes. When the PR changes the gates themselves (Vale rules, manni config,
 templates, schemas, terms, these scripts or the manni pin), they run on every
 page, because a rule change can break pages nobody edited. --all checks every
 page. Pages are the files in manni.config.yaml's collections, except term
-pages. Vale runs only on pages under src/content/docs, its configured scope.
+pages. Vale runs only on pages under VALE_ROOTS (src/content/docs and the
+customer case studies), its configured scope in .vale.ini.
 """
 import glob
 import json
@@ -52,6 +53,8 @@ import style_test  # noqa: E402  (same folder)
 
 CHECKS = ('structure', 'vale', 'style', 'gate', 'terms')
 BACKLOG = os.path.join('scripts', 'docs-quality', 'backlog.yaml')
+# The pages Vale checks: the docs and the customer case studies (.vale.ini).
+VALE_ROOTS = ('src/content/docs/', 'src/content/customers/')
 GATE_PATHS = ('.vale.ini', 'vale/', 'manni.config.yaml', 'templates/', 'schemas/',
               'scripts/docs-quality/', 'terms/', 'package.json', 'package-lock.json')
 HEADER = """\
@@ -136,7 +139,7 @@ def run_structure(pages):
 
 
 def run_vale(pages):
-    pages = [p for p in pages if p.startswith('src/content/docs/')]
+    pages = [p for p in pages if p.startswith(VALE_ROOTS)]
     if not pages:
         return {}
     res = subprocess.run(['vale', '--output=JSON', '--minAlertLevel=error', *pages],
@@ -260,7 +263,7 @@ def main(argv):
 
     backlog = load_backlog()
     blocking, advisory, stale = [], [], []
-    vale_scope = {p for p in scope if p.startswith('src/content/docs/')}
+    vale_scope = {p for p in scope if p.startswith(VALE_ROOTS)}
     for p in scope:
         key = pages[p]
         listed = backlog.get(key, set())

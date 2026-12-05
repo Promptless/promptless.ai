@@ -1,4 +1,4 @@
-export type ContentType = 'docs' | 'blog' | 'changelog';
+export type ContentType = 'docs' | 'blog' | 'changelog' | 'customers';
 
 export interface RouteManifestEntry {
   sourcePath: string;

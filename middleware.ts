@@ -20,10 +20,10 @@ import { signedInPaths } from './signed-in-paths.js';
 import { goneResponse, isRetiredPath } from './src/lib/retired-routes.js';
 
 /** Pages with a `.md` twin, beyond the sections below. Paths have no trailing slash. */
-export const MARKDOWN_PAGES = new Set(['/', '/demo', '/pricing', '/free-tools', '/agent-score', '/docs', '/blog', '/changelog']);
+export const MARKDOWN_PAGES = new Set(['/', '/demo', '/pricing', '/free-tools', '/agent-score', '/docs', '/blog', '/changelog', '/customers']);
 
 /** Sections whose pages each have a `.md` twin. */
-export const MARKDOWN_SECTIONS = ['/free-tools/', '/agent-score/', '/docs/', '/blog/', '/changelog/'];
+export const MARKDOWN_SECTIONS = ['/free-tools/', '/agent-score/', '/docs/', '/blog/', '/changelog/', '/customers/'];
 
 /**
  * The `.md` twin to serve for a request that accepts Markdown, or `undefined`
@@ -86,6 +86,7 @@ export const config = {
     '/docs/:path*',
     '/blog/:path*',
     '/changelog/:path*',
+    '/customers/:path*',
     // Retired short links outside the sections above (src/lib/retired-routes.ts).
     // `(.*)` covers the trailing slash, `index.html`, `.html`, and `.md` forms.
     // Retired pages under /docs/ are covered by '/docs/:path*'.
