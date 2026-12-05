@@ -26,5 +26,5 @@ scope-note: >-
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/work-the-queue/reviewing-prs.mdx
+- src/content/docs/docs/for-docs/review/docs-prs.mdx
 ---

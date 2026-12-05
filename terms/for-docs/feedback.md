@@ -15,5 +15,5 @@ related-terms:
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/work-the-queue/giving-feedback.mdx
+- src/content/docs/docs/for-docs/review/feedback.mdx
 ---

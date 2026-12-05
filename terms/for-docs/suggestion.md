@@ -32,5 +32,5 @@ scope-note: >-
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/work-the-queue/
+- src/content/docs/docs/for-docs/review/
 ---
