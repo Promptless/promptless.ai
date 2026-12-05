@@ -171,7 +171,7 @@ test('/customers lists the case studies, and each story shows its dates, twin an
   const storyHtml = await story.text();
   assert.match(storyHtml, /<h1[^>]*>\s*How Vellum uses Promptless/);
   assert.match(storyHtml, /Published July 14, 2025 · Figures as of June 27, 2025/);
-  assert.equal((storyHtml.match(/href="\/customers">← All case studies<\/a>/g) ?? []).length, 2);
+  assert.equal((storyHtml.match(/href="\/customers"[^>]*>← All case studies<\/a>/g) ?? []).length, 2);
   assert.match(storyHtml, /<meta property="og:image" content="https:\/\/promptless\.ai\/og\/customers\/vellum\.png\?v=[a-f0-9]{16}"/i);
 
   // The homepage's Case studies section links each story.
@@ -461,16 +461,23 @@ test('the frozen pre-split route inventory redirects once to successful canonica
 
   const excluded = new Set(legacyRoutes.markdownAndOpenGraphExcluded);
   const cases: Array<{ source: string; destination: string }> = [];
+  // A page that moved again after the product split (ADR adrs/0012) is still
+  // one hop away: the frozen route goes where the moved page's own redirect points.
+  const movedTo = new Map(
+    (
+      JSON.parse(readFileSync(path.join(REPO_ROOT, 'src', 'lib', 'generated', 'redirects.json'), 'utf8')) as {
+        redirects: Array<{ source: string; destination: string }>;
+      }
+    ).redirects.map(({ source, destination }) => [source, destination]),
+  );
+  const current = (route: string) => movedTo.get(route) ?? route;
 
   for (const source of legacyRoutes.forDocsHtml) {
-    const destination = `/docs/for-docs${source.slice('/docs'.length)}`;
-    cases.push({ source, destination });
+    const productPath = `/docs/for-docs${source.slice('/docs'.length)}`;
+    cases.push({ source, destination: current(productPath) });
     if (!excluded.has(source)) {
-      cases.push({ source: `${source}.md`, destination: `${destination}.md` });
-      cases.push({
-        source: `/og${source}.png`,
-        destination: `/og/docs/for-docs${source.slice('/docs'.length)}.png`,
-      });
+      cases.push({ source: `${source}.md`, destination: current(`${productPath}.md`) });
+      cases.push({ source: `/og${source}.png`, destination: current(`/og${productPath}.png`) });
     }
   }
 
