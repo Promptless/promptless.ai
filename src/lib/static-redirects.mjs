@@ -30,9 +30,9 @@ export const STATIC_REDIRECTS = {
   '/site': '/#demo',
   '/site/demo': '/#demo',
   '/video-demo': '/#demo',
-  '/blog/customer-stories-vellum': '/blog/customer-stories/vellum',
+  '/blog/customer-stories-vellum': '/customers/vellum',
   '/use-cases': '/',
-  '/faq': '/docs/for-docs/reference/faq',
+  '/faq': '/docs/for-docs/start-here',
   // The dynamic source/destination pair is supported by Astro. The Vercel
   // adapter's generated regex is made trailing-slash-tolerant after build so
   // the previously published /api/.../ URLs remain one-hop redirects too.
