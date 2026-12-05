@@ -1,0 +1,127 @@
+---
+title: Self-hosted Promptless for Docs requirements and sizing
+description: Check the AWS, Kubernetes, database, model, GitHub and sign-in requirements for self-hosted Promptless for Docs, and the size of the reference cluster.
+id: for-docs-self-hosting-requirements-and-sizing
+slug: docs/for-docs/self-hosting/requirements-and-sizing
+type: reference
+action: appraise
+tags:
+  - self-hosting
+  - reference
+keywords:
+  - self-hosted Promptless requirements
+  - self-hosting prerequisites
+  - sizing
+  - EKS node groups
+  - PostgreSQL 17
+  - Amazon Bedrock inference profiles
+  - Clerk Organizations
+  - resource requests
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: check what a self-hosted Promptless for Docs installation needs from AWS, Kubernetes, PostgreSQL, Amazon Bedrock, GitHub, Clerk and the platform team, and how large the reference cluster is
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+  - cloud:aws
+concepts:
+  - self-hosting
+  - kubernetes
+  - postgresql
+next-steps:
+  - for-docs-self-hosting-prepare-aws
+related-pages:
+  - for-docs-security-self-hosting
+  - for-docs-self-hosting-configuration-reference
+risks:
+  - read-only
+sample-questions:
+  - What do we need before installing self-hosted Promptless for Docs?
+  - How large a cluster does self-hosted Promptless for Docs need?
+  - Which PostgreSQL version does self-hosted Promptless for Docs need?
+  - Which models does self-hosted Promptless for Docs call through Amazon Bedrock?
+  - Can self-hosted Promptless for Docs run on our existing EKS cluster?
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Self-hosted Promptless for Docs runs on Amazon EKS in your AWS account. This page lists what your platform team provides before the first install, and the names Promptless needs to build your release. It also gives the size of the cluster that the release kit creates, so you can plan the request with your platform team. For how the parts fit together, see [How self-hosted Promptless for Docs works](/docs/for-docs/self-hosting/overview).
+
+<Aside type="note" title="Pilot">
+  Self-hosted Promptless for Docs is in a pilot for Enterprise customers that Promptless approves. [Contact us](mailto\:hello@gopromptless.ai) to request access.
+</Aside>
+
+## Requirements
+
+| Area           | What you need                                                                                                                                                                                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AWS            | An AWS account and Region for the installation, with permission to create VPC, EKS, IAM, RDS, S3, ECR, ACM, CloudFormation, and load balancer resources                                                                                                           |
+| Kubernetes     | Amazon EKS with private nodes, an IAM OIDC provider, and the AWS Load Balancer Controller. Agent Jobs need their own node group with the label and taint `workload=job-runners`. |
+| Pod security   | Agent Jobs run containers as root, so the namespace can't enforce the Pod Security Standards `baseline` or `restricted` profile                                                                                                                                  |
+| Database       | A dedicated PostgreSQL 17 database, the version the pilot was tested on, with storage encryption and the `pgcrypto` and `pg_stat_statements` extensions. The server preloads `pg_stat_statements`. |
+| Models         | Amazon Bedrock access to Claude Opus, Sonnet, and Haiku through the cross-Region inference profiles that the release uses. The [configuration reference](/docs/for-docs/self-hosting/configuration-reference#settings-the-chart-fixes) lists their IDs.           |
+| Source control | A GitHub.com organization whose owner can register a GitHub App and install it on your source, docs, and Knowledge Base repositories. The Knowledge Base repository is private and has a `main` branch. |
+| Sign-in        | A Clerk application with Organizations turned on                                                                                                                                                                                                                  |
+| Network        | A public HTTPS hostname for webhooks. Dashboard and API hostnames that accept only your users' individual IPv4 addresses, because the chart doesn't accept address ranges. |
+| People         | A platform engineer who operates Kubernetes, Helm, AWS IAM, and PostgreSQL                                                                                                                                                                                        |
+
+## Names to choose before you request a release
+
+Promptless builds your dashboard image for your hostnames and Clerk application. Choose these before you request a release:
+
+| Name                     | Why Promptless needs it                                                  |
+| ------------------------ | ------------------------------------------------------------------------ |
+| Dashboard hostname       | Built into the dashboard image                                           |
+| API hostname             | Built into the dashboard image                                           |
+| Clerk publishable key    | Built into the dashboard image                                           |
+| AWS account ID           | Identifies the account that downloads the release                        |
+| Importer IAM role ARN    | The only role that can assume the download role Promptless creates       |
+
+A change to the dashboard hostname, the API hostname, or the Clerk application needs a new dashboard build from Promptless. You also choose a webhook hostname, a namespace, and an S3 bucket prefix, which stay inside your account.
+
+## Reference cluster
+
+The release kit's eksctl configuration creates a dedicated VPC with one NAT gateway. Its EKS cluster has these managed node groups on private subnets:
+
+| Node group    | Instance type | Nodes                                   | Disk   | Runs                                                                    |
+| ------------- | ------------- | --------------------------------------- | ------ | ----------------------------------------------------------------------- |
+| `system`      | `m5.large`    | 2, scaling between 1 and 2              | Default | The runtime, the dashboard, the migration Job, and the maintenance CronJobs |
+| `job-runners` | `m5.xlarge`   | 1, scaling between 0 and 3              | 80 GiB | Agent Jobs only. Nodes carry the `workload=job-runners:NoSchedule` taint. |
+
+Both node groups turn off IMDSv1 and block pod access to the instance metadata service. The runtime schedules agent Jobs onto the runner node group by its label. To use your own cluster, give it a runner node group with the same label and taint.
+
+Throughput figures for the reference cluster, such as docs PRs per node, aren't published. To size a larger installation, [contact Promptless](/docs/for-docs/start-here/get-support).
+
+## Workload resources
+
+The chart and the runtime request these resources for each workload:
+
+| Workload                                         | CPU request | Memory request | Limits                |
+| ------------------------------------------------ | ----------- | -------------- | --------------------- |
+| Runtime container, in the `docs` Deployment       | 200m        | 512 MiB        | None                  |
+| Dashboard container                              | 100m        | 256 MiB        | None                  |
+| Each maintenance CronJob pod                     | 350m        | 256 MiB        | 500m CPU              |
+| Agent Job supervisor container                   | 100m        | 1 GiB          | 1 CPU and 2 GiB       |
+| Agent Job executor sidecar                       | 150m        | 1 GiB          | 1 CPU and 6 GiB       |
+| Other Jobs, such as Git trigger backfill Jobs    | 250m        | 2 GiB          | 1 CPU and 8 GiB       |
+
+An agent Job stops after 6 hours. Agent Jobs keep working copies of repositories on the runner node's disk while they run.
+
+## Operator tools
+
+The platform engineer runs the installation from a machine with these tools:
+
+- AWS CLI v2, eksctl, kubectl, and Helm
+- crane and yq v4, to copy and retarget the release images
+- The PostgreSQL client tools: `psql`, plus `pg_dump` and `pg_restore` for recovery drills
+- jq, curl, `shasum`, OpenSSL, and Python 3.10 or later
+- Docker, to read the schema heads of a new runtime image before an upgrade
+
+## See also
+
+- [How self-hosted Promptless for Docs works](/docs/for-docs/self-hosting/overview), for the architecture and the services the installation contacts
+- [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws), to request a release and provision these resources
+- [Self-hosted Promptless for Docs configuration reference](/docs/for-docs/self-hosting/configuration-reference), for every Helm value, Secret key, and network endpoint
