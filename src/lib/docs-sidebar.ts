@@ -196,14 +196,6 @@ function forDocsAutomate(apiReference: SidebarItem[]): SidebarItem {
   ]);
 }
 
-// What's left of the old Work the queue block: the rebase's automation stage
-// merges the Claude and ChatGPT pages into the MCP page.
-const forDocsWorkTheQueue = group('Work the queue', [
-  { slug: 'docs/for-docs/work-the-queue/claude-and-chatgpt' },
-  { slug: 'docs/for-docs/work-the-queue/claude' },
-  { slug: 'docs/for-docs/work-the-queue/chatgpt' },
-]);
-
 const forDocsGetTheMostOut = group('Get the most out of it', [
   { label: 'Keep screenshots current', slug: 'docs/for-docs/get-the-most-out/screenshots' },
   { label: 'Pay down docs debt', slug: 'docs/for-docs/get-the-most-out/pay-down-docs-debt' },
@@ -267,7 +259,6 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
     forDocsReview,
     forDocsTeach,
     forDocsAutomate(apiReference),
-    forDocsWorkTheQueue,
     forDocsGetTheMostOut,
     forDocsAudit,
     forDocsMigrate,
