@@ -58,6 +58,19 @@ export function changelogProductOfRoute(routePath: string): ChangelogProduct {
   return changelogProductOf(routePath.replace(/^\/changelog\//, ''));
 }
 
+/**
+ * The browser title of a changelog month page, from the default Starlight
+ * title (such as "October 2026 | Promptless Documentation"). PIG months add
+ * the changelog's name after the month ("October 2026: PIG changelog | …"),
+ * so search results and tabs can tell them from the Promptless for Docs month
+ * of the same name. The page heading stays the month alone.
+ */
+export function changelogMonthBrowserTitle(routePath: string, monthTitle: string, defaultTitle: string): string {
+  const product = changelogProductOfRoute(routePath);
+  if (product.id !== 'pig' || !defaultTitle.startsWith(monthTitle)) return defaultTitle;
+  return `${monthTitle}: ${product.title}${defaultTitle.slice(monthTitle.length)}`;
+}
+
 /** The month part of a collection id or route, such as `october-2026`. */
 export function changelogMonthOf(entryIdOrRoute: string): string {
   return entryIdOrRoute.replace(/^\/changelog\//, '').split('/').slice(1).join('/');

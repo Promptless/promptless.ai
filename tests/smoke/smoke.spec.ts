@@ -157,6 +157,12 @@ test('blog and changelog detail pages include top and bottom canonical back link
   assert.match(pigHtml, /href="\/changelog\/for-docs\/october-2026">Promptless for Docs changelog<\/a>/);
   const forDocsHtml = await (await fetch(`${preview.baseUrl}/changelog/for-docs/october-2026`)).text();
   assert.match(forDocsHtml, /href="\/changelog\/pig\/october-2026">PIG changelog<\/a>/);
+
+  // A PIG month names its changelog in the browser title, and keeps the month
+  // alone as its heading. The Promptless for Docs month keeps its title.
+  assert.match(pigHtml, /<title>October 2026: PIG changelog \| [^<]+<\/title>/);
+  assert.match(pigHtml, /<h1[^>]*>\s*October 2026\s*<\/h1>/);
+  assert.match(forDocsHtml, /<title>October 2026 \| [^<]+<\/title>/);
 });
 
 test('/customers lists the case studies, and each story shows its dates, twin and card', async () => {
