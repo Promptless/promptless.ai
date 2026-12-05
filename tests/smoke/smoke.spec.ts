@@ -137,6 +137,27 @@ test('/blog and /changelog are browsable canonical index pages', async () => {
   }
 });
 
+test('the changelog index and each product listing have a Markdown twin', async () => {
+  const index = await fetch(`${preview.baseUrl}/changelog.md`);
+  assert.equal(index.status, 200, '/changelog.md should exist.');
+  assert.match(index.headers.get('content-type') ?? '', /text\/markdown/);
+  const indexText = await index.text();
+  assert.match(indexText, /^# Changelog$/m);
+  assert.match(indexText, /\[Promptless for Docs changelog\]\(https:\/\/promptless\.ai\/changelog\/for-docs\.md\)/);
+  assert.match(indexText, /\[PIG changelog\]\(https:\/\/promptless\.ai\/changelog\/pig\.md\)/);
+
+  for (const [path, title, month] of [
+    ['/changelog/for-docs.md', 'Promptless for Docs changelog', '/changelog/for-docs/october-2026.md'],
+    ['/changelog/pig.md', 'PIG changelog', '/changelog/pig/october-2026.md'],
+  ]) {
+    const response = await fetch(`${preview.baseUrl}${path}`);
+    assert.equal(response.status, 200, `${path} should exist.`);
+    const text = await response.text();
+    assert.match(text, new RegExp(`^# ${title}$`, 'm'));
+    assert.ok(text.includes(`(https://promptless.ai${month})`), `${path} should list ${month}.`);
+  }
+});
+
 test('blog and changelog detail pages include top and bottom canonical back links', async () => {
   const blogResponse = await fetch(`${preview.baseUrl}/blog/technical/i-must-scream`);
   assert.equal(blogResponse.status, 200);
