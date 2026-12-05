@@ -43,6 +43,7 @@ sample-questions:
   - When does Promptless mark a PIG analyzer as stale?
   - Which identifiers should I correlate in PIG analyzer logs?
   - What should I check when a host checks in but traces do not arrive?
+  - Why does my PIGDeployment report AnalysisNotAllowed?
 sidebar:
   hidden: false
   order: 9
@@ -50,7 +51,7 @@ sidebar:
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Use this page to find the first PIG stage that stops making progress, and fix that stage without losing trace data. PIG runs as a flow: hosts upload sessions, the analyzer stores traces, analysis completes, and findings and status synchronize to the Promptless Dashboard. A healthy pod covers only part of that flow.
+Use this page to find the first Promptless Instruction Governance (PIG) stage that stops making progress, and fix that stage without losing trace data. PIG runs as a flow: hosts upload sessions, the analyzer stores traces, analysis completes, and findings and status synchronize to the Promptless dashboard. A healthy pod covers only part of that flow.
 
 Check the stages in order. The first stage without recent progress tells you which symptom to follow:
 
@@ -72,7 +73,7 @@ kubectl --namespace pig logs deployment/acme-analyzer --since=1h
 ```
 
 <Aside type="caution" title="Keep trace data while you recover">
-  Don't clear host collection state, delete traces, or reset database tables to force a retry. A restart can rebuild the analyzer's disposable repository mirror; keep the same registered deployment identity, PostgreSQL database, and trace prefix.
+  Don't clear host collection state, delete traces, or reset database tables to force a retry. A restart can rebuild the analyzer's disposable repository mirror. Keep the same registered deployment identity, PostgreSQL database, and trace prefix.
 </Aside>
 
 ## Symptom: A host can't enroll or upload
@@ -119,7 +120,7 @@ The analyzer retries a pending or failed canonical write in the background, with
 
 ### Cause: A database or object-storage check fails
 
-The analyzer's readiness endpoint, `/readyz`, gates upload and analysis traffic on recent database and object-storage checks. When a check fails, the analyzer becomes unready but stays live. The supervisor and the manual worker chart both set the analyzer's Kubernetes readiness probe to `/readyz`. The Service and the collector Ingress then stop sending traffic to the pod until storage recovers. The collector Ingress exposes `/healthz` for load-balancer health checks; `/readyz` stays inside the cluster.
+The analyzer's readiness endpoint, `/readyz`, gates upload and analysis traffic on recent database and object-storage checks. When a check fails, the analyzer becomes unready but stays live. The supervisor and the manual worker chart both set the analyzer's Kubernetes readiness probe to `/readyz`. The Service and the collector Ingress then stop sending traffic to the pod until storage recovers. The collector Ingress exposes `/healthz` for load-balancer health checks, and `/readyz` stays inside the cluster.
 
 ### Solution: Restore storage access
 
@@ -209,6 +210,39 @@ Promptless marks a healthy analyzer stale when 15 minutes pass without a check-i
 
 A run that completes with zero findings has nothing new to project, so no issue appears in the Dashboard. Check the run and deployment status before treating a missing issue as a failure.
 
+## Symptom: Acceptance doesn't pass
+
+### Cause: Analysis is off, or no instruction repository is selected
+
+On PIG 0.3.7 or later, the `Acceptance` condition reports reason `AnalysisNotAllowed` when **Trace analyzer** is **Off** for the analyzer or no instruction repository is selected. Deployment checks pass in this state, so the deployment can still report `Ready=True`.
+
+### Solution: Select a repository and turn analysis on
+
+<Steps>
+  1. Read the acceptance reason:
+
+     ```bash
+     kubectl get pigdeployment acme --namespace pig \
+       -o jsonpath='{.status.conditions[?(@.type=="Acceptance")].reason}{"\n"}'
+     ```
+
+  2. On the [Workers settings page](https://app.gopromptless.ai/pig/settings/workers), select at least one instruction repository and set **Trace analyzer** to **On**.
+
+  3. Wait for the next acceptance check. With analysis off, the supervisor checks hourly.
+</Steps>
+
+### Cause: No session has passed every check yet
+
+The reason `AwaitingCanonicalAcceptance` means no session has completed the end-to-end checks yet, or the last check ended without a reason.
+
+### Solution: Verify one session end to end
+
+<Steps>
+  1. Run one session on an enrolled host, and wait for its analysis to succeed.
+
+  2. Follow [Verify your analyzer deployment](/docs/governance/deploy/verify) to find the first check that fails.
+</Steps>
+
 ## Symptom: An upgrade is blocked or fails
 
 ### Cause: The supervisor blocked or failed the release transition
@@ -249,7 +283,7 @@ These names assume the release replacement is complete. For an existing installa
 
 ## For more information
 
-- [Manage updates and recovery](/docs/governance/deploy/updates-and-recovery) covers the supervisor's pause, blocked-upgrade, and recovery behavior. For Helm-managed releases, coordinate restoration and any compatible application rollback with Promptless.
+- [Manage analyzer updates and recovery](/docs/governance/deploy/updates-and-recovery) covers the supervisor's pause, blocked-upgrade, and recovery behavior. For Helm-managed releases, coordinate restoration and any compatible application rollback with Promptless.
 - Keep PostgreSQL backups and object-storage retention and version recovery under your organization's recovery policy. Rehearse restoring them as a consistent set: restoring only the database or only the objects can leave records and content out of sync.
 - The [manual Helm reference](/docs/governance/deploy/manual-helm-reference#datadog-tracing-values) lists the worker chart's optional Datadog tracing and Sentry error-reporting values. These chart values aren't `PIGDeployment` fields.
 - When you contact Promptless support, include the PIG release, the time window, and the analysis log identifiers `analysis_run_id`, `trace_record_id`, `analyzer_version`, and `repository_sha`. Each run's final log entry also includes `successful_finding_write_count`, and a failed run's entry includes `failure_category`.
