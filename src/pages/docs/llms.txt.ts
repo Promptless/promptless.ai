@@ -21,7 +21,7 @@ function sectionsFor(entries: RouteManifestEntry[]): LlmsSection[] {
 
 export const GET: APIRoute = async ({ site }) => {
   const docs = visibleRoutes('docs');
-  // Promptless for Docs sections first, then Promptless for Agent Instructions.
+  // Promptless for Docs sections first, then Promptless Instruction Governance.
   const forDocs = docs.filter((entry) => !entry.routePath.startsWith(AGENT_INSTRUCTIONS_PREFIX));
   const agentInstructions = docs.filter((entry) => entry.routePath.startsWith(AGENT_INSTRUCTIONS_PREFIX));
   const sections = [...sectionsFor(forDocs), ...sectionsFor(agentInstructions)];
@@ -30,7 +30,7 @@ export const GET: APIRoute = async ({ site }) => {
     {
       title: 'Promptless documentation',
       blurb:
-        'Every page of the Promptless documentation, Promptless for Docs and Promptless for Agent Instructions, with its markdown twin.',
+        'Every page of the Promptless documentation, Promptless for Docs and Promptless Instruction Governance, with its markdown twin.',
       note: NOTE,
       sections,
     },
