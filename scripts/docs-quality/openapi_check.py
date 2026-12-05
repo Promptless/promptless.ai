@@ -19,7 +19,7 @@ product repository can fix the spec (ADR 0013).
       and rate limits, and `servers` gives the base URL.
 
 Each finding names the generated page it affects: the overview page for S4,
-and /docs/for-docs/api/operations/<operationid> for the rest.
+and /docs/for-docs/automate/api/operations/<operationid> for the rest.
 """
 import json
 import re
@@ -32,7 +32,7 @@ fmt = sys.argv[sys.argv.index('--format') + 1] if '--format' in sys.argv else 't
 spec = yaml.safe_load(open(spec_path))
 schemas = (spec.get('components') or {}).get('schemas') or {}
 findings = []
-OVERVIEW = '/docs/for-docs/api'
+OVERVIEW = '/docs/for-docs/automate/api'
 
 
 def resolve(s, depth=0):
@@ -63,7 +63,7 @@ for path, ops in (spec.get('paths') or {}).items():
             continue
         operations += 1
         oid = op.get('operationId') or f'{method} {path}'
-        page = f'/docs/for-docs/api/operations/{oid.lower()}'
+        page = f'/docs/for-docs/automate/api/operations/{oid.lower()}'
         name = f'{method.upper()} {path}'
         missing = [k for k in ('summary', 'description', 'operationId', 'tags') if not op.get(k)]
         if missing:

@@ -50,7 +50,7 @@ and a unit test can check the list against the pages on disk.
 - Protected URLs, the ones the product or its agents link to, keep their URL
   unless the rebase plan moves them. A protected URL that moves gets a one-hop
   redirect, and the product link goes to the product team to update.
-- A page's file path under `src/content/docs/` matches its URL, with one
+- A built page's file path under `src/content/docs/` matches its URL, with one
   exception. The MCP tools reference serves at
   `/docs/for-docs/automate/mcp-tools` through its frontmatter `slug`, but its
   file stays at `src/content/docs/docs/for-docs/reference/mcp-tools.mdx`.
@@ -58,7 +58,7 @@ and a unit test can check the list against the pages on disk.
   that exact path, so moving the file would break the job. The nav, the
   redirect rules, the route manifest, the `.md` twin and the social card all
   key on the slug, so they follow the URL. `tests/unit/docs-sidebar.spec.ts`
-  fails when another page's path and slug differ. To end the exception, move
+  lists the exceptions and fails when another page's path and slug differ. To end the exception, move
   the file in the same change as the refresh job's path.
 
 ### Redirects

@@ -39,6 +39,7 @@ const TWIN_EXCEPTIONS: Record<string, string> = {
   '/docs/for-docs/audit/docs-evals': 'Removed before the twin rule; has a .md twin only.',
   '/docs/for-docs/security/sso': 'Never a page on this site: a guessed short URL with search traffic.',
   '/docs/for-docs/security/trust-and-data-model': 'Never a page on this site: a guessed URL with search traffic.',
+  '/docs/for-docs/connect/triggers/teammate-mcp': 'A signed-in page (ADR 0011): the build makes no .md twin or social card for it.',
 };
 
 function markdownFiles(dir: string): string[] {
@@ -68,7 +69,7 @@ for (const file of markdownFiles(path.join(repoRoot, 'src/content/docs'))) {
 const pathOf = (destination: string) => destination.replace(/[#?].*$/, '').replace(/(.)\/$/, '$1');
 const isExternal = (destination: string) => /^[a-z][a-z\d+.-]*:/i.test(destination);
 // starlight-openapi generates these pages from public/openapi/api-triggers.yaml.
-const isGeneratedApiPath = (route: string) => route === '/docs/for-docs/api' || route.startsWith('/docs/for-docs/api/');
+const isGeneratedApiPath = (route: string) => route === '/docs/for-docs/automate/api' || route.startsWith('/docs/for-docs/automate/api/');
 
 test('every redirect is one hop: no destination is also a source', () => {
   const sources = new Set(allRedirects.map(({ source }) => pathOf(source)));
