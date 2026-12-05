@@ -27,12 +27,22 @@ collections:
       # its entry.
       - file: ./docs.metadata.yaml
         join: id
+  # CHANGELOG COLLECTION: added by the changelog move in this same stack (it
+  # moves the months and wires the collection, the promptless:changelog:1.0
+  # override below, and the changelog path in .github/workflows/manni.yml).
+  # Leave this marker until then.
+  # CASE-STUDY COLLECTION: a later stage adds the customer stories collection
+  # and routes it to promptless:case-study:1.0 (schemas/meta/) the same way.
 
 meta:
   # Judge pages by exactly this set, in order, rather than manni's built-in
   # default set (which adds google:okf, passo-uno:seven-action, and the
   # evals, graph, and citations vocabularies).
   defaults: false
+  # Local schemas, each named by its $id: promptless:docs:1.0,
+  # promptless:changelog:1.0 and promptless:case-study:1.0.
+  register:
+    - ./schemas/meta
   schemas:
     # 1. Starlight's frontmatter contract, built into manni. Requires `title`
     #    and checks the form of every other Starlight field that is present.
@@ -63,6 +73,17 @@ meta:
     #    default) or `signed-in`. Astro's docs schema rejects other values at
     #    build time too (src/content.config.ts).
     - ./schemas/access.schema.json
+    # 5. The Seven-Action `action` values (appraise, develop, explore,
+    #    practice, remember, troubleshoot, understand).
+    - passo-uno:seven-action:1.0
+    # 6. Promptless docs pages: `type` is one of how-to, concept, reference,
+    #    landing or troubleshooting, `action` is required, and `description`
+    #    is 160 characters or fewer. See adrs/0013-page-types-gates-and-term-base.md.
+    - promptless:docs:1.0
+  # Per-collection schema sets. The changelog move adds:
+  #   overrides:
+  #     - collection: changelog
+  #       schemas: [promptless:changelog:1.0]
 
   # Stewardship fields stamped from evidence instead of typed by hand, so they
   # cannot go stale quietly: `validate` fails when a stamp disagrees with git
@@ -76,22 +97,50 @@ meta:
     sources: [git, codeowners]
 
 lint:
-  # Each page routes to a structure template by its `type:` frontmatter. The
-  # built-in Good Docs Project templates (pinned at v1.6) serve how-to,
-  # tutorial, reference, concept, troubleshooting, release-notes, and readme.
-  # List them with `npx manni lint templates`; check routing with
-  # `npx manni lint structure --explain`. Reference:
-  # https://hawkeyexl.github.io/manni/lint/
-  #
-  # Map the page types manni ships no template for to the closest built-in
-  # shape, so those pages are linted rather than reported as unknown types.
-  types:
-    # Step-by-step task pages, like a how-to.
-    installation-guide: tgdp:how-to:1.6
-    quickstart: tgdp:how-to:1.6
-    # Lookup pages without a task, like a reference.
-    glossary: tgdp:reference:1.6
-    contact-support: tgdp:reference:1.6
+  # Each page routes to a structure template by its `type:` frontmatter.
+  # templates/lint/promptless.yaml claims how-to, concept, reference, landing,
+  # changelog and case-study, and wins over the built-ins of the same name.
+  # `troubleshooting` routes to manni's built-in tgdp:troubleshooting:1.6.
+  # Check routing with `npx manni lint structure --explain`. Reference:
+  # https://hawkeyexl.github.io/manni/lint/ and
+  # adrs/0013-page-types-gates-and-term-base.md.
+  templates:
+    - ./templates/lint/promptless.yaml
+  # Path-scoped variants that keep the sections some page sets must have.
+  # The first matching entry wins, and an override outranks the page's own
+  # `type`. When a page in one of these sets moves, update its glob here:
+  # scripts/docs-quality/gate_check.py fails on a glob that matches no page
+  # and on an overridden page whose type isn't the variant's base type.
+  overrides:
+    # Quickstarts: the how-to plus the quickstart rules.
+    - files: "src/content/docs/docs/for-docs/start-here/quickstart.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-quickstart
+    - files: "src/content/docs/docs/for-docs/start-here/open-source-quickstart.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-quickstart
+    - files: "src/content/docs/docs/governance/get-started/set-up-your-instruction-hub.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-quickstart
+    # Integration and context-source pages: the how-to plus a Permissions
+    # and data access table.
+    - files: "src/content/docs/docs/for-docs/reference/integrations/*.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-integration
+    - files: "src/content/docs/docs/for-docs/connect/context-sources/*.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-integration
+    # Security pages: the reference plus a Security documents paragraph that
+    # names the trust center. Single sign-on is a how-to, and the signed-in
+    # access test is a test page, so both route by their type.
+    - files: "src/content/docs/docs/for-docs/security/!(single-sign-on|signed-in-access-test).mdx"
+      template: ./templates/lint/promptless.yaml#reference-security
+    - files: "src/content/docs/docs/governance/start-here/trust-and-data-model.mdx"
+      template: ./templates/lint/promptless.yaml#reference-security
+    # Evaluation pages: the concept plus a comparison table, limits and next
+    # steps.
+    - files: "src/content/docs/docs/for-docs/start-here/run-a-pilot.mdx"
+      template: ./templates/lint/promptless.yaml#concept-evaluation
+    - files: "src/content/docs/docs/for-docs/migrate/choose-a-platform.mdx"
+      template: ./templates/lint/promptless.yaml#concept-evaluation
+    - files: "src/content/docs/docs/for-docs/starport/whats-included.mdx"
+      template: ./templates/lint/promptless.yaml#concept-evaluation
+  structure: {}
 
 a11y:
   # `manni a11y check` crawls a served build of the whole site (docs, blog,
