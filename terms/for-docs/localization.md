@@ -9,5 +9,5 @@ definition: >-
 project-subsets:
 - general
 sources:
-- src/content/docs/docs/for-docs/get-the-most-out/localization.mdx
+- src/content/docs/docs/for-docs/improve/localization.mdx
 ---
