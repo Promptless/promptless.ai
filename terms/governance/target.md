@@ -6,7 +6,7 @@ language: en
 label: target
 alt-labels:
 - targets
-definition: 'An agent format that the pig CLI builds plugins for: claude, codex, cursor or gemini.'
+definition: 'An agent format that the pig CLI builds plugins for: claude, codex, cursor, or gemini.'
 related-terms:
 - hub release
 - coding agent

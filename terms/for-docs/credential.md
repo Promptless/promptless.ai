@@ -5,7 +5,7 @@ id: credential
 language: en
 label: credential
 definition: >-
-  A value that proves identity to a service, such as an API key, an access token, a password or a service
+  A value that proves identity to a service, such as an API key, an access token, a password, or a service
   account key.
 narrower:
 - API key
