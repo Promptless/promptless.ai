@@ -75,6 +75,7 @@ const customers = defineCollection({
     type: z.literal('case-study'),
     action: z.literal('appraise'),
     customer: z.string(),
+    published: z.coerce.date(),
     highlights: z.array(z.object({ figure: z.string(), label: z.string() })).max(2).default([]),
     hidden: z.boolean().optional().default(false),
   }),

@@ -9,3 +9,8 @@ export const CUSTOMERS_PAGE = {
   intro:
     'Each case study tells how one team uses Promptless, in its own words where it published them.',
 } as const;
+
+/** "July 14, 2025" for a story's publication date. Dates are calendar days, so format in UTC. */
+export function formatStoryDate(date: Date): string {
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+}

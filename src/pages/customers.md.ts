@@ -9,7 +9,7 @@ export const prerender = true;
 export const GET: APIRoute = async ({ site }) => {
   if (!site) throw new Error('Markdown links require the Astro site URL.');
   const stories = (await getCollection('customers', ({ data }) => !data.hidden)).sort(
-    (a, b) => a.data.title.localeCompare(b.data.title),
+    (a, b) => b.data.published.getTime() - a.data.published.getTime(),
   );
   const lines = [
     `# ${CUSTOMERS_PAGE.title}`,
