@@ -256,7 +256,7 @@ async function processCustomersContent(): Promise<RouteManifestEntry[]> {
     try {
       const content = await readFile(filePath, 'utf8');
       const { data } = matter(content);
-      const fm = data as { title?: string; description?: string; published?: string | Date; hidden?: boolean };
+      const fm = data as { title?: string; description?: string; hidden?: boolean };
 
       if (!fm.title) {
         console.warn(`Skipping ${filePath}: missing title`);
@@ -265,7 +265,6 @@ async function processCustomersContent(): Promise<RouteManifestEntry[]> {
 
       const relativePath = path.relative(customersDir, filePath);
       const routeSlug = relativePath.replace(/\.mdx$/, '');
-      const published = fm.published instanceof Date ? fm.published.toISOString().slice(0, 10) : fm.published;
 
       entries.push({
         sourcePath: `src/content/customers/${relativePath}`,
@@ -273,11 +272,10 @@ async function processCustomersContent(): Promise<RouteManifestEntry[]> {
         routePath: `/customers/${routeSlug}`,
         title: fm.title,
         hidden: fm.hidden ?? false,
-        order: 999, // Case studies are sorted by publication date
+        order: 999, // Case studies carry no dates
         section: 'Case studies',
         tab: 'customers',
         ...(fm.description && { description: fm.description }),
-        ...(published && { date: published }),
       });
     } catch (err) {
       console.error(`Error processing ${filePath}:`, err);
