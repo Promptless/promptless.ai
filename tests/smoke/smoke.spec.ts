@@ -159,6 +159,42 @@ test('blog and changelog detail pages include top and bottom canonical back link
   assert.match(forDocsHtml, /href="\/changelog\/pig\/october-2026">PIG changelog<\/a>/);
 });
 
+test('/customers lists the case studies, and each story shows its publication date, twin and card, with no figures date', async () => {
+  const listing = await fetch(`${preview.baseUrl}/customers`);
+  assert.equal(listing.status, 200);
+  const listingHtml = await listing.text();
+  assert.match(listingHtml, /<h1[^>]*>\s*Case studies\s*<\/h1>/);
+  assert.match(listingHtml, /href="\/customers\/vellum"[^>]*data-track-action="read_customer_story"/);
+
+  const story = await fetch(`${preview.baseUrl}/customers/vellum`);
+  assert.equal(story.status, 200);
+  const storyHtml = await story.text();
+  assert.match(storyHtml, /<h1[^>]*>\s*How Vellum uses Promptless/);
+  assert.match(storyHtml, /Case study · Published July 14, 2025\s*</);
+  assert.doesNotMatch(storyHtml, /Figures as of/);
+  assert.equal((storyHtml.match(/href="\/customers"[^>]*>← All case studies<\/a>/g) ?? []).length, 2);
+  assert.match(storyHtml, /<meta property="og:image" content="https:\/\/promptless\.ai\/og\/customers\/vellum\.png\?v=[a-f0-9]{16}"/i);
+
+  // The homepage's Case studies section links each story.
+  const home = await (await fetch(`${preview.baseUrl}/`)).text();
+  assert.match(home, /href="\/customers\/vellum"[^>]*data-track-location="home_case_studies"/);
+
+  for (const route of ['/customers.md', '/customers/vellum.md']) {
+    const response = await fetch(`${preview.baseUrl}${route}`);
+    assert.equal(response.status, 200, `Expected ${route} to be available.`);
+    assert.match(response.headers.get('content-type') ?? '', /^text\/markdown\b/i);
+    const body = await response.text();
+    assert.match(body, /^# \S.+/m, `Expected ${route} to include a title.`);
+    assert.match(body, /^## \S.+/m, `Expected ${route} to include structured content.`);
+  }
+
+  for (const card of ['/og/customers.png', '/og/customers/vellum.png']) {
+    const response = await fetch(`${preview.baseUrl}${card}`);
+    assert.equal(response.status, 200, `Expected ${card} to exist.`);
+    assert.equal(response.headers.get('content-type'), 'image/png');
+  }
+});
+
 test('pages reference versioned pre-generated Open Graph images', async () => {
   const pricingResponse = await fetch(`${preview.baseUrl}/pricing`);
   assert.equal(pricingResponse.status, 200);
@@ -426,16 +462,23 @@ test('the frozen pre-split route inventory redirects once to successful canonica
 
   const excluded = new Set(legacyRoutes.markdownAndOpenGraphExcluded);
   const cases: Array<{ source: string; destination: string }> = [];
+  // A page that moved again after the product split (ADR adrs/0012) is still
+  // one hop away: the frozen route goes where the moved page's own redirect points.
+  const movedTo = new Map(
+    (
+      JSON.parse(readFileSync(path.join(REPO_ROOT, 'src', 'lib', 'generated', 'redirects.json'), 'utf8')) as {
+        redirects: Array<{ source: string; destination: string }>;
+      }
+    ).redirects.map(({ source, destination }) => [source, destination]),
+  );
+  const current = (route: string) => movedTo.get(route) ?? route;
 
   for (const source of legacyRoutes.forDocsHtml) {
-    const destination = `/docs/for-docs${source.slice('/docs'.length)}`;
-    cases.push({ source, destination });
+    const productPath = `/docs/for-docs${source.slice('/docs'.length)}`;
+    cases.push({ source, destination: current(productPath) });
     if (!excluded.has(source)) {
-      cases.push({ source: `${source}.md`, destination: `${destination}.md` });
-      cases.push({
-        source: `/og${source}.png`,
-        destination: `/og/docs/for-docs${source.slice('/docs'.length)}.png`,
-      });
+      cases.push({ source: `${source}.md`, destination: current(`${productPath}.md`) });
+      cases.push({ source: `/og${source}.png`, destination: current(`/og${productPath}.png`) });
     }
   }
 
@@ -568,7 +611,7 @@ test('website routes are canonicalized to /, /meet, and /pricing', async () => {
 
   // Alias → canonical destination (see the `redirects` map in astro.config.mjs;
   // /api-reference points at the API reference, not the homepage).
-  const aliases: Record<string, string> = { '/use-cases': '/', '/faq': '/docs/for-docs/reference/faq', '/api-reference': '/docs/for-docs/api/' };
+  const aliases: Record<string, string> = { '/use-cases': '/', '/faq': '/docs/for-docs/start-here', '/api-reference': '/docs/for-docs/api/' };
   for (const [alias, destination] of Object.entries(aliases)) {
     const aliasResponse = await fetch(`${preview.baseUrl}${alias}`, { redirect: 'manual' });
     if (aliasResponse.status >= 300 && aliasResponse.status < 400) {
@@ -1053,7 +1096,7 @@ test('website compatibility routes redirect to canonical destinations', async ()
     '/docs': '/docs/for-docs/start-here/welcome',
     '/oss': '/docs/for-docs/start-here/open-source-quickstart',
     '/use-cases': '/',
-    '/faq': '/docs/for-docs/reference/faq',
+    '/faq': '/docs/for-docs/start-here',
     '/api-reference': '/docs/for-docs/api/',
     '/page': '/',
     '/wtd': '/',

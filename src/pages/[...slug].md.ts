@@ -166,6 +166,15 @@ function contentPathFromRoute(route: RouteManifestEntry): string {
       `${route.routePath.replace(/^\/blog\//, '')}.mdx`,
     );
   }
+  if (route.contentType === 'customers') {
+    return path.join(
+      process.cwd(),
+      'src',
+      'content',
+      'customers',
+      `${route.routePath.replace(/^\/customers\//, '')}.mdx`,
+    );
+  }
   return path.join(
     process.cwd(),
     'src',

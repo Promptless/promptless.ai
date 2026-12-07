@@ -1,7 +1,7 @@
 /**
  * Generate route-manifest.json from content files.
  *
- * This script scans src/content/{docs,blog,changelog} directories,
+ * This script scans src/content/{docs,blog,changelog,customers} directories,
  * reads frontmatter from each .mdx file, and generates:
  *   - route-manifest.json, used by the [...slug].md.ts endpoint to serve
  *     markdown versions, by the llms.txt indexes, and by the OG cards.
@@ -247,6 +247,46 @@ async function processChangelogContent(): Promise<RouteManifestEntry[]> {
   return entries;
 }
 
+async function processCustomersContent(): Promise<RouteManifestEntry[]> {
+  const entries: RouteManifestEntry[] = [];
+  const customersDir = path.join(CONTENT_ROOT, 'customers');
+  const files = await getAllFiles(customersDir, '.mdx');
+
+  for (const filePath of files) {
+    try {
+      const content = await readFile(filePath, 'utf8');
+      const { data } = matter(content);
+      const fm = data as { title?: string; description?: string; published?: string | Date; hidden?: boolean };
+
+      if (!fm.title) {
+        console.warn(`Skipping ${filePath}: missing title`);
+        continue;
+      }
+
+      const relativePath = path.relative(customersDir, filePath);
+      const routeSlug = relativePath.replace(/\.mdx$/, '');
+      const published = fm.published instanceof Date ? fm.published.toISOString().slice(0, 10) : fm.published;
+
+      entries.push({
+        sourcePath: `src/content/customers/${relativePath}`,
+        contentType: 'customers' as ContentType,
+        routePath: `/customers/${routeSlug}`,
+        title: fm.title,
+        hidden: fm.hidden ?? false,
+        order: 999, // Case studies are sorted by publication date
+        section: 'Case studies',
+        tab: 'customers',
+        ...(fm.description && { description: fm.description }),
+        ...(published && { date: published }),
+      });
+    } catch (err) {
+      console.error(`Error processing ${filePath}:`, err);
+    }
+  }
+
+  return entries;
+}
+
 async function main() {
   if (writeManifest(SIGNED_IN_PATHS_FILE, signedInPaths)) {
     throw new Error(
@@ -257,19 +297,20 @@ async function main() {
 
   console.log('Generating route manifest...');
 
-  const [docsEntries, blogEntries, changelogEntries] = await Promise.all([
+  const [docsEntries, blogEntries, changelogEntries, customersEntries] = await Promise.all([
     processDocsContent(),
     processBlogContent(),
     processChangelogContent(),
+    processCustomersContent(),
   ]);
 
   // Sort all entries by order (for docs) and then alphabetically
-  const allEntries = [...docsEntries, ...blogEntries, ...changelogEntries];
+  const allEntries = [...docsEntries, ...blogEntries, ...changelogEntries, ...customersEntries];
 
   // Sort docs by order, then blog/changelog by date (newest first)
   allEntries.sort((a, b) => {
     // Group by content type first
-    const typeOrder: Record<ContentType, number> = { docs: 0, blog: 1, changelog: 2 };
+    const typeOrder: Record<ContentType, number> = { docs: 0, blog: 1, changelog: 2, customers: 3 };
     const typeCompare = typeOrder[a.contentType] - typeOrder[b.contentType];
     if (typeCompare !== 0) return typeCompare;
 
@@ -278,7 +319,7 @@ async function main() {
       return a.order - b.order;
     }
 
-    // Within blog/changelog, sort by date (newest first)
+    // Within blog, changelog and customers, sort by date (newest first)
     if (a.date && b.date) {
       return new Date(b.date).getTime() - new Date(a.date).getTime();
     }
@@ -297,6 +338,7 @@ async function main() {
   console.log(`  - Docs: ${docsEntries.length}`);
   console.log(`  - Blog: ${blogEntries.length}`);
   console.log(`  - Changelog: ${changelogEntries.length}`);
+  console.log(`  - Customers: ${customersEntries.length}`);
   console.log(`Output: ${OUTPUT_PATH}`);
 }
 

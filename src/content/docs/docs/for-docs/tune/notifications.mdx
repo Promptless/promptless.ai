@@ -55,7 +55,7 @@ sidebar:
   label: Notifications
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
 
 ## Overview
 
@@ -73,128 +73,119 @@ Promptless posts a notification to Slack or Microsoft Teams when a documentation
 
 ## Before you start
 
-- An admin role in your Promptless organization, to edit the [Configuration page](https://app.gopromptless.ai/configuration) and the Agent Knowledge Base.
+- The Admin role in your Promptless organization, to edit the [Configuration page](https://app.gopromptless.ai/configuration) and the Agent Knowledge Base.
 - [Slack](/docs/for-docs/connect/triggers/slack-messages#connect-slack) or [Microsoft Teams](/docs/for-docs/work-the-queue/reviewing-from-slack-and-teams#connect-microsoft-teams), connected to Promptless.
 
 ## Choose notification channels
 
-Set the default notification channel in the `policies` section on the [Configuration page](https://app.gopromptless.ai/configuration), and add rules that override it for specific doc collections or triggers:
+Notification channels live on the **Policies** tab of the [Configuration page](https://app.gopromptless.ai/configuration). The **Default** card sets the channels for every suggestion, and a rule overrides them for one trigger or doc collection. To set the default channels:
 
-```yaml
-policies:
-  default:
-    notification:
-      slack_channel: docs-updates
-      msteams_channel: "19:0a1b2c3d@thread.tacv2"
-  
-  rules:
-    - if:
-        doc_collection: acme/internal-docs
-      then:
-        notification:
-          slack_channel: internal-docs-team
-```
+<Steps>
+  1. On the [Configuration page](https://app.gopromptless.ai/configuration), open the **Policies** tab.
 
-Slack channel names don't need the `#` prefix. When a Slack channel is renamed, Promptless updates your configuration automatically. `slack_channel` and `msteams_channel` are independent, so a policy can notify Slack, Teams, both, or neither.
+  2. In the **Default** card, go to the **Notifications** group. If the card shows **Add notifications** instead, select it.
+
+  3. Under **Notifications**, set **Slack channel** to the channel your team watches.
+
+  4. **Optional:** Set **Microsoft Teams channel** to a Teams channel. See [Notify a Microsoft Teams channel](#notify-a-microsoft-teams-channel).
+
+  5. Select **Save policies**.
+</Steps>
+
+The Slack and Teams channels are independent, so suggestions can notify Slack, Teams, both, or neither. To send no Slack notifications by default, set **Slack channel** to **No Slack notifications**. When a Slack channel is renamed, Promptless updates your configuration automatically.
 
 <Aside type="note">
-  You can route notifications to any Slack channel by name, including one created after you connected Slack. Promptless resolves the channel when you save the configuration that routes to it. Mentioning `@Promptless` in a channel also adds that channel to the dashboard channel pickers. For a private channel, invite Promptless first by running `/invite @Promptless` in the channel.
+  The **Slack channel** list shows the Slack channels Promptless knows about. To add a missing channel, such as one created after you connected Slack, mention `@Promptless` in it. For a private channel, invite Promptless first by running `/invite @Promptless` in the channel.
 </Aside>
+
+### Route one collection or trigger to its own channel
+
+A rule sends the notifications for one doc collection or trigger to a different channel. For example, send suggestions for an internal doc collection to the team that owns it:
+
+<Steps>
+  1. On the **Policies** tab, select **Add a rule**. When the tab already lists rules, the button is **Add rule**.
+
+  2. Under **When this matches**, set **Doc collection** to the collection. To match a trigger instead, set **Trigger**.
+
+  3. Under **Promptless does this**, select **Add notifications**.
+
+  4. Set **Slack channel** to the collection's channel.
+
+  5. Select **Save policies**.
+</Steps>
+
+When more than one rule matches a suggestion, the later rule wins, field by field. Use a rule's **Move up** and **Move down** buttons to change its place in the order.
 
 ### Disable an inherited channel
 
-A rule can turn off a channel that it would otherwise inherit from `policies.default` or an earlier rule by setting the field to `null`:
+A rule's channel set to **Inherit from default** keeps the channel from the **Default** card or an earlier matching rule. To turn that inherited channel off for the rule's scope, choose **Disabled — no Slack notifications** instead.
 
-```yaml
-policies:
-  default:
-    notification:
-      slack_channel: docs-updates
-
-  rules:
-    - if:
-        doc_collection: acme/internal-docs
-      then:
-        notification:
-          slack_channel: null
-```
-
-Here, suggestions for `acme/internal-docs` send no Slack notification, while every other collection still notifies `docs-updates`. Setting `slack_channel: null` disables the inherited channel, and omitting the field inherits it. `msteams_channel` works the same way, and you disable each channel independently.
+For example, a rule for `acme/internal-docs` with that option sends no Slack notification for that collection. Every other collection still notifies the default Slack channel. The **Microsoft Teams channel** field has the matching Teams option. When that field is a text box, set **Turn off Teams notifications** to **On** instead. Slack and Teams turn off independently.
 
 ### Notify a Microsoft Teams channel
 
-To announce suggestions in a Teams channel, set `msteams_channel` in a policy. Teams channels are addressed by their conversation ID, a value that looks like `19:…@thread.tacv2`. Copy it from Teams. It's the same ID you use for an `msteams_listen` trigger.
+The **Microsoft Teams channel** field appears in the **Notifications** group once Teams is connected. Set it in the **Default** card or in a rule:
+
+- When the field is a list, choose the channel.
+- When the field is a text box, paste the channel's conversation ID, a value that looks like `19:…@thread.tacv2`. Copy it from Teams. A **Microsoft Teams listening** trigger uses the same ID.
 
 <Aside type="note">
   Promptless can post to a Teams channel only in a team where the Promptless app is installed. See [Add Promptless to channels](/docs/for-docs/reference/integrations/microsoft-teams#add-promptless-to-channels). If a post to the configured channel fails, Promptless alerts the Promptless team. The suggestion stays in your [review queue](/docs/for-docs/work-the-queue/assignment-and-routing#triage-the-review-queue).
 </Aside>
 
-See the [Configuration Reference](/docs/for-docs/reference/configuration-reference#policies) for the complete policies schema.
-
 ## Escalation channel
 
-Escalation channels receive problem reports, which describe configuration and operational problems that someone on your team needs to fix. Promptless sends two kinds:
+Escalation channels receive problem reports, which describe configuration and operational problems that someone on your team needs to fix. Promptless sends these kinds:
 
 - A trigger problem is one Promptless hits while working on a trigger. For example, a PR references a Jira issue Promptless can't read because the Jira integration isn't connected. Or the test account lacks the feature flags to reach a screen Promptless needs to screenshot.
-- A connection alert comes from the daily [connection check](/docs/for-docs/reference/integrations#proactive-notifications), such as an integration that needs reconnecting.
+- A connection alert comes from the daily [connection check](/docs/for-docs/connect/connection-health#proactive-notifications), such as an integration that needs reconnecting.
 
-Route problem reports to a dedicated channel on Slack, Teams, or both, with an `escalation` section next to `notification`. It takes the same channel fields, plus `email`:
+To route problem reports to a dedicated channel on Slack, Teams, or both:
 
-```yaml
-policies:
-  default:
-    notification:
-      slack_channel: docs-updates
-      msteams_channel: "19:0a1b2c3d@thread.tacv2"
-    escalation:
-      slack_channel: docs-escalations
-      msteams_channel: "19:4e5f6a7b@thread.tacv2"
-      email:
-        - docs-team@example.com
-```
+<Steps>
+  1. On the **Policies** tab, in the **Default** card, select **Add escalations**. If the card already shows an **Escalations** group, skip this step.
 
-Problem reports reach these channels even when suggestion notifications are off or no notification channel is set. `slack_channel` routes them to Slack; `msteams_channel` routes them to Teams.
+  2. Under **Escalations**, set **Slack channel** to the channel your docs owners watch.
 
-If `escalation` leaves out a platform's channel, trigger problems go to your `notification` channel on that platform instead. Connection alerts never do. The next section spells out the rules.
+  3. **Optional:** Set **Microsoft Teams channel** to a Teams channel for escalations.
+
+  4. Select **Save policies**.
+</Steps>
+
+Problem reports reach these channels even when suggestion notifications are off or no notification channel is set. If **Escalations** sets no channel for a platform, problem reports go to the **Notifications** channel on that platform instead. [When problem reports go to the notification channel](#when-problem-reports-go-to-the-notification-channel) gives the full rules.
 
 ### When problem reports go to the notification channel
 
-Promptless picks the destination for Slack and for Teams separately. On each platform, a problem report goes to the `notification` channel only when all three of these are true:
+Promptless picks the destination for Slack and for Teams separately. On each platform, the **Escalations** setting decides where a problem report goes:
 
-1. It's a trigger problem. Connection alerts never go to a `notification` channel.
-2. `escalation` leaves out that platform's field: `slack_channel` for Slack, `msteams_channel` for Teams. If the field names a channel, the report goes there. If the field is `null`, the report goes nowhere on that platform.
-3. A `notification` channel is set for that platform for the trigger.
+| **Escalations** setting for the platform                                         | Where a problem report goes                               |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| A channel                                                                        | That channel                                              |
+| No channel, such as **No Slack escalations** in the **Default** card             | The platform's **Notifications** channel, when one is set |
+| **Disabled — no Slack escalations** or the same Teams option, in a matching rule | Nowhere on that platform                                  |
 
-Promptless resolves both sections for a trigger problem from `policies.default` plus the rules that match the trigger. Connection alerts use only the `escalation` channels in `policies.default`; rules don't change where they go.
+When the Teams field is a text box, an empty box sets no channel. Setting **Turn off Teams escalations** to **On** turns the channel off.
+
+For a trigger problem, Promptless resolves both groups from the **Default** card plus the rules that match the trigger. A connection alert uses only the **Default** card, so rules never change where it goes.
 
 When someone asks Promptless for the work by tagging it in a Slack or Teams thread, Promptless reports a trigger problem in that thread instead.
 
-For example, this policy sets an escalation channel for Slack and leaves Teams out:
+For example, suppose the **Default** card sets a Slack channel and a Teams channel under **Notifications**. Under **Escalations**, it sets only the Slack channel `docs-escalations`. Problem reports then go to these channels:
 
-```yaml
-policies:
-  default:
-    notification:
-      slack_channel: docs-updates
-      msteams_channel: "19:0a1b2c3d@thread.tacv2"
-    escalation:
-      slack_channel: docs-escalations
-```
+| Problem report                                       | Slack              | Teams                          |
+| ---------------------------------------------------- | ------------------ | ------------------------------ |
+| A PR references a Jira issue Promptless can't read   | `docs-escalations` | The Teams notification channel |
+| The connection check finds GitHub needs reconnecting | `docs-escalations` | The Teams notification channel |
 
-| Problem report                                       | Slack              | Teams                                             |
-| ---------------------------------------------------- | ------------------ | ------------------------------------------------- |
-| A PR references a Jira issue Promptless can't read   | `docs-escalations` | `19:0a1b2c3d@thread.tacv2` (notification channel) |
-| The connection check finds GitHub needs reconnecting | `docs-escalations` | Nothing                                           |
-
-To keep the Jira problem out of Teams, add `msteams_channel: null` under `escalation`.
+To keep the Jira problem out of Teams for one trigger or doc collection, add a rule for it. Set the rule's **Escalations** Teams channel to **Disabled — no Teams escalations**. The **Default** card has no option that turns an escalation channel off. To keep every problem report out of Teams, connection alerts included, set `escalation.msteams_channel` to `null` in [YAML](#set-channels-in-yaml).
 
 <Aside type="caution">
-  If you set only a `notification` channel, connection alerts reach no channel. A broken integration then shows up only on the [Integrations page](https://app.gopromptless.ai/integrations).
+  If the **Default** card sets no **Notifications** or **Escalations** channel and no escalation email address, connection alerts reach no one. A broken integration then shows up only on the [Integrations page](https://app.gopromptless.ai/integrations).
 
-  To receive these alerts, set at least one of `slack_channel`, `msteams_channel`, or `email` under `escalation` in `policies.default`.
+  To keep connection alerts out of your suggestion channel, set an **Escalations** channel in the **Default** card.
 </Aside>
 
-To also escalate by email, list one or more addresses under `escalation.email`. Promptless emails escalations only to the addresses you list. `notification` has no email setting, so suggestion notifications go to Slack or Teams. A teammate assigned to a suggestion gets an email about it, as [Triage the review queue](/docs/for-docs/work-the-queue/assignment-and-routing#triage-the-review-queue) describes. Email escalation requires email delivery for your deployment. It's on by default for Promptless-hosted deployments, and self-hosted deployments must configure it.
+To also escalate by email, list one or more addresses under `escalation.email` in [YAML](#set-channels-in-yaml). The **Policies** tab has no email field, and saving the tab keeps the addresses already in your configuration. Promptless emails escalations only to the addresses you list. Suggestion notifications have no email setting, so they go to Slack or Teams. A teammate assigned to a suggestion gets an email about it, as [Triage the review queue](/docs/for-docs/work-the-queue/assignment-and-routing#triage-the-review-queue) describes. Email escalation requires email delivery for your deployment. It's on by default for Promptless-hosted deployments, and self-hosted deployments must configure it.
 
 Trigger problems include blockers such as these:
 
@@ -332,6 +323,51 @@ resolved and link the docs PR.
 
 Narrow the hook to the cases your team cares about, such as merged suggestions only or suggestions in one doc collection. You can also [ask Promptless](/docs/for-docs/get-the-most-out/ask-promptless-to-update-config) to add the instruction for you, from Slack, Microsoft Teams, or the dashboard's New Task page.
 
+## Set channels in YAML
+
+Each channel setting on the **Policies** tab is also a field in the `policies` section of `promptless.yaml`. These settings exist only in YAML:
+
+- Escalation email addresses, under `escalation.email`
+- An escalation channel turned off for every trigger, with `null` in `policies.default`
+- A Slack channel that the **Slack channel** list doesn't show, named without the `#` prefix
+
+Promptless resolves a Slack channel you name in YAML when you save.
+
+To edit the YAML:
+
+<Steps>
+  1. On the [Configuration page](https://app.gopromptless.ai/configuration), select **YAML**.
+
+  2. Edit the `policies` section.
+
+  3. Select **Save**.
+</Steps>
+
+This example notifies Slack and Teams, and escalates to Slack and email. Trigger problems stay out of the Teams notification channel. Suggestions for `acme/internal-docs` notify their own Slack channel and send no Teams notification:
+
+```yaml
+policies:
+  default:
+    notification:
+      slack_channel: docs-updates
+      msteams_channel: "19:0a1b2c3d@thread.tacv2"
+    escalation:
+      slack_channel: docs-escalations
+      msteams_channel: null
+      email:
+        - docs-team@example.com
+
+  rules:
+    - if:
+        doc_collection: acme/internal-docs
+      then:
+        notification:
+          slack_channel: internal-docs-team
+          msteams_channel: null
+```
+
+`notification` and `escalation` hold the **Notifications** and **Escalations** groups. `slack_channel` and `msteams_channel` hold the **Slack channel** and **Microsoft Teams channel** fields. A field you leave out inherits its value, like **Inherit from default**. A field set to `null` turns that channel off. For every policy field, see the [Configuration Reference](/docs/for-docs/reference/configuration-reference#policies).
+
 ## See also
 
 - [Shape how Promptless communicates with your team](/docs/for-docs/get-the-most-out/communication), for every message Promptless sends and how to steer each one
@@ -339,4 +375,4 @@ Narrow the hook to the cases your team cares about, such as merged suggestions o
 - [Route and assign suggestions to the right people](/docs/for-docs/work-the-queue/assignment-and-routing), for who Promptless notifies and assigns
 - [Slack integration](/docs/for-docs/reference/integrations/slack), for Slack permissions and private channel access
 - [Microsoft Teams integration](/docs/for-docs/reference/integrations/microsoft-teams), for how Promptless accesses Teams channels
-- [Get support](/docs/for-docs/reference/getting-help), for help setting up notification preferences
+- [Get support](/docs/for-docs/start-here/get-support), for help setting up notification preferences
