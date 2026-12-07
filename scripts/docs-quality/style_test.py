@@ -21,8 +21,7 @@ Rule ids (the B numbers are the Promptless docs style reference's):
 The other checkable style rules run in Vale (vale/Promptless/styles/PromptlessDocs,
 all at error): ProductNames and PIGDefined, Positional, LinkText,
 SecondPerson, Mode and RetiredNames. The house rule Direct.Length (error, 25
-words) is the stricter sentence limit. manni meta validate covers the length
-half of D1 with the promptless:docs:1.0 schema.
+words) is the stricter sentence limit.
 """
 import json
 import re

@@ -40,11 +40,13 @@ test('collects hidden docs pages from source content', () => {
   const hiddenPaths = getHiddenDocsPaths(new URL('../../src/content/docs/', import.meta.url));
 
   assert(hiddenPaths.has('/docs/for-docs/audit/model-provider-keys'));
-  assert(hiddenPaths.has('/docs/media-kit'));
+  // Public press page, in the sitemap and search (Manny, 2026-12-07).
+  assert(!hiddenPaths.has('/docs/media-kit'));
   // A draft that is also hidden, built by `npm run dev` only.
   assert(hiddenPaths.has('/docs/internal/component-fixtures'));
+  // Live but out of the nav (restored 2026-12-07).
+  assert(hiddenPaths.has('/docs/for-docs/referral-program'));
   // Retired and archived (archive/LOG.md): no longer a docs page.
-  assert(!hiddenPaths.has('/docs/for-docs/referral-program'));
   assert(!hiddenPaths.has('/docs/marketing-images'));
   assert(!hiddenPaths.has('/docs/for-docs/start-here/welcome'));
 });
