@@ -140,13 +140,13 @@ async function buildSections(): Promise<LlmsSection[]> {
     },
     {
       heading: 'Customers',
-      intro: 'Case studies and public work from teams that use Promptless. Each figure is stated as of the date it was measured.',
+      intro: 'Case studies and public work from teams that use Promptless.',
       links: [
         link('Case studies', '/customers.md', 'every case study with its .md link'),
         docsPage('/customers/vellum', {
           label: 'Vellum case study',
           description:
-            'Published July 2025: over 50% of new doc updates and 54% of docs PRs came from Promptless, from a June 2025 count.',
+            'Over 50% of new doc updates, and 54% of docs PRs in one month, came from Promptless.',
         }),
         await marketingPage('/', {
           label: 'Testimonials',
