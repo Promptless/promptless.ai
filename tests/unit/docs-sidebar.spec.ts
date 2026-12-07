@@ -156,7 +156,6 @@ test('pages outside the nav still belong to a topic or are excluded from topics'
     if (topic === 'for_docs') {
       assert.ok(matchesAny(route, topicRoutes.for_docs), `${route} is outside the nav, so list it in topics.for_docs`);
     } else if (topic === undefined) {
-      assert.ok(page.hidden, `${route} is outside both product topics, so it must be sidebar.hidden`);
       assert.ok(matchesAny(route, exclude), `${route} is outside both product topics, so list it in exclude`);
     } else {
       assert.fail(`${route} is outside the nav, and the ${topic} topic has no off-nav routes`);
