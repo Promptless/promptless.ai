@@ -35,8 +35,9 @@ changes. When the PR changes the gates themselves (Vale rules, manni config,
 templates, schemas, terms, these scripts or the manni pin), they run on every
 page, because a rule change can break pages nobody edited. --all checks every
 page. Pages are the files in manni.config.yaml's collections, except term
-pages. Vale runs only on pages under VALE_ROOTS (src/content/docs and the
-customer case studies), its configured scope in .vale.ini.
+pages. Vale runs only on pages under VALE_ROOTS (src/content/docs), its
+configured scope in .vale.ini. Case studies skip Vale, the style test and the
+term check, because they read like blog posts (BLOG_LIKE_ROOTS).
 """
 import glob
 import json
@@ -54,7 +55,7 @@ import style_test  # noqa: E402  (same folder)
 CHECKS = ('structure', 'vale', 'style', 'gate', 'terms')
 BACKLOG = os.path.join('scripts', 'docs-quality', 'backlog.yaml')
 # The pages Vale checks: the docs and the customer case studies (.vale.ini).
-VALE_ROOTS = ('src/content/docs/', 'src/content/customers/')
+VALE_ROOTS = ('src/content/docs/',)
 GATE_PATHS = ('.vale.ini', 'vale/', 'manni.config.yaml', 'templates/', 'schemas/',
               'scripts/docs-quality/', 'terms/', 'package.json', 'package-lock.json')
 HEADER = """\
@@ -152,9 +153,16 @@ def run_vale(pages):
             for f, alerts in data.items() if alerts}
 
 
+# Case studies read like blog posts (Manny Silva, 2026-12-07), so the docs
+# style rules and the term check don't apply to them.
+BLOG_LIKE_ROOTS = ('src/content/customers/',)
+
+
 def run_style(pages):
     out = {}
     for p in pages:
+        if p.startswith(BLOG_LIKE_ROOTS):
+            continue
         res, _, _ = style_test.check('.', p)
         errs = [(r['line'], f"{r['rule']} ({r['ref']}): {r['message']}") for r in res if r['level'] == 'error']
         if errs:
@@ -182,7 +190,7 @@ def run_terms(pages, problems_global):
         data = json.loads(res.stdout[res.stdout.index('{'):])
     except ValueError:
         sys.exit(f'manni term check gave no JSON:\n{res.stdout}\n{res.stderr}')
-    out, want = {}, set(pages)
+    out, want = {}, {p for p in pages if not p.startswith(BLOG_LIKE_ROOTS)}
     for f in data.get('findings') or []:
         rel = os.path.relpath(f['file']) if f.get('file') else None
         if f['severity'] == 'error' and rel not in want:
