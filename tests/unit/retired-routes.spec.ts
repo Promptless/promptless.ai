@@ -1,7 +1,7 @@
 /**
- * Retired pages answer 410 Gone on Vercel (ADR adrs/0012): middleware.ts runs on
- * every URL form of each path in src/lib/retired-routes.ts and returns 410, and
- * the retired sources are archived with a log row.
+ * Retired pages send readers to the docs home page on Vercel (ADR adrs/0012):
+ * middleware.ts runs on every URL form of each path in src/lib/retired-routes.ts
+ * and returns a 301 there, and the retired sources are archived with a log row.
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { pathToRegexp } from 'path-to-regexp';
-import { isRetiredPath, RETIRED_ROUTES } from '../../src/lib/retired-routes';
+import { isRetiredPath, RETIRED_DESTINATION, RETIRED_ROUTES } from '../../src/lib/retired-routes';
 
 for (const name of Object.keys(process.env)) {
   if (name.startsWith('CLERK_')) delete process.env[name];
@@ -21,19 +21,23 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 const urlForms = (route: string) => [route, `${route}/`, `${route}.md`, `${route}/index.html`, `${route}.html`];
 
-test('every URL form of a retired page answers 410 Gone', async () => {
+test('every URL form of a retired page redirects to the docs home page', async () => {
   for (const route of RETIRED_ROUTES) {
     for (const form of urlForms(route)) {
       for (const accept of ['text/html', 'text/markdown']) {
         const response = await middleware(new Request(`${SITE}${form}`, { headers: { accept } }));
-        assert.equal(response.status, 410, `${form} (${accept})`);
-        assert.match(response.headers.get('content-type') ?? '', /text\/html/);
-        assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+        assert.equal(response.status, 301, `${form} (${accept})`);
+        assert.equal(response.headers.get('location'), `${SITE}${RETIRED_DESTINATION}`, `${form} (${accept})`);
       }
     }
     const head = await middleware(new Request(`${SITE}${route}`, { method: 'HEAD' }));
-    assert.equal(head.status, 410, `HEAD ${route}`);
+    assert.equal(head.status, 301, `HEAD ${route}`);
   }
+});
+
+test('the docs home page is a live page, not a retired one', () => {
+  assert.equal(isRetiredPath(RETIRED_DESTINATION), false);
+  assert.ok(existsSync(path.join(repoRoot, 'src/content/docs', `${RETIRED_DESTINATION.slice(1)}.mdx`)));
 });
 
 test('the middleware matcher runs on every URL form of a retired page', () => {
@@ -49,19 +53,19 @@ test('live pages and their neighbors are not retired', async () => {
   for (const pathname of [
     '/docs/media-kit',
     '/docs/for-docs/start-here/welcome',
-    '/docs/for-docs/referral-program-2027',
+    '/docs/for-docs/referral-program',
     '/docs/internal',
-    '/referrals-faq',
+    '/referrals',
   ]) {
     assert.equal(isRetiredPath(pathname), false, pathname);
     const response = await middleware(new Request(`${SITE}${pathname}`, { headers: { accept: 'text/html' } }));
-    assert.notEqual(response.status, 410, pathname);
+    assert.notEqual(response.status, 301, pathname);
   }
 });
 
 test('each retired docs page is archived or kept as a draft, with a log row', () => {
   const log = readFileSync(path.join(repoRoot, 'archive/LOG.md'), 'utf8');
-  const docsRoutes = RETIRED_ROUTES.filter((route) => route.startsWith('/docs/') && route !== '/docs/referral-program');
+  const docsRoutes = RETIRED_ROUTES.filter((route) => route.startsWith('/docs/'));
   for (const route of docsRoutes) {
     assert.ok(log.includes(`| \`${route}\` |`), `archive/LOG.md has no row for ${route}`);
     const archived = path.join(repoRoot, 'archive', `${route.slice(1)}.mdx`);
