@@ -4,7 +4,7 @@ type: term
 id: issue
 language: en
 label: issue
-definition: A work item in an issue tracker, such as a Jira issue, a Linear issue or a GitHub issue.
+definition: A work item in an issue tracker, such as a Jira issue, a Linear issue, or a GitHub issue.
 related-terms:
 - context source
 scope-note: >-

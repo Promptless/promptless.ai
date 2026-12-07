@@ -7,7 +7,7 @@ label: citation
 alt-labels:
 - citations
 definition: >-
-  A link from a suggestion to the source that backs a change, such as a pull request, a ticket or a Slack
+  A link from a suggestion to the source that backs a change, such as a pull request, a ticket, or a Slack
   thread.
 related-terms:
 - suggestion
