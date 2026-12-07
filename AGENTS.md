@@ -63,6 +63,8 @@ schemas/                # Local manni frontmatter schemas (access.schema.json; m
 templates/lint/         # manni structure templates by page type (ADR 0013)
 terms/                  # Term base: one page per term; for-docs/ renders the glossary (ADR 0013)
 scripts/docs-quality/   # Docs gate scripts and the backlog of known failures (ADR 0013)
+.doc-detective/tests/   # Doc Detective specs: dashboard specs here, docs specs in docs/ (see "Doc Detective")
+.doc-detective.local.json # Doc Detective config that runs the docs specs against a local preview
 vercel.json             # Vercel deploy config, generated redirects
 CUSTOMIZE.md            # Starport "where to change what" map (branding, content, capabilities)
 .starport-template.json # Starport template version marker (managed migrations) — do not delete
@@ -354,6 +356,19 @@ known failures (see "Blocking gates and the backlog" below):
   `/docs/for-docs/start-here/how-promptless-works` are excluded because their
   findings are inside third-party embeds. See
   [ADR 0008](adrs/0008-adopt-manni-a11y.md).
+
+## Doc Detective
+
+Doc Detective specs check that the docs' procedures still match the site and
+the product. There are two kinds. Docs specs, in `.doc-detective/tests/docs/`,
+check published pages without signing in: headings, steps, links and
+commands. They use origin-relative URLs, so they run against a local preview
+or https://promptless.ai. Dashboard specs, at the top level of
+`.doc-detective/tests/`, check the labels and controls a procedure names on
+app.gopromptless.ai. They start with `"before": "login.spec.json"`, so they
+need the test login in `.doc-detective/.env` (gitignored). To run the docs
+specs locally, run `npm run build`, then `npm run preview` in one terminal and
+`npx doc-detective@5 run --config .doc-detective.local.json` in another.
 
 ## Diagrams
 
