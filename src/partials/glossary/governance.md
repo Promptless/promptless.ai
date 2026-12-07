@@ -5,7 +5,7 @@ language: en
 
 agent instructions
 instructions
-:   The guidance AI agents load while they work, such as skills, rules and project files like AGENTS.md.
+:   The guidance AI agents load while they work, such as skills, rules, and project files like AGENTS.md.
 
 agent session
 session
@@ -77,7 +77,7 @@ trace bucket
 
 pig CLI
 pig toolchain
-:   The pig command-line tool that scaffolds, scans, validates and compiles an Instruction Hub.
+:   The pig command-line tool that scaffolds, scans, validates, and compiles an Instruction Hub.
 
 Promptless Instruction Governance
 PIG
@@ -118,7 +118,7 @@ supervisor
 
 target
 targets
-:   An agent format that the pig CLI builds plugins for: claude, codex, cursor or gemini.
+:   An agent format that the pig CLI builds plugins for: claude, codex, cursor, or gemini.
 
 trace analyzer
 analyzer

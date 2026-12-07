@@ -74,51 +74,41 @@ Skip this section if the group already has a card on the [Integrations page](htt
 ## Add a merge request trigger
 
 <Steps>
-  1. On the [Configuration page](https://app.gopromptless.ai/configuration), select **YAML**.
+  1. On the [Configuration page](https://app.gopromptless.ai/configuration), open the **Triggers** tab.
 
-  2. In the `triggers` section, add a `gitlab_mr` trigger with a match clause for the projects you want to monitor:
+  2. Select **Add an automatic or scheduled trigger**, then select **GitLab merge requests**.
 
-     ```yaml
-     triggers:
-       gitlab-mrs:
-         trigger_type: gitlab_mr
-         match:
-           - repos:
-               - acme/backend
-               - acme/api
-             trigger_on:
-               - opened
-               - merge
-             trigger_directories:
-               - src/
-     ```
+  3. Under **Which repositories?**, select **All webhook-enabled repositories**, or select **Specific repos** and choose the projects to monitor. If a project is missing from the list, see [Project selection](#project-selection).
 
-  3. Save the configuration.
+  4. Under **When should Promptless run?**, select one or both [trigger events](#trigger-events).
+
+  5. Optional. Open **More filters (optional)** and add a filter from the table that follows.
+
+  6. Select **Add trigger**.
 </Steps>
 
-Each match clause takes these fields:
+**More filters (optional)** narrows the merge requests that start work:
 
-| Field                 | Required | Description                                                                                         |
-| --------------------- | -------- | --------------------------------------------------------------------------------------------------- |
-| `repos`               | Yes      | The GitLab projects to monitor, or the literal `all`.                                               |
-| `trigger_on`          | Yes      | The merge request events that start an analysis: `opened`, `merge`, or both.                        |
-| `trigger_directories` | No       | Only merge requests that change files in these directories trigger documentation updates.           |
-| `branches`            | No       | Only merge requests that target these branches trigger documentation updates. Omit it to match any. |
+| Filter                                           | Promptless runs only for                            |
+| ------------------------------------------------ | --------------------------------------------------- |
+| **Skip these repositories**                      | Projects other than the ones you list.              |
+| **Only when files in these folders change**      | Merge requests that change files in these folders.  |
+| **Only merge requests targeting these branches** | Merge requests whose target branch is one you list. |
 
-For every field, including project exclusions, see the [configuration file reference](/docs/for-docs/teach/configuration-reference#triggers).
+To combine different settings in one trigger, select **Add another rule** on the trigger. Promptless runs when any rule matches.
 
 ### Trigger events
 
-The `trigger_on` list sets when Promptless analyzes a merge request:
+**When should Promptless run?** sets when Promptless analyzes a merge request:
 
-- `opened`: The merge request opens, reopens, or is marked ready. Promptless skips draft merge requests until they're marked ready.
-- `merge`: The merge request merges.
+- **When it's opened**: The merge request opens, reopens, or is marked ready. Promptless skips draft merge requests until they're marked ready.
+- **When it's merged**: The merge request merges.
 
-New commits and edits to an open merge request don't start an analysis. To have Promptless analyze the final changes, include `merge` in `trigger_on`.
+New commits and edits to an open merge request don't start an analysis. To have Promptless analyze the final changes, select **When it's merged**.
 
 ### Project selection
 
-The trigger form lists a GitLab project only after Promptless confirms that the project has a working Promptless webhook. Promptless adds and checks these webhooks itself on each project where your GitLab token has the Maintainer role. See [Token scope considerations](/docs/for-docs/connect/integrations/gitlab#token-scope-considerations). Pick projects from the list, or select **All webhook-enabled repositories** to watch every listed project.
+The trigger form lists a GitLab project only after Promptless confirms that the project has a working Promptless webhook. Promptless adds and checks these webhooks itself on each project where your GitLab token has the Maintainer role. See [Token scope considerations](/docs/for-docs/connect/integrations/gitlab#token-scope-considerations).
 
 To see how many projects have a confirmed webhook, check your GitLab connection's card on the [Integrations](https://app.gopromptless.ai/integrations) page. After each check, the card shows a count such as **3 of 4 project webhooks active** and when Promptless last checked. If a project you need is missing from the trigger form:
 
@@ -127,6 +117,27 @@ To see how many projects have a confirmed webhook, check your GitLab connection'
 - If the card doesn't count the project, the token might lack the Maintainer role on it. Raise the token's role in GitLab. For a project added after you connected, select **Refresh access** on the card.
 
 To run a saved trigger on matching merge requests from the last 7, 14, or 30 days, launch a [backfill](/docs/for-docs/connect/triggers/backfill). Review the first backfilled suggestions to check them against your documentation style before you rely on the trigger.
+
+### Set the trigger in YAML
+
+To manage triggers as configuration, select **YAML** on the Configuration page and add a `gitlab_mr` trigger to the `triggers` section. Each rule on the **Triggers** tab is one match clause, and `trigger_on` holds the trigger events, `opened` and `merge`:
+
+```yaml
+triggers:
+  gitlab-mrs:
+    trigger_type: gitlab_mr
+    match:
+      - repos:
+          - acme/backend
+          - acme/api
+        trigger_on:
+          - opened
+          - merge
+        trigger_directories:
+          - src/
+```
+
+For each match clause field, see the [configuration file reference](/docs/for-docs/teach/configuration-reference#triggers).
 
 ## Check webhook delivery status
 
@@ -142,13 +153,13 @@ A red status, or "No webhook recorded yet" on a trigger whose projects have rece
 
 ## Set how Promptless publishes suggestions
 
-Set where Promptless reports suggestions from this trigger, and how far it automates publishing, in your [policies](/docs/for-docs/teach/configuration-reference#policies):
+Set where Promptless reports suggestions from this trigger, and how far it automates publishing, in your [publishing policies](/docs/for-docs/review/release-timing#control-when-a-suggestion-publishes) on the **Policies** tab. Each setting that names a pull request (PR) also covers a merge request:
 
-| Option                | Policy setting                           | Effect                                                                                                                                    |
-| --------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Source MR comments    | `publishing.suppress_source_pr_comments` | Posts a summary comment on the source merge request that links to its suggestions. On by default. Set the field to `true` to turn it off. |
-| Slack notifications   | `notification.slack_channel`             | Posts suggestion notifications to a Slack channel. Turning off source MR comments doesn't affect them.                                    |
-| Automatic PR creation | `publishing.auto_create_pr`              | Opens a docs MR for each suggestion.                                                                                                      |
+| Setting                               | Group             | Effect                                                                                                                                           |
+| ------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Skip the comment on the source PR** | **Publishing**    | Off by default, so Promptless posts a summary comment on the source merge request that links to its suggestions. Turn it on to stop the comment. |
+| **Slack channel**                     | **Notifications** | Posts suggestion notifications to a Slack channel. Turning off source MR comments doesn't affect them.                                           |
+| **Open a pull request automatically** | **Publishing**    | Opens a docs MR for each suggestion.                                                                                                             |
 
 With source MR comments on, reviewers see proposed documentation updates while they review the code changes.
 
