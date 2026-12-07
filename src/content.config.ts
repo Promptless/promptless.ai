@@ -66,7 +66,8 @@ const websiteMarkdown = defineCollection({
 // Customer case studies (ADR 0013): one story per file at /customers/<slug>.
 // The fields mirror schemas/meta/promptless-case-study.schema.json, which manni
 // checks. `highlights` are the figures the homepage card and the /customers
-// listing repeat, each worded with its date (style rule B7.5).
+// listing repeat. They carry no date: the story page's header says when its
+// figures were true, and docs prose doesn't date them.
 const customers = defineCollection({
   loader: glob({ base: './src/content/customers', pattern: '**/*.mdx' }),
   schema: z.object({
