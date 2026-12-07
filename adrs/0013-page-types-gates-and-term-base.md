@@ -38,9 +38,11 @@ Chosen option: block on added and changed pages with a backlog.
 - **Page types.** Docs pages take one of five types: how-to, concept,
   reference, landing and troubleshooting. The changelog months and customer
   stories take changelog and case-study, in their own collections and schemas.
-  `schemas/meta/promptless-docs.schema.json` closes the set, requires the
-  Seven-Action `action` field, and limits `description` to 160 characters. The
-  changelog limit doesn't apply: a month keeps one plain sentence.
+  `scripts/docs-quality/gate_check.py` closes the set, manni's
+  `passo-uno:seven-action:1.0` checks the Seven-Action `action` values, and
+  `scripts/docs-quality/style_test.py` (D1) limits `description` to 160
+  characters. The changelog limit doesn't apply: a month keeps one plain
+  sentence.
 - **Templates.** `templates/lint/promptless.yaml` holds stricter editions of the
   Good Docs Project how-to, concept and reference templates, plus landing,
   changelog, case-study and term. Troubleshooting uses manni's built-in
