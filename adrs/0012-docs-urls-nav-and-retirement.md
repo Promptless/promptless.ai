@@ -76,12 +76,14 @@ and a unit test can check the list against the pages on disk.
 ### Retirement
 
 - A retired page with a page that answers the same need redirects there.
-- A retired page with no successor returns `410 Gone`.
-  `src/lib/retired-routes.ts` lists these pages, and `middleware.ts` answers
-  their HTML and `.md` URLs on Vercel.
+- A retired page with no successor redirects (301) to the docs home page,
+  `/docs/for-docs/start-here/welcome`, so readers land somewhere useful
+  (Manny, 2026-12-07, replacing the earlier `410 Gone`). Search engines may
+  treat these as soft 404s, which is accepted. `src/lib/retired-routes.ts`
+  lists these pages, and `middleware.ts` answers their HTML and `.md` URLs on
+  Vercel.
 - The retired source moves to `archive/docs/<old path>.mdx`, outside the build,
-  with a header that gives the date, the reason, and the redirect target or
-  `410`.
+  with a header that gives the date, the reason, and the redirect target.
 - `archive/LOG.md` gets one row per retired page.
 - Before a page retires, every link to it is fixed where it is written, not
   left to the redirect.
