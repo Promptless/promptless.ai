@@ -69,6 +69,7 @@ interface BlogFrontmatter {
 interface ChangelogFrontmatter {
   title: string;
   subtitle?: string;
+  description?: string;
   date?: string;
   hidden?: boolean;
 }
@@ -235,6 +236,7 @@ async function processChangelogContent(): Promise<RouteManifestEntry[]> {
         order: 999, // Changelog entries are sorted by date
         section: 'Changelogs',
         tab: 'changelog',
+        ...(fm.description && { description: fm.description }),
         ...(fm.date && { date: fm.date }),
       });
     } catch (err) {

@@ -1,0 +1,93 @@
+# Docs quality checks from scripts/docs-quality/ (ADR 0013):
+#
+# - style-and-gate: style_test.py and gate_check.py, run through ratchet.py.
+#   They block on the pages a PR adds or changes (every page when it changes
+#   the gates), except failures already listed for the page in
+#   scripts/docs-quality/backlog.yaml, which are advisory. A gate finding that
+#   names no page, such as a lint.overrides glob that matches nothing, always
+#   blocks.
+# - openapi: openapi_check.py reports what the generated API spec lacks. It
+#   doesn't block: the spec is generated from the product repository, so a
+#   docs PR can't fix it. The findings go to the job summary.
+name: docs-quality
+
+on:
+  pull_request:
+    paths:
+      - "src/content/docs/**"
+      - "src/content/changelog/**"
+      - "public/openapi/**"
+      - "manni.config.yaml"
+      - "templates/**"
+      - "schemas/**"
+      - "terms/**"
+      - "scripts/docs-quality/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/docs-quality.yml"
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  style-and-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      # gate_check.py asks manni (Node >= 24) how each page routes.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - run: python -m pip install --quiet pyyaml==6.0.2
+
+      - name: Style test and gate check on changed pages
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python -I -B scripts/docs-quality/ratchet.py --checks style,gate --changed-from "$BASE_SHA" --format github
+
+      - name: Style test and gate check on all pages
+        if: github.event_name != 'pull_request'
+        run: python -I -B scripts/docs-quality/ratchet.py --checks style,gate --all
+
+  openapi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - run: python -m pip install --quiet pyyaml==6.0.2
+
+      # Report only: annotations plus the job summary, never a failure.
+      - name: Report API spec findings
+        run: |
+          python -I -B scripts/docs-quality/openapi_check.py public/openapi/api-triggers.yaml --format github || true
+          {
+            echo '## API spec findings (report only)'
+            echo
+            echo 'The spec is generated from the product repository. Fix findings there, not here.'
+            echo
+            echo '```'
+            python -I -B scripts/docs-quality/openapi_check.py public/openapi/api-triggers.yaml || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

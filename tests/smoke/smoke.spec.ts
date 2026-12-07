@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { startPreviewServer, type PreviewServer } from './preview-server';
+import { isRetiredPath } from '../../src/lib/retired-routes';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const legacyRoutes = JSON.parse(
@@ -120,6 +121,20 @@ test('/blog and /changelog are browsable canonical index pages', async () => {
   assert.match(changelogHtml, /<h1[^>]*>\s*Changelog\s*<\/h1>/);
   assert.match(changelogHtml, /class="collection-feed[\s"]/);
   assert.match(changelogHtml, /class="collection-feed-item[\s"]/);
+  // /changelog is an index with one link per product's changelog.
+  assert.match(changelogHtml, /href="\/changelog\/for-docs">Promptless for Docs changelog<\/a>/);
+  assert.match(changelogHtml, /href="\/changelog\/pig">PIG changelog<\/a>/);
+
+  for (const [path, title] of [
+    ['/changelog/for-docs', 'Promptless for Docs changelog'],
+    ['/changelog/pig', 'PIG changelog'],
+  ]) {
+    const response = await fetch(`${preview.baseUrl}${path}`);
+    assert.equal(response.status, 200, `${path} should be a listing page.`);
+    const html = await response.text();
+    assert.match(html, new RegExp(`<h1[^>]*>\\s*${title}\\s*</h1>`));
+    assert.match(html, /class="collection-feed-item[\s"]/);
+  }
 });
 
 test('blog and changelog detail pages include top and bottom canonical back links', async () => {
@@ -129,12 +144,19 @@ test('blog and changelog detail pages include top and bottom canonical back link
   const blogBackLinks = blogHtml.match(/href="\/blog">← Back to Blog<\/a>/g) ?? [];
   assert.equal(blogBackLinks.length, 2, 'Expected top and bottom blog back links.');
 
-  const changelogResponse = await fetch(`${preview.baseUrl}/changelog/changelogs/january-2026`);
+  const changelogResponse = await fetch(`${preview.baseUrl}/changelog/for-docs/january-2026`);
   assert.equal(changelogResponse.status, 200);
   const changelogHtml = await changelogResponse.text();
   const changelogBackLinks =
-    changelogHtml.match(/href="\/changelog">← Back to Changelog<\/a>/g) ?? [];
+    changelogHtml.match(/href="\/changelog\/for-docs">← Back to the Promptless for Docs changelog<\/a>/g) ?? [];
   assert.equal(changelogBackLinks.length, 1, 'Expected a changelog back link.');
+
+  // A month both products have links each product's page to the other's.
+  const pigHtml = await (await fetch(`${preview.baseUrl}/changelog/pig/october-2026`)).text();
+  assert.match(pigHtml, /href="\/changelog\/pig">← Back to the PIG changelog<\/a>/);
+  assert.match(pigHtml, /href="\/changelog\/for-docs\/october-2026">Promptless for Docs changelog<\/a>/);
+  const forDocsHtml = await (await fetch(`${preview.baseUrl}/changelog/for-docs/october-2026`)).text();
+  assert.match(forDocsHtml, /href="\/changelog\/pig\/october-2026">PIG changelog<\/a>/);
 });
 
 test('pages reference versioned pre-generated Open Graph images', async () => {
@@ -382,7 +404,10 @@ test('Docs disclosures expose keyboard and dismissal behavior', async () => {
 });
 
 test('utility documentation pages stay outside product sidebars', async () => {
-  for (const route of legacyRoutes.utilityHtml) {
+  // Retired utility pages (ADR 0012) return 410 from the middleware, which
+  // the static preview server doesn't run; tests/unit/retired-routes.spec.ts
+  // covers them.
+  for (const route of legacyRoutes.utilityHtml.filter((r) => !isRetiredPath(r))) {
     const response = await fetch(`${preview.baseUrl}${route}`);
     assert.equal(response.status, 200, route);
     const html = await response.text();
@@ -490,7 +515,7 @@ test('every redirects.json source redirects once, with or without a trailing sla
   }
 });
 
-test('/blog/all and /changelog/all remain compatibility redirects', async () => {
+test('/blog/all, /changelog/all, and moved changelog months remain compatibility redirects', async () => {
   const blogAll = await fetch(`${preview.baseUrl}/blog/all`, { redirect: 'manual' });
   if (blogAll.status >= 300 && blogAll.status < 400) {
     assert.equal(blogAll.headers.get('location'), '/blog');
@@ -500,13 +525,18 @@ test('/blog/all and /changelog/all remain compatibility redirects', async () => 
     assert.match(body, /Redirecting to: \/blog/);
   }
 
-  const changelogAll = await fetch(`${preview.baseUrl}/changelog/all`, { redirect: 'manual' });
-  if (changelogAll.status >= 300 && changelogAll.status < 400) {
-    assert.equal(changelogAll.headers.get('location'), '/changelog');
-  } else {
-    assert.equal(changelogAll.status, 200);
-    const body = await changelogAll.text();
-    assert.match(body, /Redirecting to: \/changelog/);
+  for (const [source, destination] of [
+    ['/changelog/all', '/changelog/for-docs'],
+    ['/changelog/changelogs/october-2026', '/changelog/for-docs/october-2026'],
+  ]) {
+    const response = await fetch(`${preview.baseUrl}${source}`, { redirect: 'manual' });
+    if (response.status >= 300 && response.status < 400) {
+      assert.equal(response.headers.get('location'), destination);
+    } else {
+      assert.equal(response.status, 200);
+      const body = await response.text();
+      assert.match(body, new RegExp(`Redirecting to: ${destination}\\b`));
+    }
   }
 });
 

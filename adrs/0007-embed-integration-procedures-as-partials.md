@@ -1,6 +1,6 @@
 # Embed integration procedures as MDX partials and drop integration pages from the nav
 
-- Status: accepted
+- Status: accepted; partially superseded by [0012](0012-docs-urls-nav-and-retirement.md) (integration pages out of the nav)
 - Date: 2026-10-19
 - Deciders: Promptless docs team (requested through a Promptless dashboard task, 2026-10-19)
 - Context source: [Starlight: Using components](https://starlight.astro.build/components/using-components/), [Astro MDX: importing MDX files](https://docs.astro.build/en/guides/integrations-guide/mdx/)
