@@ -13,7 +13,7 @@ related-terms:
 - role
 - Admin role
 scope-note: >-
-  A Promptless organization holds your members, integrations, configuration, suggestions and billing.
+  A Promptless organization holds your members, integrations, configuration, suggestions, and billing.
   On a page that also mentions another service's organization, say Promptless organization on first use.
   Write organization, not org, except in code such as org_id.
 project-subsets:
