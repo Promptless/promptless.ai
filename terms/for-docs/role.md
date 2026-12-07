@@ -7,7 +7,7 @@ label: role
 alt-labels:
 - roles
 definition: >-
-  A named set of permissions that a member or account has on a service, such as the Admin, Editor or Collaborator
+  A named set of permissions that a member or account has on a service, such as the Admin, Editor, or Collaborator
   role in a Promptless organization.
 narrower:
 - Admin role
