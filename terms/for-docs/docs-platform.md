@@ -7,7 +7,7 @@ label: docs platform
 alt-labels:
 - documentation platform
 definition: >-
-  The system that builds, hosts or manages your docs, such as Starport or a component content management
+  The system that builds, hosts, or manages your docs, such as Starport or a component content management
   system (CCMS).
 narrower:
 - Starport

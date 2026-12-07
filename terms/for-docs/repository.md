@@ -6,7 +6,7 @@ language: en
 label: repository
 hidden-labels:
 - repo
-definition: A Git project that holds files and their history, on GitHub, GitLab or another Git host.
+definition: A Git project that holds files and their history, on GitHub, GitLab, or another Git host.
 narrower:
 - code repository
 - docs repository
