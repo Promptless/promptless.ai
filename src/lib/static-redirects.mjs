@@ -7,10 +7,6 @@
  * Each source also matches with one trailing slash, because
  * scripts/normalize-vercel-redirects.ts relaxes the Vercel adapter's
  * exact-match regexes after build. List only the no-slash form.
- *
- * The referral short links (/referrals, /referral-program, and
- * /docs/referral-program) retired with the referral page on 2026-12-05 and
- * return 410 Gone (src/lib/retired-routes.ts).
  */
 export const STATIC_REDIRECTS = {
   '/home': '/',
@@ -43,5 +39,8 @@ export const STATIC_REDIRECTS = {
   '/oss': '/docs/for-docs/start-here/open-source-quickstart',
   '/media-kit': '/docs/media-kit',
   '/brand': '/docs/media-kit',
+  '/referrals': '/docs/for-docs/referral-program',
+  '/referral-program': '/docs/for-docs/referral-program',
+  '/docs/referral-program': '/docs/for-docs/referral-program',
   '/blog/all': '/blog',
 };

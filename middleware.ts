@@ -6,8 +6,8 @@
  *    gate decides every request first. It serves any URL form of a gated page
  *    only to a signed-in Promptless user and otherwise redirects to sign-in or
  *    answers with the site's 404.
- * 2. Answers every URL form of a retired page (src/lib/retired-routes.ts)
- *    with 410 Gone (ADR adrs/0012).
+ * 2. Sends every URL form of a retired page (src/lib/retired-routes.ts) to the
+ *    docs home page with a 301 (ADR adrs/0012).
  * 3. Markdown content negotiation for the other requests the gate passes: a
  *    request that accepts `text/markdown` is rewritten to the page's `.md` twin.
  *
@@ -17,7 +17,7 @@
 import { next, rewrite } from '@vercel/functions/middleware';
 import { createVercelMiddleware } from './packages/starlight-signed-in/src/vercel.js';
 import { signedInPaths } from './signed-in-paths.js';
-import { goneResponse, isRetiredPath } from './src/lib/retired-routes.js';
+import { isRetiredPath, retiredResponse } from './src/lib/retired-routes.js';
 
 /** Pages with a `.md` twin, beyond the sections below. Paths have no trailing slash. */
 export const MARKDOWN_PAGES = new Set(['/', '/demo', '/pricing', '/free-tools', '/agent-score', '/docs', '/blog', '/changelog']);
@@ -60,9 +60,9 @@ function negotiateMarkdown(request: Request): Response {
   return twin === undefined ? next() : rewrite(twin);
 }
 
-/** A request the gate passed: 410 for a retired page, otherwise Markdown negotiation. */
+/** A request the gate passed: a retired page goes to the docs home page, otherwise Markdown negotiation. */
 function handlePublic(request: Request): Response {
-  if (isRetiredPath(new URL(request.url).pathname)) return goneResponse(request.method);
+  if (isRetiredPath(new URL(request.url).pathname)) return retiredResponse(request);
   return negotiateMarkdown(request);
 }
 
@@ -86,11 +86,8 @@ export const config = {
     '/docs/:path*',
     '/blog/:path*',
     '/changelog/:path*',
-    // Retired short links outside the sections above (src/lib/retired-routes.ts).
-    // `(.*)` covers the trailing slash, `index.html`, `.html`, and `.md` forms.
-    // Retired pages under /docs/ are covered by '/docs/:path*'.
-    '/referrals(.*)',
-    '/referral-program(.*)',
+    // Retired pages are all under /docs/, so '/docs/:path*' covers them
+    // (src/lib/retired-routes.ts). A retired path elsewhere needs its own entry.
     // The gate: any path other than plain lowercase segments or a plain file
     // path under an asset directory that holds no pages. Percent-encoding,
     // capitals, `//`, `\`, `;`, and dot segments run the gate, because
