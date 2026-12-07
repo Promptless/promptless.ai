@@ -1,6 +1,7 @@
 # Close the docs page types, make the docs checks block with a backlog, and add a term base
 
-- Status: proposed
+- Status: proposed; partially superseded by [0014](0014-plain-docs-checks.md)
+  (the scripts, the backlog and the changed-pages scope)
 - Date: 2026-12-05
 - Deciders: Manny Silva
 - Context source: the docs rebase's page-type, style and terminology reviews

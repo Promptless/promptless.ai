@@ -51,4 +51,5 @@ New, non-migration architecture decisions go here in `adrs/` using the MADR temp
 - [0010 — Generate the MCP tools reference from the server's definitions](0010-generate-mcp-tools-reference.md) — proposed
 - [0011 — Serve signed-in docs pages with the Starport gate](0011-signed-in-pages.md) — accepted
 - [0012 — Docs URLs, an explicit nav, redirects, and page retirement](0012-docs-urls-nav-and-retirement.md) — accepted
-- [0013 — Close the docs page types, make the docs checks block with a backlog, and add a term base](0013-page-types-gates-and-term-base.md) — proposed
+- [0013 — Close the docs page types, make the docs checks block with a backlog, and add a term base](0013-page-types-gates-and-term-base.md) — proposed; partially superseded by [0014](0014-plain-docs-checks.md)
+- [0014 — Run the docs checks as plain Vale and manni checks, with no backlog](0014-plain-docs-checks.md) — proposed
