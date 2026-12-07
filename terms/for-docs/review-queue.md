@@ -7,7 +7,7 @@ label: review queue
 alt-labels:
 - Suggestions page
 definition: >-
-  The list of open suggestions in the dashboard, where your team claims, assigns, filters and triages
+  The list of open suggestions in the dashboard, where your team claims, assigns, filters, and triages
   them.
 related-terms:
 - suggestion
