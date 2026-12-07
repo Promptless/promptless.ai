@@ -7,7 +7,7 @@ label: persona
 alt-labels:
 - personas
 definition: >-
-  One reader modeled from an audience, with the goals, knowledge and questions they bring to your docs.
+  One reader modeled from an audience, with the goals, knowledge, and questions they bring to your docs.
 broader:
 - content strategy
 related-terms:
