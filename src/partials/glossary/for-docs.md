@@ -7,7 +7,7 @@ Admin role
 organization admin
 organization administrator
 Admin
-:   The Promptless role that can change organization settings, integrations, configuration and billing, and manage members.
+:   The Promptless role that can change organization settings, integrations, configuration, and billing, and manage members.
 
 Agent Knowledge Base
 Knowledge Base
@@ -45,7 +45,7 @@ changelogs
 
 citation
 citations
-:   A link from a suggestion to the source that backs a change, such as a pull request, a ticket or a Slack thread.
+:   A link from a suggestion to the source that backs a change, such as a pull request, a ticket, or a Slack thread.
 
 code repository
 source code repository
@@ -66,14 +66,14 @@ connection
 :   One authorized link between your Promptless organization and an account on another service, such as your GitHub organization or Atlassian site.
 
 content strategy
-:   The goals, audiences, personas and critical user journeys that say what your docs are for, who they serve and what readers need to do.
+:   The goals, audiences, personas, and critical user journeys that say what your docs are for, who they serve, and what readers need to do.
 
 context source
 context sources
-:   A read-only integration, such as an issue tracker, a wiki, or a shared drive, that provides the product knowledge behind a change.
+:   A read-only integration that gives Promptless context for documentation work. Issue trackers, wikis, and shared drives provide the product knowledge behind a change. Docs analytics and support tools provide what readers search for and ask about.
 
 credential
-:   A value that proves identity to a service, such as an API key, an access token, a password or a service account key.
+:   A value that proves identity to a service, such as an API key, an access token, a password, or a service account key.
 
 critical user journey
 CUJ
@@ -128,7 +128,7 @@ documentation merge request
 
 docs platform
 documentation platform
-:   The system that builds, hosts or manages your docs, such as Starport or a component content management system (CCMS).
+:   The system that builds, hosts, or manages your docs, such as Starport or a component content management system (CCMS).
 
 docs PR
 documentation PR
@@ -156,7 +156,7 @@ If, then hook
 :   A rule or script that runs when a set event or condition occurs.
 
 issue
-:   A work item in an issue tracker, such as a Jira issue, a Linear issue or a GitHub issue.
+:   A work item in an issue tracker, such as a Jira issue, a Linear issue, or a GitHub issue.
 
 llms.txt
 :   A plain-text file at a docs site's root that names the site and links AI agents to plain-text versions of its pages.
@@ -204,7 +204,7 @@ permission
 
 persona
 personas
-:   One reader modeled from an audience, with the goals, knowledge and questions they bring to your docs.
+:   One reader modeled from an audience, with the goals, knowledge, and questions they bring to your docs.
 
 pilot
 pilots
@@ -237,11 +237,11 @@ mention
 :   A message or comment that tags @Promptless to ask it for documentation work directly, such as in Slack, Microsoft Teams, GitHub or GitLab.
 
 promptless.yaml
-:   The configuration file that defines your doc collections, triggers, context sources, policies and where your style rules live. It lives in your Agent Knowledge Base.
+:   The configuration file that defines your doc collections, triggers, context sources, policies, and where your style rules live. It lives in your Agent Knowledge Base.
 
 prose linter
 prose linters
-:   A tool that checks documentation text against style rules, such as terminology, capitalization and sentence length.
+:   A tool that checks documentation text against style rules, such as terminology, capitalization, and sentence length.
 
 publishing policy
 :   The policy settings that control how Promptless publishes a suggestion: whether it opens a docs PR, merges it automatically, and what the PR contains.
@@ -263,15 +263,15 @@ release notes
 :   Published notes that describe what changed in one product release.
 
 repository
-:   A Git project that holds files and their history, on GitHub, GitLab or another Git host.
+:   A Git project that holds files and their history, on GitHub, GitLab, or another Git host.
 
 review queue
 Suggestions page
-:   The list of open suggestions in the dashboard, where your team claims, assigns, filters and triages them.
+:   The list of open suggestions in the dashboard, where your team claims, assigns, filters, and triages them.
 
 role
 roles
-:   A named set of permissions that a member or account has on a service, such as the Admin, Editor or Collaborator role in a Promptless organization.
+:   A named set of permissions that a member or account has on a service, such as the Admin, Editor, or Collaborator role in a Promptless organization.
 
 schedule trigger
 schedule
