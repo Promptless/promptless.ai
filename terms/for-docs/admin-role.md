@@ -9,7 +9,7 @@ alt-labels:
 - organization administrator
 - Admin
 definition: >-
-  The Promptless role that can change organization settings, integrations, configuration and billing,
+  The Promptless role that can change organization settings, integrations, configuration, and billing,
   and manage members.
 broader:
 - role
