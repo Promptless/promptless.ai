@@ -45,7 +45,7 @@ const forDocsGetStarted = group('Get started with Promptless', [
     { slug: 'docs/for-docs/start-here/supported-platforms' },
     { slug: 'docs/for-docs/start-here/why-promptless' },
     { slug: 'docs/for-docs/start-here/examples' },
-    { slug: 'docs/for-docs/start-here/plans-and-page-counts' },
+    { slug: 'docs/for-docs/start-here/page-counts-and-pricing-tiers' },
   ]),
   group('Try it in a pilot', [
     { slug: 'docs/for-docs/start-here/run-a-pilot' },
