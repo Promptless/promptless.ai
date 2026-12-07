@@ -1,0 +1,61 @@
+# Runs the docs specs in .doc-detective/tests/docs/ against a local build of
+# this branch, the same way they run locally (AGENTS.md, "Doc Detective").
+# The site is built and served on localhost:4321 with the smoke-test static
+# server, so the specs check this PR's pages, not the live site.
+#
+# Only the docs specs run here. The dashboard specs at the top level of
+# .doc-detective/tests/ need a test login that isn't settled yet (finding
+# M-0045), so this workflow doesn't load them and needs no secrets.
+# doc-detective.yml stays the manual run of the dashboard-free homepage spec.
+#
+# The static preview doesn't run middleware.ts, so retired-page redirects,
+# signed-in gating and Markdown negotiation are covered by the unit tests in
+# npm run check instead.
+name: doc-detective-docs
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - ".doc-detective/**"
+      - ".doc-detective.docs-ci.json"
+      - "astro.config.mjs"
+      - "public/openapi/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/doc-detective-docs.yml"
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs-specs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Build the site
+        run: npm run build
+      - name: Serve the build on localhost:4321
+        run: |
+          PORT=4321 npx tsx scripts/preview.ts > preview.log 2>&1 &
+          npx --yes wait-on --timeout 120000 http-get://localhost:4321/docs/for-docs/start-here/welcome/
+      - uses: doc-detective/github-action@v2
+        with:
+          config: .doc-detective.docs-ci.json
+      - name: Upload the run folder
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: doc-detective-docs-results
+          path: .doc-detective/results/
+          include-hidden-files: true
