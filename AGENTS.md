@@ -243,8 +243,9 @@ known failures (see "Blocking gates and the backlog" below):
   (`astro:starlight:0.41`), the open and strict versions of six manni
   vocabularies (core, stewardship, audience, lifecycle, structure,
   ai-context), The Good Docs Project page types (`tgdp:templates:1.1`), the
-  Seven-Action values (`passo-uno:seven-action:1.0`), and
-  `promptless:docs:1.0` (`schemas/meta/`). **Every docs page requires
+  Seven-Action values (`passo-uno:seven-action:1.0`). `scripts/docs-quality/gate_check.py`
+  closes the page types, and `scripts/docs-quality/style_test.py` (D1) limits
+  descriptions to 160 characters. **Every docs page requires
   `title`, `description`, `type`, and `action`.** `type` is one of `how-to`,
   `concept`, `reference`, `landing`, or `troubleshooting`. Quickstarts,
   installation guides and integration pages are `how-to`; security pages,
