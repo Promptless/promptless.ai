@@ -170,7 +170,7 @@ test('/customers lists the case studies, and each story shows its dates, twin an
   assert.equal(story.status, 200);
   const storyHtml = await story.text();
   assert.match(storyHtml, /<h1[^>]*>\s*How Vellum uses Promptless/);
-  assert.match(storyHtml, /Published July 14, 2025 · Figures as of June 27, 2025/);
+  assert.match(storyHtml, /Case study · Published July 14, 2025\s*</);
   assert.equal((storyHtml.match(/href="\/customers"[^>]*>← All case studies<\/a>/g) ?? []).length, 2);
   assert.match(storyHtml, /<meta property="og:image" content="https:\/\/promptless\.ai\/og\/customers\/vellum\.png\?v=[a-f0-9]{16}"/i);
 
