@@ -366,6 +366,8 @@ export const docsSidebarTopicsOptions = {
     // sidebar: hidden pages, the generated OpenAPI pages (which the topic
     // can't discover from the sidebar config), and any OFF_NAV_PAGES.
     for_docs: [
+      // The customer referral program: live, linked directly, out of the nav.
+      '/docs/for-docs/referral-program',
       // Hidden while only staff features use it.
       '/docs/for-docs/audit/model-provider-keys',
       '/docs/for-docs/api',
