@@ -267,7 +267,7 @@ repository
 
 review queue
 Suggestions page
-:   The list of open suggestions in the dashboard, where your team claims, assigns, filters and triages them.
+:   The list of open suggestions in the dashboard, where your team claims, assigns, filters, and triages them.
 
 role
 roles
