@@ -87,7 +87,9 @@ and a unit test can check the list against the pages on disk.
 - The generated API reference stays one group, filled in by
   `starlight-openapi`.
 - Pages that are visible but outside the nav are listed by name in the sidebar
-  module, with the reason. Today these are the integration pages (ADR 0007).
+  module, with the reason. The integration pages (ADR 0007) were the only
+  ones until the rebase's Connect stage added them to the nav on 2026-12-05,
+  so the list is empty.
 - `tests/unit/docs-sidebar.spec.ts` checks the nav against the pages on disk.
   `tests/unit/redirects.spec.ts` checks the redirect rules.
 

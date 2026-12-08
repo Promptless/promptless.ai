@@ -138,9 +138,9 @@ CUSTOMIZE.md            # Starport "where to change what" map (branding, content
   retrieval index (see Hidden pages); a hidden page under `/docs/for-docs/`
   must also be listed in `docsSidebarTopicsOptions.topics.for_docs`, or the
   build fails with "Failed to find the topic". Visible pages left out of the
-  nav on purpose are listed in `OFF_NAV_PAGES` with a reason: today, the
-  integration pages ([ADR 0007](adrs/0007-embed-integration-procedures-as-partials.md)),
-  until the rebase's Connect stage adds them. Signed-in pages are listed like
+  nav on purpose are listed in `OFF_NAV_PAGES` with a reason. The list is
+  empty since the rebase's Connect stage added the integration pages
+  ([ADR 0007](adrs/0007-embed-integration-procedures-as-partials.md)) to the nav. Signed-in pages are listed like
   public ones; the signed-in plugin removes them for signed-out readers.
   `tests/unit/docs-sidebar.spec.ts` fails when a visible docs page is missing
   or listed twice, or a nav entry isn't a page. The generated API reference is
@@ -289,7 +289,7 @@ known failures (see "Blocking gates and the backlog" below):
   pages (a Security documents paragraph that names the trust center), and the
   evaluation pages (comparison, limits, next steps). When a page in one of
   those sets moves, update its glob; the gate check fails on a glob that
-  matches no page. For example, a how-to needs an `Overview` H2 first, its
+  matches no page. For example, a how-to opens with its intro under the title, with no `Overview` H2, its
   first task holds a `<Steps>` procedure, and a `See also` H2 comes last. Run
   `npx manni lint templates show ./templates/lint/promptless.yaml#how-to` (or
   another template) to see each section a template asks for and what it's

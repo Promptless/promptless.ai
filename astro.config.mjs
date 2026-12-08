@@ -156,7 +156,7 @@ export default defineConfig({
           starterLinks: {
             en: [
               { title: 'Quickstart', url: '/docs/for-docs/start-here/quickstart/', description: 'Connect your first integrations and start updating docs.' },
-              { title: 'Set up Slack', url: '/docs/for-docs/reference/integrations/slack/', description: 'Connect Slack so conversations can become documentation updates.' },
+              { title: 'Set up Slack', url: '/docs/for-docs/connect/integrations/slack/', description: 'Connect Slack so conversations can become documentation updates.' },
               { title: 'Configuration reference', url: '/docs/for-docs/reference/configuration-reference/', description: 'Understand the settings in promptless.yaml.' },
               { title: 'Promptless for Agent Instructions', url: '/docs/governance/', description: 'Keep the instructions your coding agents use up to date.' },
             ],

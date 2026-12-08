@@ -1,0 +1,279 @@
+---
+title: GitHub Enterprise integration
+description: Register a custom GitHub App on GitHub Enterprise Server, grant its permissions and events, allow Promptless IP addresses, and connect it.
+id: for-docs-reference-integrations-github-enterprise
+slug: docs/for-docs/connect/integrations/github-enterprise
+type: how-to
+action: develop
+tags:
+  - reference
+  - integrations
+keywords:
+  - GitHub Enterprise Server
+  - custom GitHub App
+  - webhook
+  - webhook secret
+  - IP allowlist
+  - private key
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: register a custom GitHub App in GitHub Enterprise Server with the required permissions, webhooks, and IP allowlist, then connect it to Promptless
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - integration:github-enterprise
+concepts:
+  - github app
+  - integrations
+  - security
+related-pages:
+  - for-docs-reference-integrations-github
+risks:
+  - privileged
+  - open-world
+sample-questions:
+  - How do I connect Promptless to GitHub Enterprise Server?
+  - What repository permissions does the Promptless GitHub Enterprise app need?
+  - Which Promptless IP addresses do I need to allowlist for GitHub Enterprise?
+  - Can Promptless connect to a GitHub Enterprise Server that is only reachable on a private network?
+  - How does Promptless verify webhooks from GitHub Enterprise?
+sidebar:
+  hidden: false
+  order: 53
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Create a custom GitHub App for Promptless when your organization uses GitHub Enterprise Server (self-hosted). You register the app in your enterprise environment, and Promptless connects to your repositories through it.
+
+<Aside type="caution">
+  For a standard GitHub.com organization, use the [standard GitHub integration](/docs/for-docs/connect/integrations/github).
+</Aside>
+
+In this guide, you register and configure the app, allow Promptless IP addresses through your firewall, and generate credentials. Then you install the app and connect it in the Promptless dashboard.
+
+## Before you start
+
+- GitHub Enterprise administrator access, to create and configure GitHub Apps.
+- A GitHub Enterprise instance that Promptless can reach at a public HTTPS address. See [Hostname requirements](#hostname-requirements).
+- A secure place to store the webhook secret you generate in Step 3 and the private key you generate in Step 7.
+
+### Hostname requirements
+
+Promptless connects to your instance from its own infrastructure. The GitHub Enterprise URL you enter must point to a publicly reachable GitHub Enterprise server over HTTPS. You can still restrict access to the [Promptless IP addresses](#step-6-allow-promptless-ip-addresses). GitHub Enterprise Server instances reachable only from inside a private network aren't supported through this integration.
+
+Promptless validates the hostname when you connect the integration and again each time the connection refreshes. It rejects the hostname, and stores nothing, if the URL:
+
+- uses any scheme other than HTTPS.
+- embeds a username or password.
+- resolves to a private, internal, loopback, or otherwise non-routable address, whether directly or through DNS.
+- does not respond as a genuine GitHub Enterprise server.
+- points to `github.com` or one of its subdomains.
+
+Enter the same public host you use to reach your instance in a browser, such as `github.example.com`. Promptless adds the API path for you.
+
+## Step 1: Register a new GitHub App
+
+<Steps>
+  1. In your GitHub Enterprise settings, go to **GitHub Apps** and select **New GitHub App**.
+
+  2. Fill in the basic app information:
+
+     - **GitHub App name** (required): a descriptive name, such as `Promptless Enterprise` or `Promptless (Your Company Name)`.
+
+     - **Description**: `Promptless keeps your technical guides up-to-date using AI.`
+
+     - **Homepage URL** (required): `https://gopromptless.ai`
+</Steps>
+
+<img src="https://promptless-customer-doc-assets.s3.amazonaws.com/docs-images/org_2lvkgU9erOFxYhtEVVC0ymPrPdF/b5b5ff40-d884-4086-acb6-4bb2973bfd97-github-enterprise-app-registration.png" alt="GitHub Enterprise App Registration" />
+
+## Step 2: Configure authentication URLs
+
+GitHub's app registration form requires these URLs. Promptless doesn't read the redirect from your instance. The URLs return you to the Promptless Integrations page after you install or update the app.
+
+<Steps>
+  1. Set **Callback URL** (required) to `https://app.gopromptless.ai/integrations`.
+
+  2. Set **Setup URL (Post installation)** (required) to `https://app.gopromptless.ai/integrations/github-redirect`.
+
+  3. Select **Redirect on update**, so users return to the setup URL when an installation changes, such as when repositories are added or removed.
+</Steps>
+
+<img src="https://promptless-customer-doc-assets.s3.amazonaws.com/docs-images/org_2lvkgU9erOFxYhtEVVC0ymPrPdF/b5b5ff40-d884-4086-acb6-4bb2973bfd97-github-enterprise-callback-url.png" alt="GitHub Enterprise Callback URL Configuration" />
+
+<img src="https://promptless-customer-doc-assets.s3.amazonaws.com/docs-images/org_2lvkgU9erOFxYhtEVVC0ymPrPdF/b5b5ff40-d884-4086-acb6-4bb2973bfd97-github-enterprise-post-installation.png" alt="GitHub Enterprise Post Installation Setup" />
+
+## Step 3: Configure webhook settings
+
+The webhook delivers repository events from GitHub Enterprise to Promptless as they happen.
+
+- **Webhook URL** (required): `https://api.gopromptless.ai/integrations/github/events`
+- **Webhook secret** (recommended): generate a long random secret, and save it to enter when you connect the app in Step 9. Promptless then accepts only deliveries signed with this secret. Without a secret, Promptless accepts unsigned deliveries that name your host and this app's installation. Anyone who knows your hostname and the installation ID can then send events that Promptless acts on.
+- **SSL verification** (required): enable it.
+
+<img src="https://promptless-customer-doc-assets.s3.amazonaws.com/docs-images/org_2lvkgU9erOFxYhtEVVC0ymPrPdF/b5b5ff40-d884-4086-acb6-4bb2973bfd97-github-enterprise-webhook-config.png" alt="GitHub Enterprise Webhook Configuration" />
+
+## Step 4: Configure repository permissions
+
+Under **Repository permissions**, grant the app each permission in [Permissions and data access](#permissions-and-data-access), at the access level the table gives. Without the **Checks** permission, Promptless can't detect or fix CI failures on its documentation pull requests.
+
+## Permissions and data access
+
+Promptless uses these repository permissions on your GitHub Enterprise instance:
+
+| Permission      | Access         | What Promptless uses it for                                                                                       |
+| --------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Metadata        | Read           | Reads repository lists and basic repository details. GitHub grants it to every app.                               |
+| Contents        | Read and write | Reads files and history, and pushes documentation branches.                                                       |
+| Pull requests   | Read and write | Reads pull request content and diffs. Opens and updates docs PRs, and adds comments, labels, and review requests. |
+| Issues          | Read and write | Comments and reacts on issues and pull requests, and reads the issues that start issue-triggered work.            |
+| Workflows       | Write          | Pushes changes to files under `.github/workflows/` when a documentation change includes them.                     |
+| Checks          | Read           | Reads failing check runs on docs PRs, so Promptless can fix them.                                                 |
+| Actions         | Read           | Reads job logs for failed checks on docs PRs.                                                                     |
+| Commit statuses | Read           | Reads the combined commit status of a pull request.                                                               |
+
+The app's write access covers every repository you install it on, source repositories included. Promptless limits its pushes and pull requests to the repositories you set up as [doc collections](/docs/for-docs/connect/github-repositories). GitHub doesn't enforce that limit, so install the app only on the repositories Promptless needs.
+
+## Step 5: Subscribe to webhook events
+
+Select these events, so Promptless receives every notification it acts on:
+
+| Event                       | Sent when                                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Pull request                | A pull request is opened, updated, or closed.                                                                            |
+| Pull request review         | A pull request review is submitted.                                                                                      |
+| Pull request review comment | A review comment is made.                                                                                                |
+| Issue comment               | A comment is added to a pull request, including feedback on a documentation pull request.                                |
+| Issues                      | An issue changes, so a GitHub issue trigger can start documentation work.                                                |
+| Check suite                 | CI checks finish, so Promptless can fix failures on its documentation pull requests. Requires the **Checks** permission. |
+| Push                        | Code is pushed to a repository.                                                                                          |
+| Repository                  | Repository settings change.                                                                                              |
+
+## Step 6: Allow Promptless IP addresses
+
+If your GitHub Enterprise instance is behind a firewall or uses IP restrictions, allow these addresses. Promptless needs them for API calls and webhook delivery. If they're blocked, Promptless can't receive GitHub events or access your repositories.
+
+| Address                                          | Traffic                                                                                                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `3.143.177.103`                                  | Promptless calls your instance from this address, its NAT gateway. Your GitHub Enterprise logs show Promptless API requests from it. Allow it inbound.        |
+| `3.131.121.250`, `3.13.184.175`, `18.223.104.40` | The addresses that `api.gopromptless.ai` resolves to. Your instance sends webhook deliveries to them. Allow them where your firewall limits outbound traffic. |
+
+## Step 7: Generate credentials
+
+On the GitHub App settings page, generate the credentials you enter when you connect Promptless:
+
+<Steps>
+  1. At the bottom of the page, select **Generate a private key**, and save the downloaded `.pem` file.
+
+  2. Note the **App ID** at the top of the page.
+</Steps>
+
+<Aside type="caution">
+  The private key gives access to your GitHub Enterprise instance. Store it as a highly sensitive credential.
+</Aside>
+
+## Step 8: Install the app
+
+<Steps>
+  1. Install the GitHub App on your organization.
+
+  2. Choose the repositories Promptless can access.
+
+  3. Complete the installation, and note the installation ID.
+</Steps>
+
+## Step 9: Connect the app to Promptless
+
+Have these values ready for the connection form:
+
+| Field                         | Value                                                                                                           |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **App ID**                    | The App ID from Step 7.                                                                                         |
+| **Installation ID**           | The installation ID from Step 8.                                                                                |
+| **Hostname**                  | Your instance's public host, such as `github.example.com`. See [Hostname requirements](#hostname-requirements). |
+| **Private Key**               | The full contents of the `.pem` file from Step 7.                                                               |
+| **Webhook Secret (optional)** | The webhook secret from Step 3. Leave it blank only if your app has no webhook secret.                          |
+
+Then connect the integration:
+
+<Steps>
+  1. In the [Promptless dashboard](https://app.gopromptless.ai), open the **Integrations** page.
+
+  2. On the GitHub Enterprise tile, select **Connect GitHub Enterprise**, and enter the values.
+</Steps>
+
+<img src="https://promptless-customer-doc-assets.s3.amazonaws.com/docs-images/org_2lvkgU9erOFxYhtEVVC0ymPrPdF/8a5d1abd-3c56-4c5f-a7b1-340ecd794940-github-enterprise-connect-button.png" alt="GitHub Enterprise Connection Interface" />
+
+Before Promptless saves the connection, it uses the App ID and private key to read the installation on your host. If the hostname fails validation or the installation can't be read, the connection fails with an error and Promptless saves nothing. A connection you already had stays in place.
+
+When the connection succeeds, the GitHub Enterprise card shows **Webhook signatures**. Check that it says **Verified with your secret** if you entered a webhook secret. **Not verified** means Promptless accepts deliveries from your host without checking their signature.
+
+To add or change the webhook secret later, select **Disconnect GitHub Enterprise** on the card, and connect again with the new secret. Update the secret on your GitHub App at the same time, because Promptless rejects deliveries signed with any other secret.
+
+## Disconnect GitHub Enterprise
+
+<Steps>
+  1. On the [Integrations](https://app.gopromptless.ai/integrations) page, on the GitHub Enterprise card, select **Disconnect GitHub Enterprise**.
+
+  2. In the confirmation dialog, select **Delete**.
+</Steps>
+
+Promptless stops using the connection. The GitHub App stays installed on your GitHub Enterprise instance, and its private key stays valid. To end Promptless's access, uninstall the app on your instance, or delete the app's private key.
+
+## Troubleshoot the connection
+
+<details>
+  <summary>Webhook deliveries fail</summary>
+
+  If the delivery log for your GitHub App shows a `401` response with the message `GitHub Enterprise webhook not authenticated`, Promptless couldn't match the delivery to your connection. Check these settings:
+
+  - If you entered a webhook secret, the secret on your GitHub App must be the same. To change the secret in Promptless, disconnect GitHub Enterprise and connect again.
+  - The **Hostname** you connected must be the hostname your GitHub Enterprise server reports for itself. This can differ when the server sits behind a proxy or gateway.
+  - The **Installation ID** you connected must be the installation that sends the deliveries.
+
+  For other delivery failures:
+
+  - Confirm that the [Promptless IP addresses](#step-6-allow-promptless-ip-addresses) are allowed.
+  - Check that your GitHub Enterprise instance can reach the webhook URL.
+  - Make sure the SSL verification setting matches your security requirements.
+  - Review the GitHub Enterprise logs for webhook delivery errors.
+</details>
+
+<details>
+  <summary>Connecting GitHub Enterprise fails</summary>
+
+  The connection form shows why Promptless couldn't save the connection:
+
+  - `GitHub Enterprise App private key is not a valid PEM key`: paste the whole `.pem` file, including the `-----BEGIN` and `-----END` lines.
+  - `GitHub Enterprise did not accept this App ID and private key for this installation ID`: check that the App ID and private key belong to the same GitHub App, and that the installation ID is an installation of that app.
+  - `Could not reach GitHub Enterprise to verify the App installation`: check that your instance is reachable at its public host and that the [Promptless IP addresses](#step-6-allow-promptless-ip-addresses) are allowed.
+  - `This GitHub installation ID is already connected to another Promptless organization`: email [help@gopromptless.ai](mailto\:help@gopromptless.ai).
+</details>
+
+<details>
+  <summary>Authentication fails</summary>
+
+  - Confirm that the private key is valid.
+  - Check that the App ID matches your GitHub App.
+  - Confirm that the installation completed.
+</details>
+
+<details>
+  <summary>Promptless reports permission errors</summary>
+
+  - Confirm that every permission in [Permissions and data access](#permissions-and-data-access) is granted.
+  - Check that the app is installed on the right repositories.
+  - Confirm the webhook events from Step 5.
+  - If Promptless doesn't fix failed CI checks on its pull requests, confirm the **Checks** read-only permission and the **Check suite** event.
+  - Check that users have access to the repositories.
+</details>
+
+For help with configuration or troubleshooting, email [help@gopromptless.ai](mailto\:help@gopromptless.ai). For other questions, email [hello@gopromptless.ai](mailto\:hello@gopromptless.ai).
+
+## See also
+
+- [GitHub integration](/docs/for-docs/connect/integrations/github), for standard GitHub.com organizations
+- [Source control and access scope](/docs/for-docs/connect/source-control), to compare GitHub, GitHub Enterprise, and GitLab connections
+- [GitHub pull request trigger](/docs/for-docs/connect/triggers/github-pull-requests), to start documentation updates from pull requests

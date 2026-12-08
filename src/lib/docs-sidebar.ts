@@ -69,39 +69,68 @@ const forDocsGetStarted = group('Get started with Promptless', [
   ]),
 ]);
 
-const forDocsConnect = group('Connect', [
-  group('Triggers', [
-    { label: 'Overview', slug: 'docs/for-docs/connect/triggers' },
-    { slug: 'docs/for-docs/connect/triggers/github-prs' },
+const forDocsConnect = group('Connect your docs and tools', [
+  { label: 'Overview', slug: 'docs/for-docs/connect' },
+  group('Connect where your docs live', [
+    { slug: 'docs/for-docs/connect/github-repositories' },
+    { slug: 'docs/for-docs/connect/gitlab-projects' },
+    { slug: 'docs/for-docs/connect/heretto' },
+    { slug: 'docs/for-docs/connect/contentful' },
+  ]),
+  group('Choose what starts work', [
+    { label: 'Triggers overview', slug: 'docs/for-docs/connect/triggers' },
+    { slug: 'docs/for-docs/connect/triggers/github-pull-requests' },
     { slug: 'docs/for-docs/connect/triggers/github-commits' },
     { slug: 'docs/for-docs/connect/triggers/github-issues' },
     { slug: 'docs/for-docs/connect/triggers/gitlab-merge-requests' },
-    { slug: 'docs/for-docs/connect/triggers/slack-messages' },
     { slug: 'docs/for-docs/connect/triggers/jira' },
+    { slug: 'docs/for-docs/connect/triggers/jira-automation' },
     { slug: 'docs/for-docs/connect/triggers/clickup' },
     { slug: 'docs/for-docs/connect/triggers/launchdarkly' },
-    { slug: 'docs/for-docs/connect/triggers/api' },
-    { slug: 'docs/for-docs/connect/triggers/jira-automation' },
+    { slug: 'docs/for-docs/connect/triggers/slack-messages' },
     { slug: 'docs/for-docs/connect/triggers/schedule' },
+    { slug: 'docs/for-docs/connect/triggers/backfill' },
+    { slug: 'docs/for-docs/connect/triggers/passive-listening' },
+  ]),
+  group('Add context sources', [
+    { label: 'Context sources overview', slug: 'docs/for-docs/connect/context-sources' },
+    { slug: 'docs/for-docs/connect/context-sources/confluence' },
+    { slug: 'docs/for-docs/connect/context-sources/google-drive' },
+    { slug: 'docs/for-docs/connect/context-sources/jira' },
+    { slug: 'docs/for-docs/connect/context-sources/linear' },
+    { slug: 'docs/for-docs/connect/context-sources/notion' },
+    { slug: 'docs/for-docs/connect/context-sources/slite' },
+  ]),
+  group('Approve access and permissions', [
+    { slug: 'docs/for-docs/connect/integrations/github' },
+    { slug: 'docs/for-docs/connect/integrations/github-enterprise' },
+    { slug: 'docs/for-docs/connect/integrations/github-read-only' },
+    { slug: 'docs/for-docs/connect/integrations/gitlab' },
+    { slug: 'docs/for-docs/connect/integrations/atlassian' },
+    { slug: 'docs/for-docs/connect/integrations/linear' },
+    { slug: 'docs/for-docs/connect/integrations/clickup' },
+    { slug: 'docs/for-docs/connect/integrations/launchdarkly' },
+    { slug: 'docs/for-docs/connect/integrations/statsig' },
+    { slug: 'docs/for-docs/connect/integrations/slack' },
+    { slug: 'docs/for-docs/connect/integrations/microsoft-teams' },
+    { slug: 'docs/for-docs/connect/integrations/vercel' },
+  ]),
+  group('Manage your account and connections', [
+    { slug: 'docs/for-docs/connect/account-management' },
+    { slug: 'docs/for-docs/connect/people' },
+    { slug: 'docs/for-docs/connect/connection-health' },
+    { slug: 'docs/for-docs/connect/environment-variables' },
+  ]),
+  // Pages under connect/ that later rebase stages move to their own
+  // categories: automation (API, MCP, Teammate MCP) and teaching (How
+  // Promptless learns your docs). Each stage takes its page out of this group.
+  group('Moving to other categories', [
+    { slug: 'docs/for-docs/connect/triggers/api' },
     { slug: 'docs/for-docs/connect/triggers/mcp' },
     // Signed-in (ADR adrs/0011): shown only on its own page.
     { slug: 'docs/for-docs/connect/triggers/teammate-mcp' },
-  ]),
-  group('Context sources', [
-    { label: 'Overview', slug: 'docs/for-docs/connect/context-sources' },
-    { slug: 'docs/for-docs/connect/context-sources/jira' },
-    { slug: 'docs/for-docs/connect/context-sources/linear' },
-    { slug: 'docs/for-docs/connect/context-sources/confluence' },
-    { slug: 'docs/for-docs/connect/context-sources/notion' },
-    { slug: 'docs/for-docs/connect/context-sources/google-drive' },
-    { slug: 'docs/for-docs/connect/context-sources/slite' },
-  ]),
-  group('Doc locations', [
     { slug: 'docs/for-docs/connect/doc-locations/how-promptless-learns-your-docs' },
-    { slug: 'docs/for-docs/connect/doc-locations/github-repos' },
-    { slug: 'docs/for-docs/connect/doc-locations/gitlab-projects' },
   ]),
-  { label: 'Connection health', slug: 'docs/for-docs/connect/connection-health' },
 ]);
 
 const forDocsTune = group('Tune', [
@@ -119,7 +148,6 @@ const forDocsWorkTheQueue = group('Work the queue', [
   { slug: 'docs/for-docs/work-the-queue/claude' },
   { slug: 'docs/for-docs/work-the-queue/chatgpt' },
   { slug: 'docs/for-docs/work-the-queue/assignment-and-routing' },
-  { slug: 'docs/for-docs/work-the-queue/people' },
 ]);
 
 const forDocsGetTheMostOut = group('Get the most out of it', [
@@ -130,7 +158,6 @@ const forDocsGetTheMostOut = group('Get the most out of it', [
   { label: 'Pylon doc gaps', slug: 'docs/for-docs/get-the-most-out/pylon-support-issues' },
   { label: 'Localized docs', slug: 'docs/for-docs/get-the-most-out/localization' },
   { label: 'Changelogs & release notes', slug: 'docs/for-docs/get-the-most-out/release-notes' },
-  { label: 'Passive channel listening', slug: 'docs/for-docs/get-the-most-out/passive-channel-listening' },
   { label: 'Build an agent knowledge base', slug: 'docs/for-docs/get-the-most-out/agent-knowledge-base' },
   group('Teach a custom task', [
     { label: 'Overview', slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task' },
@@ -146,7 +173,6 @@ const forDocsGetTheMostOut = group('Get the most out of it', [
 const forDocsScale = group('Scale', [
   { slug: 'docs/for-docs/scale/multi-repo-routing' },
   { slug: 'docs/for-docs/scale/versioned-docs' },
-  { slug: 'docs/for-docs/scale/environment-variables' },
 ]);
 
 const forDocsAudit = group('Audit', [
@@ -175,10 +201,7 @@ const forDocsSecurity = group('Security', [
 const forDocsMeasure = group('Measure impact', [{ slug: 'docs/for-docs/measure/reporting-and-roi' }]);
 
 const forDocsReference = group('Reference', [
-  // The integration pages stay out of the nav until the rebase's Connect stage
-  // (ADR adrs/0007, OFF_NAV_PAGES below).
   { label: 'Configuration reference', slug: 'docs/for-docs/reference/configuration-reference' },
-  { label: 'Account management', slug: 'docs/for-docs/reference/account-management' },
   { label: 'MCP server', slug: 'docs/for-docs/reference/mcp-server' },
   { label: 'MCP tools', slug: 'docs/for-docs/reference/mcp-tools' },
 ]);
@@ -302,12 +325,7 @@ const agentInstructionsItems: SidebarItem[] = [
  * Visible docs pages deliberately left out of the nav, as slug globs, each
  * with its reason. They render with the Promptless for Docs sidebar.
  */
-export const OFF_NAV_PAGES: ReadonlyArray<{ slug: string; reason: string }> = [
-  {
-    slug: 'docs/for-docs/reference/integrations/**',
-    reason: 'ADR adrs/0007: connection procedures are partials. Joins the nav in the rebase Connect stage.',
-  },
-];
+export const OFF_NAV_PAGES: ReadonlyArray<{ slug: string; reason: string }> = [];
 
 /** The two product topics for `starlight-sidebar-topics`. */
 export function docsSidebarTopics(apiReference: SidebarItem[]) {
@@ -333,7 +351,7 @@ export const docsSidebarTopicsOptions = {
   topics: {
     // Pages outside the nav that still render with the Promptless for Docs
     // sidebar: hidden pages, the generated OpenAPI pages (which the topic
-    // can't discover from the sidebar config), and OFF_NAV_PAGES.
+    // can't discover from the sidebar config), and any OFF_NAV_PAGES.
     for_docs: [
       // The customer referral program: live, linked directly, out of the nav.
       '/docs/for-docs/referral-program',
@@ -341,7 +359,6 @@ export const docsSidebarTopicsOptions = {
       '/docs/for-docs/audit/model-provider-keys',
       '/docs/for-docs/api',
       '/docs/for-docs/api/**/*',
-      '/docs/for-docs/reference/integrations/**/*',
     ],
   },
   // The non-docs surface (marketing homepage, pricing, blog, changelog, etc.)

@@ -31,7 +31,7 @@ audiences
 
 backfill
 backfills
-:   A run that applies a saved pull request or merge request trigger to pull requests that already exist, so Promptless catches up on documentation for work that merged before the trigger was watching.
+:   A run that applies a saved pull request or merge request trigger to the open and merged pull requests from a recent period, so Promptless catches up on documentation for changes it didn't handle.
 
 branch
 :   A named line of commits in a repository.
