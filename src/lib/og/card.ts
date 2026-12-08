@@ -124,10 +124,14 @@ export async function renderOgCard({ title, description, eyebrow }: OgCardInput)
         fontSize: 68,
         fontWeight: 700,
         letterSpacing: -1.6,
-        lineHeight: 1.08,
+        // Inter's glyphs, descenders included, need about 1.21em. A shorter
+        // line box with overflow: hidden crops the descenders (g, j, p, q, y)
+        // on the last line, so the line height covers the full glyph height.
+        lineHeight: 1.22,
         color: FG,
-        // Clamp very long titles so they never collide with the footer logo.
-        maxHeight: 300,
+        // Clamp very long titles to four whole lines so they never collide
+        // with the footer logo (4 x 68px x 1.22).
+        maxHeight: 332,
         overflow: 'hidden',
       },
       title,
