@@ -7,7 +7,7 @@ label: review queue
 alt-labels:
 - Suggestions page
 definition: >-
-  The list of open suggestions in the dashboard, where your team claims, assigns, filters and triages
+  The list of open suggestions in the dashboard, where your team claims, assigns, filters, and triages
   them.
 related-terms:
 - suggestion
@@ -16,5 +16,5 @@ scope-note: The sidebar labels this page Suggestions. Published lists merged sug
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/work-the-queue/assignment-and-routing.mdx
+- src/content/docs/docs/for-docs/review/assignment-and-routing.mdx
 ---

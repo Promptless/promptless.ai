@@ -133,21 +133,40 @@ const forDocsConnect = group('Connect your docs and tools', [
   ]),
 ]);
 
-const forDocsTune = group('Tune', [
-  { slug: 'docs/for-docs/tune/noise-and-relevance-filtering' },
-  { slug: 'docs/for-docs/tune/release-timing' },
-  { slug: 'docs/for-docs/tune/notifications' },
-  { slug: 'docs/for-docs/tune/teaching-conventions' },
+const forDocsReview = group('Review and tune suggestions', [
+  { label: 'Overview', slug: 'docs/for-docs/review' },
+  group('Review suggestions', [
+    { slug: 'docs/for-docs/review/docs-prs' },
+    { slug: 'docs/for-docs/review/slack-and-teams' },
+    { slug: 'docs/for-docs/review/feedback' },
+    { slug: 'docs/for-docs/review/public-repositories' },
+    { slug: 'docs/for-docs/review/promptless-on-your-pr' },
+    { slug: 'docs/for-docs/review/suggestion-lifecycle' },
+    { slug: 'docs/for-docs/review/branches-and-base-sync' },
+  ]),
+  group('Ask for a change', [{ slug: 'docs/for-docs/review/new-task' }]),
+  group('Route reviews and messages', [
+    { slug: 'docs/for-docs/review/assignment-and-routing' },
+    { slug: 'docs/for-docs/review/notifications' },
+    { slug: 'docs/for-docs/review/communication' },
+  ]),
+  group('Cut noise and time suggestions', [
+    { slug: 'docs/for-docs/review/noise' },
+    { slug: 'docs/for-docs/review/release-timing' },
+    { slug: 'docs/for-docs/review/multi-repo-routing' },
+    { slug: 'docs/for-docs/review/versioned-docs' },
+  ]),
 ]);
 
+// What's left of the old Tune and Work the queue blocks: the rebase's teaching
+// stage moves Teach conventions with feedback, and its automation stage merges
+// the Claude and ChatGPT pages into the MCP page.
+const forDocsTune = group('Tune', [{ slug: 'docs/for-docs/tune/teaching-conventions' }]);
+
 const forDocsWorkTheQueue = group('Work the queue', [
-  { slug: 'docs/for-docs/work-the-queue/giving-feedback' },
-  { slug: 'docs/for-docs/work-the-queue/reviewing-prs' },
-  { slug: 'docs/for-docs/work-the-queue/reviewing-from-slack-and-teams' },
   { slug: 'docs/for-docs/work-the-queue/claude-and-chatgpt' },
   { slug: 'docs/for-docs/work-the-queue/claude' },
   { slug: 'docs/for-docs/work-the-queue/chatgpt' },
-  { slug: 'docs/for-docs/work-the-queue/assignment-and-routing' },
 ]);
 
 const forDocsGetTheMostOut = group('Get the most out of it', [
@@ -165,14 +184,8 @@ const forDocsGetTheMostOut = group('Get the most out of it', [
     { slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/analytics-docs-gaps' },
     { slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/request-source-author-review' },
   ]),
-  { label: 'Shape how Promptless communicates', slug: 'docs/for-docs/get-the-most-out/communication' },
   { label: 'Ask to update config', slug: 'docs/for-docs/get-the-most-out/ask-promptless-to-update-config' },
   { label: 'Zapier recipes', slug: 'docs/for-docs/get-the-most-out/zapier-recipes' },
-]);
-
-const forDocsScale = group('Scale', [
-  { slug: 'docs/for-docs/scale/multi-repo-routing' },
-  { slug: 'docs/for-docs/scale/versioned-docs' },
 ]);
 
 const forDocsAudit = group('Audit', [
@@ -234,10 +247,10 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
     forDocsHome,
     forDocsGetStarted,
     forDocsConnect,
+    forDocsReview,
     forDocsTune,
     forDocsWorkTheQueue,
     forDocsGetTheMostOut,
-    forDocsScale,
     forDocsAudit,
     forDocsMigrate,
     forDocsSecurity,

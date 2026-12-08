@@ -8,5 +8,5 @@ definition: The records Promptless keeps of each team member's accounts across c
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/work-the-queue/people.mdx
+- src/content/docs/docs/for-docs/connect/people.mdx
 ---
