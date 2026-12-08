@@ -303,7 +303,49 @@ If the App is already installed on your GitHub organization, **Connect GitHub** 
 
 ## Connect the Knowledge Base repository
 
-Promptless reads its configuration from `promptless.yaml` in your Knowledge Base repository. The file defines the doc collections Promptless writes to and the triggers that start work. The [configuration file reference](/docs/for-docs/teach/configuration-reference) describes every field. The kit's `tools/self-hosted-docs/promptless.yaml` is a starting point. It runs on pull requests opened in one source repository and writes to one directory of one docs repository. It also leaves docs PR creation to a reviewer.
+Promptless keeps its configuration in `promptless.yaml` in your Knowledge Base repository. The file defines the doc collections Promptless writes to and the triggers that start work. The Configuration page in the dashboard edits it and commits each change to the repository. Bind the repository first. Then, on the Configuration page, set up a first workflow that's enough to verify the installation. It runs on pull requests opened in one source repository and writes to one directory of one docs repository.
+
+### Bind the repository
+
+The `bind-github` command selects the repository as the organization's Knowledge Base. It checks the repository's identity and the App's write access. The repository needs an existing `main` branch, and the GitHub App installation must include it.
+
+<Steps>
+  1. Bind the Knowledge Base repository from the runtime container:
+
+     ```bash
+     kubectl exec deploy/docs -c runtime --namespace "$NAMESPACE" -- \
+       python -m runtime.kb.cli bind-github --org-id "$ORG_ID" \
+       --installation-id "$INSTALLATION_ID" <github-organization>/<knowledge-base-repository>
+     ```
+
+     The command prints the bound repository URL and its GitHub repository ID.
+</Steps>
+
+### Add a doc collection and a trigger
+
+<Steps>
+  1. In the dashboard, open `/onboarding/docs`, and select **Configure docs workflows**. The Configuration page opens.
+
+  2. On the **Doc collections** tab, select **Add doc collection**, and select your docs repository.
+
+  3. Expand **More filters (optional)**. Under **Only watch these folders**, add your docs directory.
+
+  4. Select **Add collection**.
+
+  5. On the **Triggers** tab, select **Add an automatic or scheduled trigger**, then select **GitHub pull requests**.
+
+  6. Under **Which repositories?**, select **Specific repos** and choose your source repository. Keep **When it's opened** selected under **When should Promptless run?**.
+
+  7. Select **Add trigger**.
+
+  8. On the **Policies** tab, check that **Open a pull request automatically** is off under **Publishing**, so a reviewer decides when each docs PR opens. If you change it, select **Save policies**.
+
+  9. In GitHub, open the App's settings, and on the **Advanced** tab, confirm that the `push` delivery for the Knowledge Base commit succeeded.
+</Steps>
+
+### Set this in YAML
+
+If you keep configuration as code, commit `promptless.yaml` to `main` in the Knowledge Base repository. The kit's `tools/self-hosted-docs/promptless.yaml` sets up the same first workflow. Adapt its repository names and docs directory before you commit it. The [configuration file reference](/docs/for-docs/teach/configuration-reference) describes every field.
 
 ```yaml title="promptless.yaml"
 doc_collections:
@@ -328,27 +370,7 @@ policies:
       auto_create_pr: false
 ```
 
-The `bind-github` command selects the repository as the organization's Knowledge Base. It checks the repository's identity and the App's write access. The repository needs an existing `main` branch, and the GitHub App installation must include it.
-
-<Steps>
-  1. Bind the Knowledge Base repository from the runtime container:
-
-     ```bash
-     kubectl exec deploy/docs -c runtime --namespace "$NAMESPACE" -- \
-       python -m runtime.kb.cli bind-github --org-id "$ORG_ID" \
-       --installation-id "$INSTALLATION_ID" <github-organization>/<knowledge-base-repository>
-     ```
-
-     The command prints the bound repository URL and its GitHub repository ID.
-
-  2. Adapt `promptless.yaml` to your repository names and docs directory.
-
-  3. Commit the file to `main` in the Knowledge Base repository, and push it.
-
-  4. In GitHub, open the App's settings, and on the **Advanced** tab, confirm that the `push` delivery succeeded.
-
-  5. In the dashboard, open `/onboarding/docs`, select **Configure docs workflows**, and confirm that it shows the doc collection and trigger from your push.
-</Steps>
+After you push the file, confirm that the App's `push` delivery succeeded. Then select **Configure docs workflows** on `/onboarding/docs`, and check that the Configuration page shows the doc collection and trigger.
 
 ## Turn on agent jobs
 
@@ -418,7 +440,7 @@ Optional. Git backfill runs a saved GitHub PR trigger over pull requests from a 
 
   7. Select **Launch backfill**, and review the resulting suggestions.
 
-  8. Optional. After the first run, preview the same window again, and check that **Skip previously submitted PRs** is selected. The preview then leaves out the pull requests that the first run submitted.
+  8. **Optional:** After the first run, preview the same window again, and check that **Skip previously submitted PRs** is selected. The preview then leaves out the pull requests that the first run submitted.
 </Steps>
 
 ## See also

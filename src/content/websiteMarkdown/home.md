@@ -56,9 +56,9 @@ Vitess and Helm are popular open-source CNCF projects. Promptless drafts PRs and
 
 ### Case studies
 
-Read how teams use Promptless, with each result dated to when it was measured. [See all case studies](https://promptless.ai/customers.md).
+Read how teams use Promptless. [See all case studies](https://promptless.ai/customers.md).
 
-- [How Vellum uses Promptless to draft over 50% of its doc updates](https://promptless.ai/customers/vellum.md): published July 2025. Over 50% of Vellum's new doc updates and 54% of its docs PRs came from Promptless, from a June 2025 count.
+- [How Vellum uses Promptless to draft over 50% of its doc updates](https://promptless.ai/customers/vellum.md): Over 50% of Vellum's new doc updates, and 54% of its docs PRs in one month, came from Promptless.
 
 ### How Promptless works
 

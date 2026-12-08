@@ -6,7 +6,7 @@ language: en
 label: pig CLI
 alt-labels:
 - pig toolchain
-definition: The pig command-line tool that scaffolds, scans, validates and compiles an Instruction Hub.
+definition: The pig command-line tool that scaffolds, scans, validates, and compiles an Instruction Hub.
 related-terms:
 - Instruction Hub
 project-subsets:

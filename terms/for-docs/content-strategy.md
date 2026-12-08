@@ -5,8 +5,8 @@ id: content-strategy
 language: en
 label: content strategy
 definition: >-
-  The goals, audiences, personas and critical user journeys that say what your docs are for, who they
-  serve and what readers need to do.
+  The goals, audiences, personas, and critical user journeys that say what your docs are for, who they
+  serve, and what readers need to do.
 narrower:
 - critical user journey
 - persona
