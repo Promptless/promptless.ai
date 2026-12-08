@@ -289,7 +289,7 @@ known failures (see "Blocking gates and the backlog" below):
   pages (a Security documents paragraph that names the trust center), and the
   evaluation pages (comparison, limits, next steps). When a page in one of
   those sets moves, update its glob; the gate check fails on a glob that
-  matches no page. For example, a how-to needs an `Overview` H2 first, its
+  matches no page. For example, a how-to opens with its intro under the title, with no `Overview` H2, its
   first task holds a `<Steps>` procedure, and a `See also` H2 comes last. Run
   `npx manni lint templates show ./templates/lint/promptless.yaml#how-to` (or
   another template) to see each section a template asks for and what it's
