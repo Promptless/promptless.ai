@@ -1,0 +1,224 @@
+---
+title: Connect Microsoft Teams to self-hosted Promptless for Docs
+description: Register your own Teams bot in Microsoft Entra, give its credentials to a self-hosted Promptless for Docs installation, and link your tenant.
+id: for-docs-self-hosting-connect-microsoft-teams
+slug: docs/for-docs/self-hosting/connect-microsoft-teams
+type: how-to
+action: develop
+tags:
+  - self-hosting
+  - deployment
+keywords:
+  - self-hosted Microsoft Teams bot
+  - single-tenant Entra app
+  - Azure Bot
+  - Teams app package
+  - docs-msteams Secret
+  - msteams.enabled
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: add a customer-owned Microsoft Teams bot to a self-hosted Promptless for Docs installation and link the tenant from the dashboard
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+  - cloud:aws
+concepts:
+  - self-hosting
+  - microsoft teams
+prerequisites:
+  - for-docs-self-hosting-deploy
+next-steps:
+  - for-docs-self-hosting-upgrades
+related-pages:
+  - for-docs-self-hosting-configuration-reference
+  - for-docs-self-hosting-troubleshoot
+  - for-docs-reference-integrations-microsoft-teams
+risks:
+  - privileged
+  - open-world
+sample-questions:
+  - How do I connect Microsoft Teams to self-hosted Promptless for Docs?
+  - Which Teams app does a self-hosted installation use?
+  - Why doesn't Microsoft Teams appear in my self-hosted dashboard?
+sidebar:
+  label: Connect Microsoft Teams
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Microsoft Teams is optional in a self-hosted Promptless for Docs installation. When you connect it, people can mention Promptless or use its message action to request docs updates, and Promptless replies in the thread. The installation talks to Teams through a bot that your organization registers in Microsoft Entra ID and Azure Bot Service. The bot belongs to your tenant only, and its client secret stays in your cluster. The runtime rejects Teams messages and consent sign-ins from any other tenant.
+
+<Aside type="note" title="Pilot">
+  Self-hosted Promptless for Docs is in a pilot for Enterprise customers that Promptless approves. [Contact us](mailto\:hello@gopromptless.ai) to request access.
+</Aside>
+
+## Before you begin
+
+- Complete [Deploy self-hosted Promptless for Docs](/docs/for-docs/self-hosting/deploy), including [the dashboard](/docs/for-docs/self-hosting/deploy#turn-on-the-dashboard) and [agent jobs](/docs/for-docs/self-hosting/deploy#turn-on-agent-jobs). The chart doesn't render Teams without the dashboard.
+- Have permission to register applications in Microsoft Entra ID and to create an Azure Bot resource in an Azure subscription.
+- Have a Microsoft administrator who can grant tenant-wide administrator consent, and access to the Microsoft Teams administration center to upload a custom app.
+- Install `uv` and an SVG converter, such as `rsvg-convert`, ImageMagick, or Inkscape, on the operator's machine.
+- Run the commands from the extracted `promptless-docs-<version>` directory, with `KUBECONFIG` pointing at the cluster.
+- Set `NAMESPACE`, `DASHBOARD_ORIGIN`, `WEBHOOK_ORIGIN`, and `STATE_DIR` as in [Choose names for the installation](/docs/for-docs/self-hosting/prepare-aws#choose-names-for-the-installation).
+
+## Register the bot
+
+<Steps>
+  1. In the Microsoft Entra administration center, register an application for this installation only. Under **Supported account types**, select the option for this organizational directory only.
+
+  2. Copy the application's **Application (client) ID** and **Directory (tenant) ID**.
+
+  3. Add a client secret to the application, and copy its value into your secret manager.
+
+  4. Add these Microsoft Graph permissions to the application. Don't grant administrator consent yet. The dashboard requests it when you link the tenant.
+
+     | Permission type | Permissions                                                                  |
+     | --------------- | ---------------------------------------------------------------------------- |
+     | Delegated       | `User.Read`, `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `Sites.Read.All` |
+     | Application     | `Sites.Selected`, `User.Read.All`, `CrossTenantInformation.ReadBasic.All`    |
+
+  5. In the Azure portal, create an Azure Bot resource that uses this application as a single-tenant app, with its application ID and directory ID.
+
+  6. In the Azure Bot's channels, turn on the Microsoft Teams channel.
+</Steps>
+
+For the Azure steps, see Microsoft's [Azure Bot registration](https://learn.microsoft.com/en-us/azure/bot-service/abs-quickstart?view=azure-bot-service-4.0) guide.
+
+## Build the Teams app package
+
+The kit's package script writes a Teams app package for your bot, your dashboard hostname, and your webhook hostname. It also prints the two addresses to register in Azure.
+
+<Steps>
+  1. Choose a package ID, and keep it for every later update of the package:
+
+     ```bash
+     export TEAMS_APP_ID=<application-client-id>
+     export TEAMS_PACKAGE_ID=$(uuidgen | tr 'A-Z' 'a-z')
+     ```
+
+  2. Build the package:
+
+     ```bash
+     uv run --script tools/build_msteams_prod_app_package.py \
+       --dashboard "$DASHBOARD_ORIGIN" --hooks "$WEBHOOK_ORIGIN" \
+       --app-id "$TEAMS_APP_ID" --manifest-id "$TEAMS_PACKAGE_ID" --output "$STATE_DIR/teams"
+     ```
+
+     The script prints the path of the `promptless-teams-<version>.zip` package, the Azure Bot messaging endpoint, and the Entra web redirect URI.
+
+  3. In the Azure Bot's configuration, set the messaging endpoint to the printed value, `<webhook-origin>/triggers/msteams/messages`.
+
+  4. In the Entra application's authentication settings, add the printed value, `<dashboard-origin>/integrations/msteams-redirect`, as a **Web** redirect URI.
+</Steps>
+
+## Give the installation the bot credentials
+
+The runtime reads the client secret from the `docs-msteams` Secret in your namespace, under the key `RUNTIME_MSTEAMS_BOT_APP_PASSWORD`. Deliver the value through your secret manager. Keep it out of Helm values and command arguments.
+
+If you don't use a secret manager, create the Secret from a local file:
+
+<Steps>
+  1. Write the client secret to a file named `RUNTIME_MSTEAMS_BOT_APP_PASSWORD`, in a private directory such as `"$STATE_DIR/secrets/docs-msteams"`.
+
+  2. Create the Secret from the directory:
+
+     ```bash
+     kubectl create secret generic docs-msteams --namespace "$NAMESPACE" --from-file="$STATE_DIR/secrets/docs-msteams"
+     ```
+
+  3. Delete the local file:
+
+     ```bash
+     rm -r "$STATE_DIR/secrets/docs-msteams"
+     ```
+</Steps>
+
+To rotate the client secret later, see [Rotate a runtime secret](/docs/for-docs/self-hosting/upgrades#rotate-a-runtime-secret).
+
+## Turn on Teams in the chart
+
+With Teams on, the webhook listener accepts `POST` requests on `/triggers/msteams/messages`, and the API hostname serves the routes that link a tenant. The dashboard also shows Microsoft Teams as an integration.
+
+<Steps>
+  1. Add the Teams values to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     msteams:
+       enabled: true
+       # The Entra application (client) ID.
+       appId: <application-client-id>
+       # The Entra directory (tenant) ID.
+       tenantId: <directory-tenant-id>
+     ```
+
+     Keep `browser.enabled: true`, or the chart fails to render. If your Secret has another name, also set `msteams.existingSecret`.
+
+  2. Upgrade the release:
+
+     ```bash
+     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
+       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     ```
+
+  3. Wait until the runtime is ready:
+
+     ```bash
+     kubectl rollout status deployment/docs --namespace "$NAMESPACE" --timeout=10m
+     ```
+</Steps>
+
+## Install the app in Teams
+
+<Steps>
+  1. In the [Microsoft Teams administration center](https://admin.teams.microsoft.com), under **Teams apps**, select **Manage apps**.
+
+  2. Select **Actions** > **Upload new app**, and upload the package that the script built.
+
+  3. Allow people to install the app through your app setup policy.
+
+  4. Install the app in each team where people use it. A team owner approves the install. For a private or shared channel, also add the app to that channel.
+</Steps>
+
+## Link the tenant
+
+<Steps>
+  1. In the dashboard, open `/integrations`.
+
+  2. On the Microsoft Teams card, select **Link App & Grant Read Channels**.
+
+  3. Sign in as a Microsoft administrator of the same tenant, and approve the administrator consent request. If Microsoft asks you to sign in again, use the same account.
+
+  4. In a team that has the app, mention the bot in a channel with a concrete docs change and its source.
+
+  5. Check that the bot replies in the same thread with a link to the dashboard.
+</Steps>
+
+To let Promptless read files shared in channels, grant it SharePoint sites. On the Microsoft Teams card, select **Choose SharePoint sites**, run the PowerShell command the dialog generates, and select **Verify access**. See [Choose which shared files Promptless can read](/docs/for-docs/connect/integrations/microsoft-teams#choose-which-shared-files-promptless-can-read).
+
+## Use Microsoft Teams with Promptless
+
+Once you link the tenant, people use Teams the same way as in Promptless cloud:
+
+- To request docs updates with mentions, personal chats, or the **Update docs with Promptless** message action, see [Microsoft Teams integration](/docs/for-docs/connect/integrations/microsoft-teams).
+- To have Promptless listen to a channel, add a trigger on the **Triggers** tab of the Configuration page. See [Listen to Slack and Teams channels](/docs/for-docs/connect/triggers/passive-listening).
+
+These pages link to the Promptless cloud dashboard. In a self-hosted installation, use your own dashboard hostname instead.
+
+## Turn off Microsoft Teams
+
+<Steps>
+  1. On the Microsoft Teams card on `/integrations`, select **Disconnect Microsoft Teams**.
+
+  2. In `customer-values.yaml`, set `msteams.enabled: false`, and upgrade the release. The webhook listener then rejects Teams messages.
+
+  3. Remove the app from your Teams tenant, and revoke its consent and SharePoint site grants in Microsoft Entra.
+</Steps>
+
+## See also
+
+- [Self-hosted Promptless for Docs configuration reference](/docs/for-docs/self-hosting/configuration-reference), for the Teams values and the `docs-msteams` Secret
+- [Troubleshoot self-hosted Promptless for Docs](/docs/for-docs/self-hosting/troubleshoot), when Teams messages get no reply or the chart doesn't render
+- [Configuration file reference](/docs/for-docs/teach/configuration-reference), for the `msteams_listen` trigger fields
