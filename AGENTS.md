@@ -216,8 +216,8 @@ known failures (see "Blocking gates and the backlog" below):
   more styles ship in the package but are enabled only by this site's
   `.vale.ini`: `PromptlessDocs` (error-level rules for these docs: product
   names, spelling out Promptless Instruction Governance before PIG, retired
-  names, no "mode" for product behavior, no positional references, link text
-  and second person) and `Terms` (generated from `terms/` by `manni term
+  names, no "mode" for product behavior, no positional references, link text,
+  second person, and "cloud-hosted Promptless" instead of "Promptless cloud") and `Terms` (generated from `terms/` by `manni term
   write -f vale`; never edit it by hand). The root `.vale.ini` turns off
   three rules for this site: `Voices.BinaryContrast`
   (`Promptless.NegationContrast` replaces it), `Promptless.PassiveVoice` (too
