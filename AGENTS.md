@@ -301,7 +301,7 @@ There's no list of known failures: fix the page, or change the rule
   the `variant-types` check in `meta.checks`. Nothing fails on a glob that
   matches no page: a page that leaves its set is linted by its own type and
   quietly loses the variant's sections. `src/content/docs/internal/` (draft
-  test fixtures) routes to `unlinted`, which asks for nothing. For example, a how-to needs an `Overview` H2 first, its
+  test fixtures) routes to `unlinted`, which asks for nothing. For example, a how-to opens with its intro under the title, with no `Overview` H2, its
   first task holds a `<Steps>` procedure, and a `See also` H2 comes last. Run
   `npx manni lint templates show ./templates/lint/promptless.yaml#how-to` (or
   another template) to see each section a template asks for and what it's
