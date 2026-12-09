@@ -545,6 +545,70 @@ paths:
                 $ref: '#/components/schemas/ApiTriggerErrorResponse'
       security:
       - bearerAuth: []
+  /v1/people/find:
+    get:
+      tags:
+      - Read endpoints
+      summary: Find people by account
+      description: 'Find the people in your organization''s people directory who hold one account, with
+        every other account the directory links to each of them: for example the Slack member behind a
+        GitHub login. A GitHub or GitLab login matches without case or a leading `@`, and a name matches
+        a person''s name without case. A login or a name can match several people. When nobody holds the
+        account, `matches` is empty.'
+      operationId: findPeople
+      parameters:
+      - name: system
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - slack
+          - jira
+          - github
+          - gitlab
+          - email
+          - dashboard
+          - linear
+          - name
+        description: The system the account is in. `name` is a person's name.
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: \S
+        description: 'The account in `system`: a Slack member id such as U0123ABCD or a <@U0123ABCD> mention;
+          a Jira account id; a GitHub or GitLab login; an email address; a Promptless dashboard user id,
+          user_…; a Linear user id, a UUID; or, with `system=name`, a full name.'
+      responses:
+        '200':
+          description: The people holding the account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleMatchesResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: '`system` is missing or not one of its listed values, `id` is missing or blank,
+            or `id` is not an account of `system`, such as a Jira account given by name.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
   /agent-signups:
     post:
       tags:
@@ -922,6 +986,96 @@ components:
       type: object
       title: HTTPValidationError
       description: Validation error body returned when the request fails schema validation.
+    PeopleMatchesResponse:
+      properties:
+        matches:
+          items:
+            $ref: '#/components/schemas/PersonMatch'
+          type: array
+          title: Matches
+          description: The people holding the account; empty when nobody does.
+      type: object
+      required:
+      - matches
+      title: PeopleMatchesResponse
+      description: The people holding one account. A login or a name can match several people.
+    PersonAccount:
+      properties:
+        system:
+          type: string
+          enum:
+          - slack
+          - jira
+          - github
+          - gitlab
+          - email
+          - dashboard
+          - linear
+          - name
+          description: The system the account is in.
+          examples:
+          - slack
+          title: System
+        id:
+          type: string
+          title: Id
+          description: 'The account in its system: a Slack member id, a Jira account id, a GitHub or GitLab
+            user id, an email address, a dashboard user id, a Linear user id, or a name.'
+          examples:
+          - U0123ABCD
+        shown_as:
+          type:
+          - string
+          - 'null'
+          title: Shown As
+          description: How the system shows the account, such as a GitHub login or a Slack name; null
+            when unknown.
+          examples:
+          - Tom Rivera
+        confirmed:
+          type: boolean
+          title: Confirmed
+          description: True when a person, a sign-in, or an exact match established the link; false when
+            it was inferred.
+        active:
+          type: boolean
+          title: Active
+          description: False when the account is no longer active in its system.
+      type: object
+      required:
+      - system
+      - id
+      - shown_as
+      - confirmed
+      - active
+      title: PersonAccount
+      description: One account the people directory links to a person.
+    PersonMatch:
+      properties:
+        person_id:
+          type: string
+          format: uuid
+          title: Person Id
+          examples:
+          - 0b6f1c9e-2d4a-4e8b-9f3c-5a7d1e2b3c4d
+        display_name:
+          type: string
+          title: Display Name
+          examples:
+          - Tom Rivera
+        accounts:
+          items:
+            $ref: '#/components/schemas/PersonAccount'
+          type: array
+          title: Accounts
+      type: object
+      required:
+      - person_id
+      - display_name
+      - accounts
+      title: PersonMatch
+      description: A person in the organization's people directory, with every account the directory links
+        to them.
     SendTaskMessageRequest:
       properties:
         message:
