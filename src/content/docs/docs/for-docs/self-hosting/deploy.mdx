@@ -270,7 +270,7 @@ With Clerk, the first person creates or selects the Clerk organization. If your 
 
   3. Select or create the organization for this installation.
 
-  4. Open `/onboarding/docs` on your dashboard hostname.
+  4. Open `/onboarding` on your dashboard hostname.
 </Steps>
 
 With native sign-in, the organization is the one in your sign-in configuration, and your identity provider's groups decide who can open it. To sign in with native sign-in:
@@ -283,17 +283,17 @@ With native sign-in, the organization is the one in your sign-in configuration, 
   3. Check that the **Set up Promptless Docs** page opens and shows your organization's name.
 </Steps>
 
-Then connect GitHub:
+Then install the GitHub App on your repositories. The App is private to your GitHub organization, so an owner of the organization installs it.
 
 <Steps>
-  1. Select **Connect GitHub**.
+  1. Sign in to GitHub as an owner of your GitHub organization. Then open `https://github.com/apps/<app-slug>/installations/new`. Use the `slug` value from your registration file as `<app-slug>`. You saved that file in [Register the GitHub App](/docs/for-docs/self-hosting/prepare-aws#register-the-github-app).
 
-  2. In GitHub, choose your organization, and select only the source, docs, and Knowledge Base repositories.
+  2. Choose your organization, and select only the source, docs, and Knowledge Base repositories.
 
-  3. Approve the installation and the authorization request. GitHub returns to the **Set up Promptless Docs** page, which shows the connected GitHub owner.
+  3. Approve the installation and the authorization request.
 </Steps>
 
-A member who isn't a GitHub organization owner can only request the installation. The **Set up Promptless Docs** page then reports that an owner needs to approve it.
+GitHub then returns you to the dashboard, which reports that the connection to GitHub timed out. This is expected, because the installation didn't start in the dashboard. The App is installed, and your platform engineer connects it to the organization in the next steps.
 
 Record two IDs for the next steps:
 
@@ -305,9 +305,9 @@ export INSTALLATION_ID=<github-installation-id>
 - The organization ID starts with `org_`. With Clerk, copy it from the organization in the Clerk Dashboard. With native sign-in, it's the `organization_id` in your sign-in configuration.
 - The installation ID is the number at the end of the App's installation settings URL in GitHub, `https://github.com/organizations/<github-organization>/settings/installations/<github-installation-id>`.
 
-### Bind an existing installation
+### Connect the installation
 
-If the App is already installed on your GitHub organization, **Connect GitHub** can open the installation's settings in GitHub without returning to onboarding. In that case, your platform engineer binds the existing installation to the organization with the kit's `connect_existing_github.py` helper. The helper runs inside the runtime container and checks that the installation belongs to the GitHub owner you name.
+Your platform engineer connects the installation to the organization with the kit's `connect_existing_github.py` helper. The helper runs inside the runtime container and checks that the installation belongs to the GitHub owner you name. Use the same steps if the App was already installed on your GitHub organization.
 
 <Steps>
   1. In the installation's settings in GitHub, confirm the owner and the list of selected repositories.
@@ -322,7 +322,7 @@ If the App is already installed on your GitHub organization, **Connect GitHub** 
 
      The helper prints `Connected <github-organization> installation <github-installation-id> to <organization-id>`.
 
-  3. Reload `/onboarding/docs`, or your dashboard hostname with native sign-in, and confirm that the **Set up Promptless Docs** page shows the connected owner.
+  3. As a user with the Admin role, reload `/onboarding` on your dashboard hostname. On the **Set up Promptless Docs** page, under **Knowledge Base**, check that **Git connection** lists a **GitHub** connection.
 </Steps>
 
 ## Connect the Knowledge Base repository
@@ -331,24 +331,34 @@ Promptless keeps its configuration in `promptless.yaml` in your Knowledge Base r
 
 ### Bind the repository
 
-The `bind-github` command selects the repository as the organization's Knowledge Base. It checks the repository's identity and the App's write access. The repository needs an existing `main` branch, and the GitHub App installation must include it. If `main` already has `promptless.yaml` at its root, the command loads it. After you bind a repository, you can't bind a different one.
+Bind the repository on the **Set up Promptless Docs** page. Only users with the Admin role see the form there. Other users see `Ask an organization admin to connect the Knowledge Base repository.`
+
+Promptless checks that the repository is private, that it has a `main` branch, and that the App can write to it. If `main` already has `promptless.yaml` at its root, Promptless loads it. After you bind a repository, you can't bind a different one.
 
 <Steps>
-  1. Bind the Knowledge Base repository from the runtime container:
+  1. Open `/onboarding` on your dashboard hostname.
 
-     ```bash
-     kubectl exec deploy/docs -c runtime --namespace "$NAMESPACE" -- \
-       python -m runtime.kb.cli bind-github --org-id "$ORG_ID" \
-       --installation-id "$INSTALLATION_ID" <github-organization>/<knowledge-base-repository>
-     ```
+  2. Under **Knowledge Base**, in **Git connection**, select your **GitHub** connection.
 
-     The command prints the bound repository URL and its GitHub repository ID.
+  3. In **Repository path**, enter `<github-organization>/<knowledge-base-repository>`.
+
+  4. Select **Connect repository**. The page shows `Connected to https://github.com/<github-organization>/<knowledge-base-repository>.`
 </Steps>
+
+If the page shows an error, see [The Knowledge Base form shows an error](/docs/for-docs/self-hosting/troubleshoot#symptom-the-knowledge-base-form-shows-an-error). To open the form again later, select **Manage Knowledge Base repository** on the Configuration page.
+
+To bind the repository from the runtime container instead, run the `bind-github` command. It makes the same checks and prints the repository URL and its GitHub repository ID:
+
+```bash
+kubectl exec deploy/docs -c runtime --namespace "$NAMESPACE" -- \
+  python -m runtime.kb.cli bind-github --org-id "$ORG_ID" \
+  --installation-id "$INSTALLATION_ID" <github-organization>/<knowledge-base-repository>
+```
 
 ### Add a doc collection and a trigger
 
 <Steps>
-  1. In the dashboard, open `/onboarding/docs`, and select **Configure docs workflows**. With native sign-in, open `/configuration` instead. The Configuration page opens.
+  1. Reload `/onboarding` on your dashboard hostname, and select **Configure docs workflows**. The Configuration page opens.
 
   2. On the **Doc collections** tab, select **Add doc collection**, and select your docs repository.
 
@@ -369,7 +379,7 @@ The `bind-github` command selects the repository as the organization's Knowledge
 
 ### Set this in YAML
 
-If you keep configuration as code, commit `promptless.yaml` to `main` in the Knowledge Base repository. You can commit it before you run `bind-github`, and the command loads it. The kit's `tools/self-hosted-docs/promptless.yaml` sets up the same first workflow. Adapt its repository names and docs directory before you commit it. The [configuration file reference](/docs/for-docs/teach/configuration-reference) describes every field.
+If you keep configuration as code, commit `promptless.yaml` to `main` in the Knowledge Base repository. You can commit it before you bind the repository, and binding loads it. The kit's `tools/self-hosted-docs/promptless.yaml` sets up the same first workflow. Adapt its repository names and docs directory before you commit it. The [configuration file reference](/docs/for-docs/teach/configuration-reference) describes every field.
 
 ```yaml title="promptless.yaml"
 doc_collections:
@@ -394,7 +404,7 @@ policies:
       auto_create_pr: false
 ```
 
-Open the Configuration page, and check that it shows the doc collection and trigger. If you pushed the file after you ran `bind-github`, also confirm that the App's `push` delivery succeeded.
+Open the Configuration page, and check that it shows the doc collection and trigger. If you pushed the file after binding the repository, also confirm that the App's `push` delivery succeeded.
 
 ## Turn on agent jobs
 
@@ -541,12 +551,12 @@ The App's installation ID must differ from your GitHub.com App's installation ID
 
 ### Keep the Knowledge Base on your server
 
-Optional. To keep the Knowledge Base repository on your server, bind it with `bind-github --enterprise`. Run it in place of the command in [Bind the repository](#bind-the-repository). The App installation must include the repository, and the repository needs an existing `main` branch.
+Optional. To keep the Knowledge Base repository on your server, bind it in place of a GitHub.com repository. The App installation must include the repository, and the repository needs an existing `main` branch.
 
 <Steps>
-  1. Find the installation ID: the number at the end of the App's installation settings URL on your server, `https://<enterprise-host>/organizations/<enterprise-organization>/settings/installations/<installation-id>`.
+  1. Bind the repository as in [Bind the repository](#bind-the-repository). In **Git connection**, select your **GitHub Enterprise Server** connection. In **Repository path**, enter `<enterprise-organization>/<knowledge-base-repository>`.
 
-  2. Bind the repository from the runtime container:
+     To bind it from the runtime container instead, find the installation ID: the number at the end of the App's installation settings URL on your server, `https://<enterprise-host>/organizations/<enterprise-organization>/settings/installations/<installation-id>`. Then run `bind-github --enterprise`:
 
      ```bash
      kubectl exec deploy/docs -c runtime --namespace "$NAMESPACE" -- \
@@ -554,7 +564,7 @@ Optional. To keep the Knowledge Base repository on your server, bind it with `bi
        --installation-id <installation-id> <enterprise-organization>/<knowledge-base-repository>
      ```
 
-  3. If `main` didn't already have `promptless.yaml`, push it to the repository's `main` branch. Check that the configuration loads, as in [A source PR doesn't produce a suggestion](/docs/for-docs/self-hosting/troubleshoot#cause-the-knowledge-base-isnt-connected-or-its-configuration-isnt-loaded).
+  2. If `main` didn't already have `promptless.yaml`, push it to the repository's `main` branch. Check that the configuration loads, as in [A source PR doesn't produce a suggestion](/docs/for-docs/self-hosting/troubleshoot#cause-the-knowledge-base-isnt-connected-or-its-configuration-isnt-loaded).
 </Steps>
 
 ### Add Enterprise repositories to your workflow

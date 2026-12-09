@@ -13,7 +13,7 @@ keywords:
   - Helm execution error
   - migration Job failed
   - webhook 401
-  - GitHub connection failed
+  - Knowledge Base repository
   - invalid_state
   - Clerk sign-up
   - SAML sign-in
@@ -44,7 +44,7 @@ sample-questions:
   - Why does Helm stop with an execution error when I install self-hosted Promptless?
   - Why do GitHub deliveries to my self-hosted installation return 401?
   - Why doesn't a source PR produce a suggestion in self-hosted Promptless?
-  - What does GitHub connection failed mean in self-hosted Promptless?
+  - Why can't I connect the Knowledge Base repository in self-hosted Promptless?
   - Why does SAML or OIDC sign-in fail on self-hosted Promptless?
 sidebar:
   label: Troubleshoot
@@ -212,73 +212,47 @@ When the running runtime has no webhook secret, it returns HTTP 503 for every de
   5. In the App's delivery history, redeliver the failed deliveries.
 </Steps>
 
-## Symptom: The dashboard shows "GitHub connection failed"
+## Symptom: The Integrations page says "The connection to GitHub timed out"
 
-### Cause: GitHub returned to the dashboard without a usable installation
+### Cause: GitHub returned without state that the runtime can verify
 
-When you select **Connect GitHub** on the **Set up Promptless Docs** page, GitHub returns you to that page. If the connection didn't finish, the page shows `GitHub connection failed (<code>).` The code names the condition:
+The runtime signs each GitHub connection that Promptless starts with `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. When GitHub returns without state that the runtime can verify, the runtime sends the browser to the **Integrations** page with the `invalid_state` code. When you install the App from GitHub, as in [Sign in and connect GitHub](/docs/for-docs/self-hosting/deploy#sign-in-and-connect-github), GitHub returns without state, so this message is expected. A visit to the callback URL without state shows the same result during verification.
 
-| Code                        | Condition                                                                        | Fix                                                                                                                                               |
-| --------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cancelled`                 | The installation was cancelled in GitHub.                                        | Select **Connect GitHub** again.                                                                                                                  |
-| `access_denied`             | GitHub didn't let you approve the request.                                       | Ask an owner of the GitHub organization to connect it.                                                                                            |
-| `installer_not_authorized`  | Your GitHub account doesn't administer every repository the installation covers. | Connect with a GitHub account that administers each selected repository, such as an organization owner.                                           |
-| `installer_no_repositories` | The installation covers no repositories, and you don't own its GitHub account.   | In the installation's settings in GitHub, select the source, docs, and Knowledge Base repositories. Connect again.                                |
-| `installer_code_rejected`   | GitHub's return link was opened a second time, for example by a page reload.     | Reload the setup page. The first attempt might have connected.                                                                                    |
-| `already_connected`         | The GitHub organization is connected to another Promptless organization.         | In the other Promptless organization, an administrator disconnects GitHub, or connect a different GitHub organization.                            |
-| `approval_capture_failed`   | GitHub accepted an approval request that the runtime couldn't record.            | Select **Connect GitHub** again.                                                                                                                  |
-| `completion_failed`         | The runtime couldn't check your repository access or save the installation.      | Read the runtime logs for entries that start with `GitHub OAuth callback`. Confirm that the runtime can reach the GitHub API, then connect again. |
+### Solution: Connect the installation with the helper
+
+<Steps>
+  1. In the installation's settings in GitHub, confirm the owner and the list of selected repositories.
+
+  2. Have your platform engineer connect the installation, as in [Connect the installation](/docs/for-docs/self-hosting/deploy#connect-the-installation).
+
+  3. Reload the **Set up Promptless Docs** page and confirm that **Git connection** lists a **GitHub** connection.
+</Steps>
+
+## Symptom: The Knowledge Base form shows an error
+
+### Cause: Promptless couldn't verify the repository or its connection
+
+When you select **Connect repository** on the **Set up Promptless Docs** page, Promptless checks the repository before it binds it. The page shows one of these messages:
+
+| Message                                                                                                                | Condition                                                                                                                     | Fix                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Connect a Git provider to select your Knowledge Base repository.`                                                     | The organization has no Git connection, so the form doesn't show.                                                             | Connect the App's installation, as in [Connect the installation](/docs/for-docs/self-hosting/deploy#connect-the-installation).                                                        |
+| `must be a repository path like 'owner/repo' or 'group/subgroup/project' with 1-100 safe ASCII characters per segment` | **Repository path** isn't a repository's full path.                                                                           | Enter the path as `<github-organization>/<knowledge-base-repository>`.                                                                                                                |
+| `The shared KB repository must be private`                                                                             | The repository is public.                                                                                                     | Make the repository private, or choose a private repository.                                                                                                                          |
+| `The shared KB requires a main branch`                                                                                 | The repository has no `main` branch.                                                                                          | Push a `main` branch to the repository.                                                                                                                                               |
+| `Could not verify access to the Knowledge Base repository`                                                             | The installation doesn't include the repository or can't write to it, or the runtime couldn't reach GitHub.                   | In the installation's settings in GitHub, add the repository. Confirm that the runtime can reach the GitHub API. The runtime logs `KB repository verification failed` with the cause. |
+| `This organization already has a Knowledge Base bound to another repository`                                           | The organization already has a different Knowledge Base repository, for example from `bind-github`.                           | Reload the page to see the organization's repository. You can't bind a different one.                                                                                                 |
+| `Reconnect the Git provider and select its connection for this repository.`                                            | The organization has no active Git connection for the Knowledge Base repository, for example because the App was uninstalled. | Install the App and connect the installation again. Then select its connection in **Git connection**, and select **Reconnect repository**.                                            |
+| `Couldn’t connect the Knowledge Base repository. Try again.`                                                           | The request failed before Promptless could check the repository.                                                              | Select **Connect repository** again. If it fails again, check the runtime logs for the error.                                                                                         |
 
 ### Solution: Fix the condition and connect again
 
 <Steps>
-  1. Find the code in the message and fix its condition as the table describes.
+  1. Find the message in the table and fix its condition.
 
-  2. On the **Set up Promptless Docs** page, select **Connect GitHub**.
+  2. Select **Connect repository**, or **Reconnect repository** if the page offers it.
 
-  3. Reload the page and confirm that it shows the connected GitHub owner.
-</Steps>
-
-If the App is already installed on the right repositories, your platform engineer can bind that installation instead. See [Bind an existing installation](/docs/for-docs/self-hosting/deploy#bind-an-existing-installation).
-
-## Symptom: The setup page says an organization owner needs to approve the installation
-
-### Cause: The user who connected GitHub can't install the App
-
-The page shows `A GitHub organization owner needs to approve the installation.` GitHub turned the installation into a request for an organization owner. After the owner approves it, GitHub returns the owner's browser to the callback on your API hostname. The runtime then matches the approval to the recorded request.
-
-### Solution: Have an owner approve from an allowed address
-
-<Steps>
-  1. Confirm that the owner's network address is in `browser.operatorCidrs`. The callback is reachable only from those addresses.
-
-  2. Ask the owner to approve the request in GitHub.
-
-  3. Reload the **Set up Promptless Docs** page and confirm that it shows the connected GitHub owner.
-</Steps>
-
-If the page doesn't show the connection, have your platform engineer bind the installation as in [Bind an existing installation](/docs/for-docs/self-hosting/deploy#bind-an-existing-installation).
-
-## Symptom: The Integrations page says "The connection to GitHub timed out"
-
-### Cause: The runtime couldn't verify the connection's signed state
-
-The runtime signs each GitHub connection attempt with `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. When GitHub returns with state that the runtime can't verify, the runtime sends the browser to the **Integrations** page with the `invalid_state` code. It happens in these cases:
-
-- The secret changed after the attempt started.
-- The attempt expired before you returned.
-- The callback arrived without state and matched no pending approval request.
-
-A visit to the callback URL without state also shows this result, which is expected during verification.
-
-### Solution: Start the connection again
-
-<Steps>
-  1. Confirm that `RUNTIME_GITHUB_OAUTH_STATE_SECRET` in `docs-runtime` has the same value as when the attempt started, and that the runtime restarted after any change.
-
-  2. Open the **Set up Promptless Docs** page and select **Connect GitHub**.
-
-  3. Finish the GitHub steps in the same browser.
+  3. Confirm that the page shows `Connected to <repository-url>.`
 </Steps>
 
 ## Symptom: The GitHub Enterprise Server setup helper stops with an error
@@ -409,7 +383,7 @@ The runtime reads triggers from the `promptless.yaml` file in your Knowledge Bas
 ### Solution: Connect the Knowledge Base and load its configuration
 
 <Steps>
-  1. Confirm that you ran `bind-github` for the Knowledge Base repository, with `--enterprise` if the repository is on GitHub Enterprise Server. See [Connect the Knowledge Base repository](/docs/for-docs/self-hosting/deploy#connect-the-knowledge-base-repository).
+  1. On the **Set up Promptless Docs** page, confirm that **Knowledge Base** shows `Connected to <repository-url>.` If it doesn't, bind the repository. See [Connect the Knowledge Base repository](/docs/for-docs/self-hosting/deploy#connect-the-knowledge-base-repository).
 
   2. Push a change to `promptless.yaml` on the Knowledge Base repository's `main` branch.
 
