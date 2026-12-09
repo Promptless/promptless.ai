@@ -1,6 +1,6 @@
 ---
 title: Install self-hosted Promptless with Helm
-description: Install the self-hosted Promptless for Docs chart in stages, connect your GitHub App and Knowledge Base repository, turn on agent jobs, and verify a docs PR from a source change.
+description: Install the self-hosted Promptless for Docs chart in stages, connect GitHub and your Knowledge Base, turn on agent jobs, and verify a docs PR.
 id: for-docs-security-self-hosting-install
 slug: docs/for-docs/security/self-hosting/install
 type: how-to
@@ -33,7 +33,7 @@ concepts:
   - helm
   - kubernetes
   - github app
-  - knowledge base
+  - Agent Knowledge Base
 prerequisites:
   - for-docs-security-self-hosting-prepare-aws
 next-steps:
@@ -60,8 +60,6 @@ sidebar:
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-## Overview
-
 This guide installs self-hosted Promptless for Docs from the Helm chart in your release kit. You turn on one part at a time and check it before the next. First the runtime receives only signed GitHub webhooks. Then the dashboard comes up, and you sign in, install your GitHub App on your repositories, and bind your Knowledge Base repository. Last, you turn on agent jobs, and a source PR produces a docs PR that your GitHub App authors. Each stage runs the same `helm upgrade --install` command with an updated values file. For how the parts fit together, see [Self-hosted Promptless for Docs](/docs/for-docs/security/self-hosting).
 
 <Aside type="note" title="Pilot">
@@ -69,6 +67,8 @@ This guide installs self-hosted Promptless for Docs from the Helm chart in your 
 </Aside>
 
 ## Before you begin
+
+You need:
 
 - Complete [Prepare AWS](/docs/for-docs/security/self-hosting/prepare-aws). You need the extracted kit with its `mirror-images.yaml`, the namespace objects, both certificate ARNs, and the Bedrock role ARN.
 - Run the commands from the extracted `promptless-docs-<version>` directory, with `KUBECONFIG` pointing at the cluster.
@@ -79,24 +79,28 @@ This guide installs self-hosted Promptless for Docs from the Helm chart in your 
 
 ## Write the values file
 
-The kit's `customer-values.example.yaml` shows the values for a complete installation. The kit's `INSTALL.md` installs everything at once from `images.yaml`, without `retainClassicIngress`. Follow this page instead, which installs from your mirrors in stages. Start with a values file that turns on only the webhook listener:
+The kit's `customer-values.example.yaml` shows the values for a complete installation. The kit's `INSTALL.md` installs everything at once from `images.yaml`, without `retainClassicIngress`. Follow this page instead, which installs from your mirrors in stages.
 
-```yaml title="customer-values.yaml"
-# The dashboard origin that Promptless built your dashboard image for.
-dashboardUrl: https://docs.example.com
-# The ACM certificate for the webhook hostname.
-certificateArn: <webhook-certificate-arn>
-# Required as a boolean on every upgrade. Keep it false.
-retainClassicIngress: false
-browser:
-  enabled: false
-jobs:
-  enabled: false
-slack:
-  enabled: false
-```
+<Steps>
+  1. Start with a values file that turns on only the webhook listener:
 
-Set `retainClassicIngress: false` before the first install, because the chart stops every later upgrade unless this value is a boolean. The chart also requires `dashboardUrl` from the start, because the runtime uses it for links before the dashboard runs.
+     ```yaml title="customer-values.yaml"
+     # The dashboard origin that Promptless built your dashboard image for.
+     dashboardUrl: https://docs.example.com
+     # The ACM certificate for the webhook hostname.
+     certificateArn: <webhook-certificate-arn>
+     # Required as a boolean on every upgrade. Keep it false.
+     retainClassicIngress: false
+     browser:
+       enabled: false
+     jobs:
+       enabled: false
+     slack:
+       enabled: false
+     ```
+
+     Set `retainClassicIngress: false` before the first install, because the chart stops every later upgrade unless this value is a boolean. The chart also requires `dashboardUrl` from the start, because the runtime uses it for links before the dashboard runs.
+</Steps>
 
 Pass `mirror-images.yaml` as the last values file in every Helm command. It pins the runtime and dashboard images to your mirrors by digest, and the chart rejects an image without a digest.
 
@@ -303,7 +307,7 @@ If the App is already installed on your GitHub organization, **Connect GitHub** 
   3. Reload `/onboarding/docs`, and confirm that it shows the connected owner.
 </Steps>
 
-## Bind the Knowledge Base repository
+## Connect the Knowledge Base repository
 
 Promptless reads its configuration from `promptless.yaml` in your Knowledge Base repository. The file defines the doc collections Promptless writes to and the triggers that start work. The [configuration reference](/docs/for-docs/teach/configuration-reference) describes every field. The kit's `tools/self-hosted-docs/promptless.yaml` is a starting point. It runs on pull requests opened in one source repository and writes to one directory of one docs repository. It also leaves docs PR creation to a reviewer.
 
@@ -398,7 +402,7 @@ A complete check follows one source change to a docs PR and a follow-up on that 
 <Steps>
   1. In the source repository, open a pull request with a user-facing change that matches your trigger.
 
-  2. Optional. Watch the agent Jobs start in the namespace:
+  2. **Optional:** Watch the agent Jobs start in the namespace:
 
      ```bash
      kubectl get jobs --namespace "$NAMESPACE" --watch
@@ -408,7 +412,7 @@ A complete check follows one source change to a docs PR and a follow-up on that 
 
   4. Compare the suggestion's file diff with the source PR. If the diff shows citations, expand a source and check its link to the repository.
 
-  5. Select **Open PR**, and then select **Create Pull Request**.
+  5. Select **Open PR**, and then create the pull request.
 
   6. In the docs repository on GitHub, confirm that your GitHub App authored the docs PR. While the source PR is open, the docs PR is a draft.
 
@@ -454,7 +458,7 @@ Optional. Git backfill runs a saved GitHub PR trigger over pull requests from a 
 
   7. Select **Launch backfill**, and review the resulting suggestions.
 
-  8. Optional. After the first run, preview the same window again, and check that **Skip previously submitted PRs** is selected. The preview then leaves out the pull requests that the first run submitted.
+  8. **Optional:** After the first run, preview the same window again, and check that **Skip previously submitted PRs** is selected. The preview then leaves out the pull requests that the first run submitted.
 </Steps>
 
 ## See also

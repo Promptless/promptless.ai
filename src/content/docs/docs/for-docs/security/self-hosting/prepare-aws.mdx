@@ -1,6 +1,6 @@
 ---
 title: Prepare AWS for self-hosted Promptless
-description: Provision the EKS cluster, PostgreSQL database, S3 buckets, Bedrock role, Clerk application, GitHub App, and Kubernetes Secrets that the self-hosted Promptless for Docs chart needs.
+description: Provision the AWS resources, Clerk application, GitHub App, and Kubernetes Secrets that the self-hosted Promptless for Docs chart needs.
 id: for-docs-security-self-hosting-prepare-aws
 slug: docs/for-docs/security/self-hosting/prepare-aws
 type: how-to
@@ -58,8 +58,6 @@ sidebar:
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-## Overview
-
 The Helm chart for self-hosted Promptless for Docs installs only Kubernetes workloads. It reads its configuration and credentials from objects that already exist in the namespace. Before the first install, your platform team provisions those objects and the AWS resources behind them. Promptless builds your dashboard image for your hostnames and Clerk application, so you choose those first and send them with your release request. The release kit contains the cluster configuration, templates, and helper scripts that later sections use. Build the cluster, database, storage, and model access after you download it. You then register your GitHub App and create the Secrets the chart reads. For how the parts fit together, see [Self-hosted Promptless for Docs](/docs/for-docs/security/self-hosting).
 
 <Aside type="note" title="Pilot">
@@ -84,36 +82,40 @@ Arrange this access:
 
 ## Choose names for the installation
 
-Several resources embed the installation's names, so choose them before you start:
+Several resources embed the installation's names, so choose them before you start.
 
-| Name               | Example                   | Where it's used                                                                                                                              |
-| ------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Namespace          | `promptless-docs`         | Every Kubernetes object, and the Bedrock role's trust policy                                                                                 |
-| Helm release       | `docs`                    | Object names and the Bedrock role's trust policy. Use `docs`, which the kit's commands and templates assume.                                 |
-| AWS Region         | `us-east-2`               | The cluster, buckets, database, and certificates                                                                                             |
-| Dashboard hostname | `docs.example.com`        | The dashboard image, the GitHub App, and the optional Slack app                                                                              |
-| API hostname       | `api.docs.example.com`    | The dashboard image and the GitHub App's sign-in callback                                                                                    |
-| Webhook hostname   | `hooks.docs.example.com`  | GitHub App and Slack event delivery                                                                                                          |
-| Bucket prefix      | `example-promptless-docs` | The three bucket names. It must be globally unique, 3 to 50 lowercase letters, digits, or hyphens, and start and end with a letter or digit. |
+<Steps>
+  1. Choose a value for each name:
 
-The webhook hostname is public, because GitHub delivers events to it. The dashboard and API hostnames accept connections only from IPv4 addresses that you list at install time.
+     | Name               | Example                   | Where it's used                                                                                                                              |
+     | ------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+     | Namespace          | `promptless-docs`         | Every Kubernetes object, and the Bedrock role's trust policy                                                                                 |
+     | Helm release       | `docs`                    | Object names and the Bedrock role's trust policy. Use `docs`, which the kit's commands and templates assume.                                 |
+     | AWS Region         | `us-east-2`               | The cluster, buckets, database, and certificates                                                                                             |
+     | Dashboard hostname | `docs.example.com`        | The dashboard image, the GitHub App, and the optional Slack app                                                                              |
+     | API hostname       | `api.docs.example.com`    | The dashboard image and the GitHub App's sign-in callback                                                                                    |
+     | Webhook hostname   | `hooks.docs.example.com`  | GitHub App and Slack event delivery                                                                                                          |
+     | Bucket prefix      | `example-promptless-docs` | The three bucket names. It must be globally unique, 3 to 50 lowercase letters, digits, or hyphens, and start and end with a letter or digit. |
 
-Set these shell variables in the shell you use for the whole page:
+     The webhook hostname is public, because GitHub delivers events to it. The dashboard and API hostnames accept connections only from IPv4 addresses that you list at install time.
 
-```bash
-export AWS_REGION=us-east-2
-export NAMESPACE=promptless-docs
-export CLUSTER_NAME=promptless-docs
-export DASHBOARD_ORIGIN=https://docs.example.com
-export API_ORIGIN=https://api.docs.example.com
-export WEBHOOK_ORIGIN=https://hooks.docs.example.com
-export BUCKET_PREFIX=example-promptless-docs
-export STATE_DIR="$HOME/.config/promptless/docs"
-umask 077
-mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"
-```
+  2. Set these shell variables in the shell you use for the whole page:
 
-`STATE_DIR` holds the cluster configuration, kubeconfig, and credential files on the operator's machine. Keep it outside Git.
+     ```bash
+     export AWS_REGION=us-east-2
+     export NAMESPACE=promptless-docs
+     export CLUSTER_NAME=promptless-docs
+     export DASHBOARD_ORIGIN=https://docs.example.com
+     export API_ORIGIN=https://api.docs.example.com
+     export WEBHOOK_ORIGIN=https://hooks.docs.example.com
+     export BUCKET_PREFIX=example-promptless-docs
+     export STATE_DIR="$HOME/.config/promptless/docs"
+     umask 077
+     mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"
+     ```
+
+     `STATE_DIR` holds the cluster configuration, kubeconfig, and credential files on the operator's machine. Keep it outside Git.
+</Steps>
 
 ## Create the Clerk application
 
@@ -124,7 +126,7 @@ Dashboard users sign in through a Clerk application that your organization owns,
 
   2. In the application's settings, turn on **Organizations**.
 
-  3. On the **API keys** page, copy the publishable key. You send it to Promptless in the next section.
+  3. On the **API keys** page, copy the publishable key. You send it to Promptless when you [request the release](#request-the-release).
 
   4. On the same page, save the secret key in your secret manager. The dashboard and the runtime both use it.
 
@@ -560,7 +562,7 @@ The manifest registers the App with these settings:
 
 Registering the App doesn't give it access to any repository. You install it on your repositories from the dashboard during [installation](/docs/for-docs/security/self-hosting/install#sign-in-and-connect-github).
 
-## Issue the certificates
+## Request the certificates
 
 Each load balancer serves an ACM certificate from the cluster's Region. The webhook hostname has its own certificate, and a second certificate covers the dashboard and API hostnames. Don't create DNS records for the three hostnames yet. The installation guide creates them after the load balancers are healthy.
 
