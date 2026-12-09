@@ -1,0 +1,204 @@
+---
+title: Self-hosted Promptless configuration reference
+description: Look up the Helm values, Kubernetes Secrets, fixed model and runtime settings, maintenance CronJobs, and network endpoints of self-hosted Promptless for Docs.
+id: for-docs-reference-self-hosting-configuration
+slug: docs/for-docs/reference/self-hosting-configuration
+type: reference
+action: remember
+tags:
+  - reference
+  - security
+keywords:
+  - self-hosted Promptless Helm values
+  - promptless-docs-pilot chart
+  - customer-values.yaml
+  - docs-runtime Secret
+  - operatorCidrs
+  - retainClassicIngress
+  - Bedrock model IDs
+  - webhook endpoints
+  - egress allowlist
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: look up each Helm value, Kubernetes Secret key, fixed setting, maintenance CronJob, inbound endpoint, and outbound destination of a self-hosted Promptless for Docs installation
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+concepts:
+  - self-hosting
+  - helm
+  - kubernetes
+  - model provider
+related-pages:
+  - for-docs-security-self-hosting
+  - for-docs-security-self-hosting-install
+  - for-docs-security-self-hosting-upgrade-and-recover
+  - for-docs-security-self-hosting-troubleshoot
+risks:
+  - read-only
+sample-questions:
+  - Which Helm values does the self-hosted Promptless chart accept?
+  - Which Kubernetes Secret keys does the self-hosted Promptless runtime read?
+  - Which Claude models does self-hosted Promptless call through Bedrock?
+  - Which endpoints must GitHub and Slack reach on a self-hosted installation?
+  - Which outbound destinations does self-hosted Promptless need?
+sidebar:
+  label: Self-hosting configuration
+  hidden: false
+  order: 61.5
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A self-hosted Promptless for Docs installation takes its settings from two Helm values files and its credentials from objects in the release namespace. Look up a value, Secret key, CronJob, endpoint, or outbound destination here while you follow [Install with Helm](/docs/for-docs/security/self-hosting/install) or [Upgrade and recover](/docs/for-docs/security/self-hosting/upgrade-and-recover).
+
+<Aside type="note" title="Pilot">Self-hosted Promptless for Docs is in a pilot for Enterprise customers that Promptless approves. [Contact us](mailto\:hello@gopromptless.ai) to request access.</Aside>
+
+## How the chart takes configuration
+
+The chart is `promptless-docs-pilot`, packaged in each release kit. You pass two values files to Helm. `customer-values.yaml` holds your hostnames, certificates, addresses, and role. The installation guide builds it up in stages, and the kit's `customer-values.example.yaml` shows the complete file. `mirror-images.yaml` holds the runtime and dashboard images in your registry, and goes last.
+
+The chart takes the names of existing Secrets and a ConfigMap, never credential values. Your secret management system creates those objects in the release namespace before you install. Resource names on this page assume the release name `docs`, which the kit's runbook uses. With another release name, the names start with that name.
+
+## Helm values
+
+The chart accepts these values. An empty default means the chart has no usable value, and you set one when the condition in the last column applies:
+
+| Key                       | Default                                                 | Meaning                                                                                                                                                                                                     | When to set                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtimeImage`            | Empty                                                   | Runtime image, pinned by `sha256` digest. The runtime, migration Job, CronJobs, and agent Jobs all run it.                                                                                                  | Always. `mirror-images.yaml` sets it.                                                                                                                                                                                |
+| `dashboardUrl`            | Empty                                                   | Dashboard origin, such as `https://docs.example.com`. The runtime uses it for redirects, the Slack redirect URI, and its allowed browser origin. The browser listener serves the dashboard on its hostname. | Always. Use the origin built into your dashboard image.                                                                                                                                                              |
+| `certificateArn`          | Empty                                                   | ARN of the ACM certificate for the webhook hostname.                                                                                                                                                        | Always.                                                                                                                                                                                                              |
+| `retainClassicIngress`    | `null`                                                  | `true` keeps the Classic Load Balancer Services of an earlier chart while DNS moves to the Application Load Balancers. `false` removes them.                                                                | Before the first install, as an unquoted boolean. Every upgrade fails without it, and any install fails when it's set to something else. Use `false` for an installation that started on Application Load Balancers. |
+| `runtimeSecret`           | `docs-runtime`                                          | Name of the runtime Secret.                                                                                                                                                                                 | When your runtime Secret has another name.                                                                                                                                                                           |
+| `migrationSecret`         | `docs-migration`                                        | Name of the migration Secret.                                                                                                                                                                               | When your migration Secret has another name.                                                                                                                                                                         |
+| `databaseCaConfigMap`     | `docs-db-ca`                                            | Name of the ConfigMap with the database CA bundle.                                                                                                                                                          | When your ConfigMap has another name.                                                                                                                                                                                |
+| `proxyImage`              | An NGINX image from Amazon ECR Public, pinned by digest | Image of the proxy container that serves the webhook, browser, and health listeners.                                                                                                                        | When your nodes can't pull from Amazon ECR Public. Use a copy in your registry.                                                                                                                                      |
+| `slack.enabled`           | `false`                                                 | Turns on the Slack event and action routes, the Slack installation routes, and Slack in the dashboard. Needs `browser.enabled`.                                                                             | After you create the Slack Secret. See [Connect Slack](/docs/for-docs/security/self-hosting/connect-slack).                                                                                                          |
+| `slack.existingSecret`    | `docs-slack`                                            | Name of the Slack Secret.                                                                                                                                                                                   | When your Slack Secret has another name.                                                                                                                                                                             |
+| `browser.enabled`         | `false`                                                 | Creates the browser listener, its load balancer, and the dashboard Deployment.                                                                                                                              | To use the dashboard. The example values file sets `true`.                                                                                                                                                           |
+| `browser.apiHostname`     | Empty                                                   | API hostname, such as `api.docs.example.com`.                                                                                                                                                               | With `browser.enabled`. Use the API hostname built into your dashboard image.                                                                                                                                        |
+| `browser.certificateArn`  | Empty                                                   | ARN of the ACM certificate that covers the dashboard and API hostnames.                                                                                                                                     | With `browser.enabled`.                                                                                                                                                                                              |
+| `browser.operatorCidrs`   | `[]`                                                    | IPv4 addresses, each as a `/32`, that can reach the browser load balancer, such as `["192.0.2.10/32"]`.                                                                                                     | With `browser.enabled`.                                                                                                                                                                                              |
+| `browser.dashboardImage`  | Empty                                                   | Dashboard image, pinned by `sha256` digest. Without it, the chart creates no dashboard Deployment.                                                                                                          | With `browser.enabled`. `mirror-images.yaml` sets it.                                                                                                                                                                |
+| `browser.dashboardSecret` | `docs-dashboard`                                        | Name of the dashboard Secret.                                                                                                                                                                               | When your dashboard Secret has another name.                                                                                                                                                                         |
+| `jobs.enabled`            | `false`                                                 | Starts agent Jobs and the maintenance CronJobs, and creates their service accounts and launcher Role. When `false`, the runtime accepts deliveries but starts no work.                                      | Before you send source events for processing. The example values file sets `true`.                                                                                                                                   |
+| `jobs.backfillEnabled`    | `false`                                                 | Turns on Git trigger backfill, with its dashboard routes, internal callback, and reconciler CronJob. Needs `jobs.enabled`.                                                                                  | After you add `RUNTIME_INTERNAL_OPERATOR_SECRET` to the runtime Secret.                                                                                                                                              |
+| `jobs.bedrockRoleArn`     | Empty                                                   | ARN of the IAM workload role for Amazon Bedrock and S3. The chart annotates the `docs-web`, `docs-runner`, and `docs-runner-aws` service accounts with it.                                                  | With `jobs.enabled`. Use the `RoleArn` output of the Bedrock role stack.                                                                                                                                             |
+
+The chart stops with an error when a required value is missing or malformed. For the messages, see [Troubleshoot self-hosted Promptless](/docs/for-docs/security/self-hosting/troubleshoot#symptom-helm-stops-with-an-execution-error-before-it-installs-anything).
+
+## Kubernetes secrets and config maps
+
+The workloads read these objects from the release namespace. Containers read Secrets as environment variables when they start, so restart a Deployment after you change a value. The **Used by** column names the workloads that use each key:
+
+| Object                  | Key                                                                                                                       | Used by                                      | Holds                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Secret `docs-migration` | `RUNTIME_POSTGRES_CONN_PSYCOPG`                                                                                           | Migration Job                                | Connection string of the migration owner, with `sslmode=verify-full`. The owner can create extensions, roles, and schemas. |
+| Secret `docs-migration` | `DOCS_APPLICATION_ROLE`                                                                                                   | Migration Job                                | PostgreSQL login name in the `docs-runtime` connection string.                                                             |
+| Secret `docs-runtime`   | `RUNTIME_POSTGRES_CONN_PSYCOPG`                                                                                           | Runtime, CronJobs, agent Jobs                | Connection string of the application login, with `sslmode=verify-full`.                                                    |
+| Secret `docs-runtime`   | `RUNTIME_MODEL_CREDENTIAL_ENCRYPTION_KEY`                                                                                 | Runtime, agent Jobs                          | Fernet key that encrypts model credentials stored in the database. Back it up with the database.                           |
+| Secret `docs-runtime`   | `RUNTIME_GITHUB_OAUTH_STATE_SECRET`                                                                                       | Runtime, agent Jobs                          | Random secret that signs GitHub connection attempts. A new value cancels attempts in progress.                             |
+| Secret `docs-runtime`   | `RUNTIME_GITHUB_APP_ID`, `RUNTIME_GITHUB_PRIVATE_KEY`, `RUNTIME_GITHUB_APP_CLIENT_ID`, `RUNTIME_GITHUB_APP_CLIENT_SECRET` | Runtime, agent Jobs                          | Your GitHub App's ID, private key, and OAuth client credentials, from App registration.                                    |
+| Secret `docs-runtime`   | `RUNTIME_GITHUB_APP_SLUG`                                                                                                 | Runtime                                      | Your GitHub App's URL name, from App registration.                                                                         |
+| Secret `docs-runtime`   | `RUNTIME_GITHUB_APP_WEBHOOK_SECRET`                                                                                       | Runtime                                      | Your GitHub App's webhook secret. The runtime checks each delivery's signature with it.                                    |
+| Secret `docs-runtime`   | `RUNTIME_CLERK_SECRET_KEY`, `RUNTIME_CLERK_PUBLIC_KEY`                                                                    | Runtime                                      | Your Clerk application's Backend API secret, and its PEM session verification key.                                         |
+| Secret `docs-runtime`   | `RUNTIME_DOC_ASSET_BUCKET`, `RUNTIME_TRIGGER_ATTACHMENT_BUCKET`, `RUNTIME_AGENT_LOGS_S3_BUCKET`                           | Runtime, agent Jobs                          | Full names of the buckets that end in `-assets`, `-attachments`, and `-logs`. Required with `jobs.enabled`.                |
+| Secret `docs-runtime`   | `RUNTIME_DOC_ASSET_REGION`, `RUNTIME_BEDROCK_REGION`                                                                      | Runtime, agent Jobs                          | Region of the deployment's buckets, and Region for Bedrock calls. Required with `jobs.enabled`.                            |
+| Secret `docs-runtime`   | `RUNTIME_INTERNAL_OPERATOR_SECRET`                                                                                        | Runtime, backfill Jobs                       | High-entropy secret for the backfill callback. Required with `jobs.backfillEnabled`.                                       |
+| Secret `docs-runtime`   | `RUNTIME_LLM_PROVIDER`, `RUNTIME_LLM_MODEL`, `RUNTIME_CLAUDE_CODE_MODEL`, `RUNTIME_SCREENSHOT_MODEL`                      | Runtime                                      | Model settings for a webhook-only install with `jobs.enabled` set to `false`. With jobs on, the chart sets them.           |
+| Secret `docs-dashboard` | `CLERK_SECRET_KEY`                                                                                                        | Dashboard Deployment                         | The same Clerk Backend API secret as `RUNTIME_CLERK_SECRET_KEY`.                                                           |
+| Secret `docs-slack`     | `RUNTIME_SLACK_CLIENT_ID`, `RUNTIME_SLACK_CLIENT_SECRET`, `RUNTIME_SLACK_SIGNING_SECRET`                                  | Runtime, with `slack.enabled`                | Your Slack app's OAuth credentials and request signing secret.                                                             |
+| ConfigMap `docs-db-ca`  | `ca.pem`                                                                                                                  | Runtime, migration Job, CronJobs, agent Jobs | Regional RDS trust bundle, mounted at `/etc/pilot/db/ca.pem`. The connection strings verify the server against it.         |
+
+The runtime container and the maintenance CronJobs load every key of `docs-runtime` into their environment. Agent Jobs copy the runtime container's environment from the `docs` Deployment, so they also load every key when each Job starts.
+
+## Settings the chart fixes
+
+The chart sets these values itself. You can't change them through Helm values:
+
+| Setting                                                    | Value                                                                                                                          | Effect                                                                                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `RUNTIME_LLM_PROVIDER`                                     | `bedrock`                                                                                                                      | Model calls go to Amazon Bedrock in your account. Set with `jobs.enabled`.                                             |
+| `RUNTIME_CLAUDE_CODE_MODEL`                                | `us.anthropic.claude-opus-5-5[1m]`                                                                                             | Agent sessions run Claude Code with Claude Opus through the US inference profile, with a 1M-token context window.      |
+| `RUNTIME_LLM_MODEL`                                        | `us.anthropic.claude-sonnet-5-5`                                                                                               | Other model calls use Claude Sonnet through the US inference profile.                                                  |
+| `RUNTIME_SCREENSHOT_MODEL`                                 | `us.anthropic.claude-sonnet-5-5`                                                                                               | Screenshot calls use Claude Sonnet through the US inference profile.                                                   |
+| `RUNTIME_BEDROCK_HELPER_PROFILE_GEOGRAPHY`                 | `us`                                                                                                                           | Claude Code's helper calls use Claude Sonnet and Claude Haiku through US cross-region inference profiles.              |
+| `RUNTIME_WORKER_JOB_DEADLINE_SECONDS`                      | `21600`                                                                                                                        | An agent Job stops after 6 hours, and a reconciler records the failure.                                                |
+| `RUNTIME_GITHUB_WEBHOOK_SIGNATURE_ENFORCED`                | `true`                                                                                                                         | The runtime rejects a GitHub delivery without a valid signature.                                                       |
+| `DD_TRACE_ENABLED`, `DD_INSTRUMENTATION_TELEMETRY_ENABLED` | `false`                                                                                                                        | Datadog tracing and its telemetry are off.                                                                             |
+| `AWS_EC2_METADATA_DISABLED`                                | `true`                                                                                                                         | AWS SDKs skip the instance metadata service and use workload identity.                                                 |
+| Runtime rollout                                            | 1 replica, `maxSurge: 1`, `maxUnavailable: 0`, `minReadySeconds: 15`                                                           | An upgrade starts a replacement pod and keeps it ready for 15 seconds before it retires the old pod.                   |
+| Runtime shutdown                                           | 20-second `preStop` sleep in both containers, 60-second grace period                                                           | Traffic drains before the pod stops.                                                                                   |
+| Migration Job                                              | Helm `pre-install` and `pre-upgrade` hook, no retries, 900-second deadline                                                     | The Job runs before each install and upgrade. A failed Job stays until the next attempt replaces it.                   |
+| Load balancers                                             | Internet-facing, IP targets, TLS policy `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`                                           | Each listener terminates HTTPS on port 443 with hybrid key agreement, and checks `/healthz` on pod port 8082.          |
+| Request size limits                                        | 25 MiB on the webhook listener, 51 MiB on the API hostname                                                                     | The proxy rejects larger request bodies.                                                                               |
+| Launcher Role `docs-launcher`                              | Create, get, list, watch, and delete Jobs. Get, list, and watch pods. Create and delete ConfigMaps. Get the `docs` Deployment. | The `docs-web` and `docs-runner-aws` service accounts can start and clean up agent Jobs in the release namespace only. |
+
+## Maintenance jobs
+
+With `jobs.enabled`, the chart installs these CronJobs. Each runs the runtime image as the `docs-web` service account, on UTC time, and never overlaps itself. Each pod requests 350 millicores and 256 MiB, and can use up to 500 millicores:
+
+| CronJob                             | Schedule (UTC)                  | What it does                                                             | Installed when                            |
+| ----------------------------------- | ------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------- |
+| `docs-schedule-trigger-dispatcher`  | Every 5 minutes (`*/5 * * * *`) | Starts the scheduled triggers that are due.                              | `jobs.enabled`                            |
+| `docs-worker-launch-recovery`       | Every minute (`* * * * *`)      | Reconciles agent Job launches, and recovers a launch that didn't start.  | `jobs.enabled`                            |
+| `docs-worker-terminal-reconciler`   | Every minute (`* * * * *`)      | Reconciles agent Jobs that ended, including those that hit the deadline. | `jobs.enabled`                            |
+| `docs-doc-collection-commit-sync`   | Daily at 15:41 (`41 15 * * *`)  | Syncs the latest commits of your doc collections.                        | `jobs.enabled`                            |
+| `docs-backfill-terminal-reconciler` | Every minute (`* * * * *`)      | Reconciles Git trigger backfill Jobs that ended.                         | `jobs.enabled` and `jobs.backfillEnabled` |
+
+The chart keeps the last successful Job and the last two failed Jobs of each CronJob. For a release name longer than 25 characters, the chart shortens the name prefix and adds a hash.
+
+## Inbound endpoints
+
+The proxy container in the runtime pod serves every listener. It returns 405 for a method a route doesn't accept, and 404 for a path it doesn't list:
+
+| Listener and hostname                        | Path and method                                                                                         | Caller                                                 | Exposure                                                    |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
+| Webhook, on the `docs-webhook` load balancer | `POST /integrations/github/events`                                                                      | GitHub, for your App's deliveries                      | Internet-facing HTTPS on port 443                           |
+| Webhook, on the `docs-webhook` load balancer | `POST /slack/events`, `POST /slack/actions`                                                             | Slack, with `slack.enabled`                            | Internet-facing HTTPS on port 443                           |
+| Browser, on the dashboard hostname           | All paths                                                                                               | Your users' browsers                                   | HTTPS on port 443 from `browser.operatorCidrs` only         |
+| Browser, on `browser.apiHostname`            | `GET /integrations/github/callback`                                                                     | Browsers returning from GitHub                         | HTTPS on port 443 from `browser.operatorCidrs` only         |
+| Browser, on `browser.apiHostname`            | Authenticated dashboard API routes, such as organization, suggestion, trigger, and configuration routes | The dashboard in your users' browsers                  | HTTPS on port 443 from `browser.operatorCidrs` only         |
+| Health, pod port 8082                        | `GET /healthz`                                                                                          | Load balancer health checks                            | Inside your VPC only                                        |
+| Service `docs-api`, port 8081                | The authenticated dashboard API routes                                                                  | The dashboard server                                   | Inside the cluster only                                     |
+| Service `docs-backfill`, port 8082           | `POST /internal/runtime/v2/backfill-jobs/<backfill-id>/triggers`                                        | Git trigger backfill Jobs, with `jobs.backfillEnabled` | Inside the cluster only. The Service targets pod port 8083. |
+
+The webhook load balancer exposes only the GitHub and Slack paths. A request to `/healthz` on the webhook hostname returns 404.
+
+## Outbound destinations
+
+The installation needs outbound access to these destinations. Promptless operates only the status badge host:
+
+| Destination                                        | Caller                                                      | Purpose                                                                                                                                                     | Needed when                                  |
+| -------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| GitHub API and Git over HTTPS                      | Runtime, agent Jobs                                         | Read source, docs, and Knowledge Base repositories, push docs branches, and open and update PRs.                                                            | Always                                       |
+| Clerk, for your Clerk application                  | Runtime, dashboard Deployment, your users' browsers         | Sign-in, organization membership checks, and Clerk's bot protection checks, which browsers load from `*.protect.clerk.com` and `challenges.cloudflare.com`. | Always                                       |
+| `cdn.jsdelivr.net`                                 | Your users' browsers                                        | Load the code editor that shows suggestion diffs and your configuration.                                                                                    | Always                                       |
+| Promptless status badges, at `api.gopromptless.ai` | Your users' browsers, and GitHub when it displays a docs PR | Load the small status images in docs PR descriptions. The host receives each image request.                                                                 | Always                                       |
+| Amazon Bedrock                                     | Runtime, agent Jobs                                         | Model calls through US cross-region inference profiles, routed to the US Regions in each profile.                                                           | With `jobs.enabled`                          |
+| AWS STS, regional endpoints                        | Runtime, agent Jobs                                         | Exchange service account tokens for workload role credentials.                                                                                              | With `jobs.enabled`                          |
+| Amazon S3                                          | Runtime, agent Jobs                                         | Read and write doc assets, attachments, and agent logs in your buckets.                                                                                     | With `jobs.enabled`                          |
+| Slack APIs                                         | Runtime                                                     | Install the app, post replies, and update suggestion cards.                                                                                                 | With `slack.enabled`                         |
+| Your Amazon ECR repositories                       | EKS nodes                                                   | Pull the runtime and dashboard images.                                                                                                                      | Always                                       |
+| Amazon ECR Public                                  | EKS nodes                                                   | Pull the default proxy image.                                                                                                                               | Unless you set `proxyImage` to your registry |
+| Your PostgreSQL database                           | Runtime, migration Job, CronJobs, agent Jobs                | Store application data, over TLS.                                                                                                                           | Always. Allow both node groups to reach it.  |
+
+The chart creates no NetworkPolicy, so it doesn't limit egress. Agents can fetch web pages while they research a change, so agent Jobs can reach any host your network allows. To limit egress, apply your own network policies or firewall rules. Your users' browsers also load sign-in and profile images from Clerk and GitHub.
+
+The chart configures no error reporting or product analytics service, and turns off Datadog tracing. The runtime loads every key in `docs-runtime`, so add only the keys this page lists.
+
+## Agent pod security
+
+Agent Jobs run on the runner node group with these container settings:
+
+| Container                          | Runs as                                                                  | Capabilities                                            | Purpose                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Metadata filter, an init container | Root, without privilege escalation                                       | `NET_ADMIN` only                                        | Blocks the pod's access to the instance metadata service before the agent starts. |
+| Executor, a sidecar                | Root, with a read-only root file system and without privilege escalation | `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETGID`, and `SETUID` | Runs the processes that the agent starts, without the application Secrets.        |
+| Supervisor                         | Root, with a read-only root file system and without privilege escalation | `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETGID`, and `SETUID` | Runs the agent session.                                                           |
+
+The Pod Security Standards `baseline` and `restricted` profiles reject these pods, so don't enforce either profile on the installation namespace. Agent Jobs mount no Kubernetes service account token.

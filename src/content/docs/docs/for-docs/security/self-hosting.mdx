@@ -1,8 +1,8 @@
 ---
-title: Self-hosting overview
+title: Self-hosted Promptless
 description: >-
-  Deploy Promptless on your own infrastructure for enhanced security,
-  compliance, and control
+  Review how self-hosted Promptless for Docs runs in your AWS account, what it
+  contacts, what your team operates, and what the pilot supports.
 id: for-docs-security-self-hosting
 slug: docs/for-docs/security/self-hosting
 type: reference
@@ -12,28 +12,38 @@ tags:
   - landing
 keywords:
   - self-hosting
+  - self-hosted Promptless
+  - customer-hosted deployment
   - on-premises deployment
-  - air-gapped
-  - data sovereignty
-  - enterprise deployment
-  - VPC deployment
+  - data residency
+  - Amazon EKS
+  - Helm chart
+  - Amazon Bedrock
+  - deployment architecture
 language: en
 audiences:
   - aud-enterprise-docs-team
-intent: decide whether to self-host Promptless and review the supported deployment options and prerequisites
+intent: decide whether to self-host Promptless for Docs by reviewing its architecture, external connections, operating responsibilities, and pilot scope
 lifecycle: published
 applies-to:
   - promptless-for-docs
   - deploy:self-hosted
+  - deploy:kubernetes
 concepts:
   - self-hosting
   - security
+related-pages:
+  - for-docs-security-network-architecture
+  - for-docs-security-data-handling-and-classification
+  - for-docs-security-how-promptless-uses-ai
 risks:
   - read-only
 sample-questions:
-  - Can Promptless be self-hosted on our own infrastructure?
-  - Which infrastructure can self-hosted Promptless run on?
-  - What do I need before starting a self-hosted Promptless deployment?
+  - Can Promptless for Docs run in our own AWS account?
+  - Which services does self-hosted Promptless contact outside our network?
+  - What does our platform team operate in a self-hosted installation?
+  - Which Promptless for Docs workflows work in a self-hosted installation?
+  - What do we need before installing self-hosted Promptless?
 sidebar:
   label: Self-hosting
   order: 42.5
@@ -41,73 +51,127 @@ sidebar:
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Enterprise only">
-  Self-hosting is available only to Enterprise customers. [Contact us](mailto\:hello@gopromptless.ai) to discuss your self-hosting requirements and get access.
-</Aside>
+Self-hosted Promptless for Docs runs the Promptless agents, review dashboard, and publishing workflow in an Amazon EKS cluster in your AWS account. Your platform team installs a Helm chart that Promptless releases. The installation uses your own GitHub App, your own Clerk sign-in tenant, and Amazon Bedrock in your account. Repository content, suggestions, and agent logs stay in your PostgreSQL database and S3 buckets, and Promptless operates no part of the running installation.
 
-Self-hosting runs Promptless on your own infrastructure, so you control your data, security, and compliance. It suits organizations with strict data governance policies or regulatory compliance needs, and teams that want full control over their documentation automation infrastructure. This page explains what self-hosting gives you, the deployment options, and what you need before you start.
+<Aside type="note" title="Pilot">
+  Self-hosted Promptless for Docs is in a pilot for Enterprise customers that Promptless approves. [Contact us](mailto\:hello@gopromptless.ai) to request access.
+</Aside>
 
 ## Use cases
 
-- Your data governance policy requires documentation, code analysis, and generated content to stay inside your infrastructure.
-- Your environment is air-gapped, or Promptless must run inside your VPC with your own networking and security groups.
-- You need Promptless to use your own authentication systems and LLM deployments, and to follow your own maintenance windows and backup policies.
+- Your security policy requires repository content and generated documentation to stay in infrastructure your organization controls.
+- Model calls on your code must go to an AI endpoint your organization approves and pays for, in a Region it selects.
+- Your organization wants to keep processing docs work when the Promptless cloud is unavailable.
 
-## Why self-host Promptless?
+If none of these apply, the Promptless cloud doesn't require you to operate infrastructure. Its controls are described in [Network architecture](/docs/for-docs/security/network-architecture) and [Data handling and classification](/docs/for-docs/security/data-handling-and-classification).
 
-Self-hosting gives enterprise organizations these benefits:
+## How a self-hosted installation works
 
-| Area                   | Benefit                                                                                        |
-| ---------------------- | ---------------------------------------------------------------------------------------------- |
-| Data control           | Your documentation, code analysis, and generated content never leave your infrastructure.      |
-| Security               | Promptless runs within your existing security perimeter, with your own authentication systems. |
-| Compliance             | Meet strict regulatory requirements such as HIPAA, SOC 2, GDPR, or FedRAMP.                    |
-| Air-gapped deployments | Promptless supports isolated environments with no external access.                             |
-| Custom authentication  | Integrate with your existing SAML, OIDC, or Active Directory systems.                          |
-| Network integration    | Deploy within your VPC, with custom networking and security groups.                            |
-| Resource control       | Scale compute and storage to your needs.                                                       |
-| Custom LLM models      | Use your own fine-tuned models or private LLM deployments.                                     |
-| Deployment flexibility | Choose your cloud provider or on-premises infrastructure.                                      |
-| Maintenance windows    | Control when updates and maintenance happen.                                                   |
-| Monitoring integration | Use your existing observability and alerting systems.                                          |
-| Backup strategies      | Apply your organization's backup and disaster recovery policies.                               |
+The Helm chart installs one runtime Deployment in a namespace you choose. Its pod runs the Promptless API and a proxy that receives GitHub and Slack webhooks. A migration Job applies the database schema on each install and upgrade. When you turn on agent jobs in the chart, the API starts each agent run as a Kubernetes Job on a dedicated node group. CronJobs run scheduled triggers and recover interrupted runs. A separate dashboard Deployment serves the review dashboard to the network addresses you allow.
 
-## Deployment options
+A source change moves through the installation like this:
 
-The Promptless team plans each self-hosted deployment with you. The plan fits your infrastructure, whether that's a cloud provider or on-premises, along with your networking, security, and model setup.
+1. Your GitHub App delivers a signed webhook, such as a pull request event, to the public webhook listener.
+2. The runtime verifies the signature, records the trigger in PostgreSQL, and matches it against the triggers in your Knowledge Base repository's `promptless.yaml`.
+3. Agent Jobs read the source change and your docs repository, call Claude models through Amazon Bedrock, and save a suggestion with a branch.
+4. A reviewer signs in to the dashboard, reviews the suggestion, and opens the docs PR, which your GitHub App authors.
+5. Review comments on the docs PR return through the same webhook, and Promptless updates the same branch.
 
-<Aside type="note">
-  Self-hosted deployments are available as part of Enterprise support packages. [Contact the team](mailto\:hello@gopromptless.ai) to discuss your requirements and timeline.
-</Aside>
+## What stays in your AWS account
 
-## Prerequisites for self-hosting
+The installation stores its data in services you provision and own:
 
-Before you begin a self-hosted deployment, you need:
+| Data                                                                 | Where it's stored                                       |
+| -------------------------------------------------------------------- | ------------------------------------------------------- |
+| Organizations, triggers, agent runs, suggestions, and review history | Your PostgreSQL database                                |
+| Doc assets, such as images in suggestions                            | Your assets bucket in Amazon S3                         |
+| Files attached to requests                                           | Your attachments bucket in Amazon S3                    |
+| Agent run logs                                                       | Your logs bucket in Amazon S3                           |
+| GitHub App, Clerk, and database credentials that you provision       | Kubernetes Secrets that your secret management provides |
+| Tokens issued when you connect an integration, such as Slack         | Your PostgreSQL database                                |
 
-- An Enterprise license. Self-hosting is available only to Enterprise customers.
-- Administrative access to your target deployment environment.
-- Infrastructure experience, or dedicated DevOps resources.
-- A completed security and compliance review of the deployment architecture.
+The services the installation connects to keep their own records. Your Clerk application holds dashboard users, organizations, and sessions. GitHub and Slack hold the branches, PRs, comments, and messages that the installation writes there. Agent Jobs keep working copies of repositories on the runner nodes' disks while they run.
+
+The database stores integration tokens without application-level encryption, so turn on storage encryption for the database.
+
+Model calls go to Amazon Bedrock in your AWS account through a workload role that you create. The role allows only the US cross-region inference profiles you approve. Confirm that your organization accepts every US Region those profiles route to.
+
+## Services the installation contacts
+
+A running installation contacts these services. Except for the status badge host, they use accounts or apps that your organization owns. The chart configures no error reporting or product analytics service, and turns off Datadog tracing.
+
+| Service                         | What the installation uses it for                                                                               | Direction                                 | Required                   |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------- |
+| GitHub.com                      | Reading source, docs, and Knowledge Base repositories, pushing docs branches, and opening and updating docs PRs | Outbound, plus inbound signed webhooks    | Yes                        |
+| Clerk                           | Dashboard sign-in, organizations, and membership checks                                                         | Outbound from the browser and the runtime | Yes                        |
+| Amazon Bedrock and AWS STS      | Model calls for agent runs, with short-lived credentials                                                        | Outbound                                  | Yes                        |
+| Amazon S3                       | Doc assets, attachments, and agent logs                                                                         | Outbound                                  | Yes                        |
+| Slack                           | Requests, replies, and suggestion previews in your workspace                                                    | Outbound, plus inbound signed events      | Only when you enable Slack |
+| Promptless status badges        | Small status images in docs PR descriptions, which Promptless serves                                            | Outbound from the browser and from GitHub | Yes                        |
+| Promptless release distribution | Downloading the release kit and images into your registry                                                       | Outbound, from your operator's machine    | Only to install or upgrade |
+
+The chart doesn't limit egress. Agents can fetch web pages while they research a change, so agent Jobs can reach any host your network allows. To limit egress, apply your own network policies or firewall rules. To get help with a failure, you choose what to share with Promptless support. For the endpoints to expose and the outbound destinations to allow, see the [self-hosted configuration reference](/docs/for-docs/reference/self-hosting-configuration).
+
+## Who operates what
+
+| Promptless                                                              | Your organization                                                                                         |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Builds and tests each release of the chart and images, pinned by digest | Provides the AWS account, the EKS cluster, PostgreSQL, S3, DNS, and TLS certificates                      |
+| Builds your dashboard image for your addresses and Clerk application    | Registers and owns the GitHub App, the Clerk application, and the optional Slack app                      |
+| Writes the database migrations and documents supported upgrades         | Installs and upgrades the release, and runs backups and restores                                          |
+| Fixes product defects and answers support questions                     | Holds every credential, approves the Bedrock models and Regions, and controls who can reach the dashboard |
+
+## What the pilot supports
+
+The pilot supports the core docs workflow on GitHub.com:
+
+- Triggers from GitHub pull requests, scheduled triggers, and requests you send from the dashboard with attachments.
+- Git trigger backfill, which runs triggers over past changes in a time window you choose.
+- Suggestion review, comments, edits, publishing, and merging in the dashboard, with follow-up from docs PR reviews.
+- Doc collection analysis, which writes its results to your Knowledge Base repository.
+- Slack, when you connect it, with mentions, passive channel listening, the message shortcut, direct messages, and suggestion previews.
+
+These Promptless cloud capabilities are in beta for self-hosted installations:
+
+- Other Git platforms, such as GitLab and GitHub Enterprise Server.
+- Microsoft Teams.
+- Context source integrations, such as Jira, Linear, and Notion, and CCMS publishing.
+- The Promptless API, the MCP server, and Zapier.
+- Docs evaluations, automatic conflict resolution on docs branches, deployment previews, and email notifications.
+- Sign-in through an identity provider other than Clerk, clouds other than AWS, and model providers other than Amazon Bedrock.
+- Air-gapped installations, without outbound access to GitHub.com, Clerk, and Amazon Bedrock.
+
+To use a beta capability, [contact us](mailto\:hello@gopromptless.ai).
+
+## Requirements
+
+| Area           | What you need                                                                                                                                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AWS            | An AWS account and Region for the installation, with permission to create VPC, EKS, IAM, RDS, S3, ECR, ACM, CloudFormation, and load balancer resources                                                                                                          |
+| Kubernetes     | Amazon EKS with private nodes, a tainted node group for agent Jobs, an IAM OIDC provider, and the AWS Load Balancer Controller. Agent Jobs run containers as root, so the namespace can't enforce the Pod Security Standards `baseline` or `restricted` profile. |
+| Database       | A dedicated PostgreSQL 17 database, the version the pilot is tested on, with the `pgcrypto` and `pg_stat_statements` extensions                                                                                                                                  |
+| Models         | Amazon Bedrock access to Claude Opus, Sonnet, and Haiku through US cross-region inference profiles                                                                                                                                                               |
+| Source control | A GitHub.com organization whose owner can register a GitHub App and install it on your source, docs, and Knowledge Base repositories                                                                                                                             |
+| Sign-in        | A Clerk application with Organizations turned on                                                                                                                                                                                                                 |
+| Network        | A public HTTPS hostname for webhooks, and dashboard and API hostnames that you restrict to your users' network addresses                                                                                                                                         |
+| People         | A platform engineer who operates Kubernetes, Helm, AWS IAM, and PostgreSQL                                                                                                                                                                                       |
+
+## Get the release
+
+Promptless delivers each release privately to approved customers. Promptless builds your dashboard image for your dashboard address, API address, and Clerk application, so you choose those first. You send Promptless both addresses, the Clerk publishable key, and the AWS IAM role that imports releases into your account. Promptless creates a download role in its own account that only your importer role can assume, and sends the release version and image digests. Promptless gets no access to your AWS account. Your platform team then downloads the kit, verifies its checksum, and copies both images into your Amazon ECR. The installation runs and restarts from your own registry, so Promptless can revoke download access without affecting it. The steps are in [Prepare AWS](/docs/for-docs/security/self-hosting/prepare-aws#request-the-release).
+
+## Deploy and operate an installation
 
 <CardGrid>
-  <LinkCard title="Contact Sales" href="mailto:hello@gopromptless.ai" description="Discuss your self-hosting requirements and enterprise licensing" />
+  <LinkCard title="Prepare AWS" href="/docs/for-docs/security/self-hosting/prepare-aws" description="Get the release and provision the cluster, database, buckets, Bedrock role, and app registrations." />
 
-  <LinkCard title="Technical Support" href="mailto:help@gopromptless.ai" description="Get technical assistance with deployment and configuration" />
+  <LinkCard title="Install with Helm" href="/docs/for-docs/security/self-hosting/install" description="Install the chart, connect GitHub, and verify a docs PR from a source change." />
+
+  <LinkCard title="Connect Slack" href="/docs/for-docs/security/self-hosting/connect-slack" description="Add your own Slack app to the installation." />
+
+  <LinkCard title="Upgrade and recover" href="/docs/for-docs/security/self-hosting/upgrade-and-recover" description="Choose an upgrade procedure, back up the installation, and restore it." />
+
+  <LinkCard title="Troubleshoot" href="/docs/for-docs/security/self-hosting/troubleshoot" description="Diagnose installation, sign-in, webhook, and agent run failures." />
+
+  <LinkCard title="Configuration reference" href="/docs/for-docs/reference/self-hosting-configuration" description="Look up Helm values, Secrets, endpoints, and fixed settings." />
 </CardGrid>
-
-## Support and maintenance
-
-Enterprise self-hosting includes:
-
-| Included           | What you get                                                          |
-| ------------------ | --------------------------------------------------------------------- |
-| Deployment support | Guidance through initial setup and configuration.                     |
-| Updates            | Regular releases with new features and bug fixes.                     |
-| Security patches   | Timely security updates and vulnerability notifications.              |
-| Technical support  | Direct access to the Promptless engineering team for troubleshooting. |
-| Documentation      | Guides, runbooks, and best practices.                                 |
-| Monitoring         | Health checks and recommended alerting configurations.                |
-| Backup guidance    | Recommendations for backup and disaster recovery strategies.          |
-| Performance tuning | Optimization guidance as your usage grows.                            |
-
-To start planning a self-hosted deployment, [contact the team](mailto\:hello@gopromptless.ai).

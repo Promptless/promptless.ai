@@ -215,7 +215,14 @@ const forDocsMigrate = group('Migrate', [
 // category in the rebase's self-host stage, and the security stage places the
 // signed-in test page.
 const forDocsSecurity = group('Security', [
-  { slug: 'docs/for-docs/security/self-hosting' },
+  group('Self-hosting', [
+    { label: 'Overview', slug: 'docs/for-docs/security/self-hosting' },
+    { slug: 'docs/for-docs/security/self-hosting/prepare-aws' },
+    { slug: 'docs/for-docs/security/self-hosting/install' },
+    { slug: 'docs/for-docs/security/self-hosting/connect-slack' },
+    { slug: 'docs/for-docs/security/self-hosting/upgrade-and-recover' },
+    { slug: 'docs/for-docs/security/self-hosting/troubleshoot' },
+  ]),
   // Signed-in (ADR adrs/0011): the maintainers' test page, shown only on its own page.
   { slug: 'docs/for-docs/security/signed-in-access-test' },
 ]);
@@ -225,6 +232,7 @@ const forDocsMeasure = group('Measure impact', [{ slug: 'docs/for-docs/measure/r
 const forDocsReference = group('Reference', [
   { label: 'MCP server', slug: 'docs/for-docs/reference/mcp-server' },
   { label: 'MCP tools', slug: 'docs/for-docs/reference/mcp-tools' },
+  { slug: 'docs/for-docs/reference/self-hosting-configuration' },
 ]);
 
 // The `New` badge on the group label matches the one on the Agent Instructions
