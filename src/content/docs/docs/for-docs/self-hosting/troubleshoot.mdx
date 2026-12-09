@@ -16,6 +16,8 @@ keywords:
   - GitHub connection failed
   - invalid_state
   - Clerk sign-up
+  - SAML sign-in
+  - OIDC sign-in
   - agent Job Pending
   - Bedrock AccessDenied
 language: en
@@ -43,6 +45,7 @@ sample-questions:
   - Why do GitHub deliveries to my self-hosted installation return 401?
   - Why doesn't a source PR produce a suggestion in self-hosted Promptless?
   - What does GitHub connection failed mean in self-hosted Promptless?
+  - Why does SAML or OIDC sign-in fail on self-hosted Promptless?
 sidebar:
   label: Troubleshoot
 ---
@@ -58,7 +61,7 @@ The installation sends no vendor telemetry, so you diagnose it from Kubernetes, 
 ```bash
 export NAMESPACE='<namespace>'
 export DOCS_DB_READ_SERVICE='<read-only-service>'
-export ORG_ID='<clerk-organization-id>'
+export ORG_ID='<organization-id>'
 export BEDROCK_REGION='<bedrock-region>'
 ```
 
@@ -75,19 +78,26 @@ kubectl -n "$NAMESPACE" logs deployment/docs -c runtime --since=1h
 
 The chart checks its values before it creates any resource. Helm reports an `execution error` that names the failed template and ends with one of these messages:
 
-| Message                                                                        | Condition and fix                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runtimeImage must be a registry image pinned by sha256 digest`                | `runtimeImage` needs a digest, such as `<account-id>.dkr.ecr.<region>.amazonaws.com/<repository>@sha256:<digest>`. Pass `mirror-images.yaml` as the last values file.                                                                               |
-| `pin browser.dashboardImage by sha256 digest`                                  | `browser.dashboardImage` isn't pinned by digest. Use the dashboard image reference from `mirror-images.yaml`.                                                                                                                                       |
-| `set browser.operatorCidrs to the approved operator IPv4 /32 addresses`        | `browser.enabled` is `true` and `browser.operatorCidrs` is empty. Add the addresses that may reach the dashboard.                                                                                                                                   |
-| `browser.operatorCidrs requires individual IPv4 /32 addresses`                 | An entry is a range or an IPv6 address. List each address as a `/32`, such as `192.0.2.10/32`.                                                                                                                                                      |
-| `enable browser before enabling Slack`                                         | `slack.enabled` is `true` and `browser.enabled` is `false`. Slack installation uses the dashboard, so turn on the browser listener.                                                                                                                 |
-| `set jobs.bedrockRoleArn to the workload role`                                 | `jobs.enabled` is `true` and `jobs.bedrockRoleArn` is empty. Set it to the `RoleArn` output of the Bedrock role stack.                                                                                                                              |
-| `set certificateArn`                                                           | Set `certificateArn` to the ACM certificate for the webhook hostname.                                                                                                                                                                               |
-| `set browser.certificateArn`                                                   | Set `browser.certificateArn` to the ACM certificate that covers the dashboard and API hostnames.                                                                                                                                                    |
-| `set browser.apiHostname`                                                      | Set `browser.apiHostname` to the API hostname built into your dashboard image.                                                                                                                                                                      |
-| `set dashboardUrl`                                                             | Set `dashboardUrl` to the dashboard origin built into your dashboard image.                                                                                                                                                                         |
-| `set retainClassicIngress to true during DNS migration or false after cutover` | An upgrade needs `retainClassicIngress` set to a boolean, and any install fails when it's set to anything else, such as the quoted string `"false"`. Set it to an unquoted `false` unless you're moving an installation off Classic Load Balancers. |
+| Message                                                                                | Condition and fix                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtimeImage must be a registry image pinned by sha256 digest`                        | `runtimeImage` needs a digest, such as `<account-id>.dkr.ecr.<region>.amazonaws.com/<repository>@sha256:<digest>`. Pass `mirror-images.yaml` as the last values file.                                                                               |
+| `pin browser.dashboardImage by sha256 digest`                                          | `browser.dashboardImage` isn't pinned by digest. Use the dashboard image reference from `mirror-images.yaml`.                                                                                                                                       |
+| `set browser.operatorCidrs to the approved operator IPv4 /32 addresses`                | `browser.enabled` is `true` and `browser.operatorCidrs` is empty. Add the addresses that may reach the dashboard.                                                                                                                                   |
+| `browser.operatorCidrs requires individual IPv4 /32 addresses`                         | An entry is a range or an IPv6 address. List each address as a `/32`, such as `192.0.2.10/32`.                                                                                                                                                      |
+| `enable browser before enabling Slack`                                                 | `slack.enabled` is `true` and `browser.enabled` is `false`. Slack installation uses the dashboard, so turn on the browser listener.                                                                                                                 |
+| `enable browser and jobs before enabling GitHub Enterprise Server`                     | `githubEnterprise.enabled` is `true`, and `browser.enabled` or `jobs.enabled` is `false`. Turn both on.                                                                                                                                             |
+| `set webhookUrl to the public HTTPS webhook origin to enable GitHub Enterprise Server` | `githubEnterprise.enabled` is `true`, and `webhookUrl` is empty or isn't an HTTPS origin. Set it to your webhook hostname's origin, such as `https://hooks.docs.example.com`, with no path.                                                         |
+| `set jobs.bedrockRoleArn to the workload role`                                         | `jobs.enabled` is `true` and `jobs.bedrockRoleArn` is empty. Set it to the `RoleArn` output of the Bedrock role stack.                                                                                                                              |
+| `set certificateArn`                                                                   | Set `certificateArn` to the ACM certificate for the webhook hostname.                                                                                                                                                                               |
+| `set browser.certificateArn`                                                           | Set `browser.certificateArn` to the ACM certificate that covers the dashboard and API hostnames.                                                                                                                                                    |
+| `set browser.apiHostname`                                                              | Set `browser.apiHostname` to the API hostname built into your dashboard image.                                                                                                                                                                      |
+| `set dashboardUrl`                                                                     | Set `dashboardUrl` to your dashboard origin, such as `https://docs.example.com`.                                                                                                                                                                    |
+| `enable browser for native federation`                                                 | `browser.federationSecret` is set and `browser.enabled` is `false`. Native sign-in runs on the browser listener, so turn it on.                                                                                                                     |
+| `set retainClassicIngress to true during DNS migration or false after cutover`         | An upgrade needs `retainClassicIngress` set to a boolean, and any install fails when it's set to anything else, such as the quoted string `"false"`. Set it to an unquoted `false` unless you're moving an installation off Classic Load Balancers. |
+| `enable browser before enabling Microsoft Teams`                                       | `msteams.enabled` is `true` and `browser.enabled` is `false`. Linking a tenant uses the dashboard, so turn on the browser listener.                                                                                                                 |
+| `set msteams.appId to the bot Entra application UUID`                                  | `msteams.appId` is empty or isn't a UUID. Use the application (client) ID of your bot's Entra application.                                                                                                                                          |
+| `set msteams.tenantId to the customer Entra directory UUID`                            | `msteams.tenantId` is empty or isn't a UUID. Use your Entra directory (tenant) ID.                                                                                                                                                                  |
+| `set msteams.existingSecret`                                                           | `msteams.existingSecret` is empty. Set it to the name of the Secret that holds `RUNTIME_MSTEAMS_BOT_APP_PASSWORD`, `docs-msteams` by default.                                                                                                       |
 
 ### Solution: Correct the value and render again
 
@@ -271,6 +281,24 @@ A visit to the callback URL without state also shows this result, which is expec
   3. Finish the GitHub steps in the same browser.
 </Steps>
 
+## Symptom: The GitHub Enterprise Server setup helper stops with an error
+
+### Cause: The release, the server, or the installation doesn't match what the helper expects
+
+The helper prints one of these reasons:
+
+| Message                                                                                                               | Condition and fix                                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `enable the browser and the selected GitHub provider on the release`                                                  | Set `browser.enabled` and `githubEnterprise.enabled`, and upgrade the release.                                                                               |
+| `The specified Promptless workspace does not exist in this release`                                                   | `--org-id` doesn't name your organization. Sign in to the dashboard first, and use its organization ID.                                                      |
+| `Repository approval timed out. Complete installation on GitHub and rerun setup.`                                     | Nobody installed the App on the organization within 10 minutes. Install it, and run the helper again.                                                        |
+| `GitHub did not confirm an active installation for this organization and App`                                         | Someone installed the App on another account, or an owner suspended the installation. Install it on the organization you passed in `--organization`.         |
+| `The workspace already has an Enterprise App. Use its original registration state or manage the existing connection.` | Your organization already has a GitHub Enterprise Server connection with another App or server. Run the helper with the `STATE_DIR` you used the first time. |
+
+### Solution: Fix the condition and run the helper again
+
+- Run the same command again. The helper reuses the App it registered.
+
 ## Symptom: The dashboard or API hostname doesn't respond
 
 ### Cause: The browser's address isn't allowed, or DNS points elsewhere
@@ -293,7 +321,7 @@ The browser load balancer accepts HTTPS only from the addresses in `browser.oper
 
 ### Cause: A browser policy or egress filter blocks Clerk
 
-Clerk runs registration checks in the browser, including Clerk Protect and a Cloudflare challenge frame. An additional content security policy or a browser egress filter can block those checks, and sign-up then doesn't complete.
+With Clerk sign-in, Clerk runs registration checks in the browser, including Clerk Protect and a Cloudflare challenge frame. An additional content security policy or a browser egress filter can block those checks, and sign-up then doesn't complete.
 
 ### Solution: Allow Clerk's browser requirements
 
@@ -305,11 +333,50 @@ Clerk runs registration checks in the browser, including Clerk Protect and a Clo
   3. Register again at `/sign-up` on the dashboard hostname.
 </Steps>
 
+### Cause: The native sign-in configuration doesn't load or reach your identity provider
+
+With native sign-in, the browser shows an error from the runtime instead of your identity provider's sign-in page:
+
+| Error                                        | Cause                                                                                                                                                                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Check the mounted federation configuration` | The runtime can't read `config.json` or `credentials.json`, or a value in them is invalid.                                                                                                                         |
+| `Federation origin must match the dashboard` | `dashboard_origin` in `config.json` differs from `dashboardUrl`.                                                                                                                                                   |
+| `Cannot start identity provider sign-in`     | For OIDC, the runtime can't reach your issuer's discovery document, or the document lacks an endpoint. For SAML, the `provider` object is invalid, such as a service provider certificate without its private key. |
+| `Identity provider unavailable`              | For OIDC, the runtime can't reach your identity provider to finish the sign-in.                                                                                                                                    |
+
+### Solution: Correct the configuration
+
+<Steps>
+  1. Compare `config.json` and `credentials.json` with [Set up native sign-in](/docs/for-docs/self-hosting/prepare-aws#set-up-native-sign-in). Check that `dashboard_origin` matches `dashboardUrl`.
+
+  2. For OIDC, check that the runtime can reach your issuer over HTTPS.
+
+  3. Update the sign-in Secret, and wait for Kubernetes to update the mounted files.
+
+  4. Sign in again from the dashboard hostname.
+</Steps>
+
+### Cause: The identity provider's response doesn't admit the person
+
+With native sign-in, the browser shows `Sign-in expired or access denied` after the person signs in at your identity provider. The runtime admits a person only when one of their groups maps to a role in `config.json`. It also rejects a response that fails validation, such as an unsigned SAML assertion or a different issuer. A sign-in that isn't finished within five minutes, in the browser that started it, fails too.
+
+### Solution: Check the groups and sign in again
+
+<Steps>
+  1. In your identity provider, check that the person belongs to a group that `config.json` maps to a role. Check that the claim or attribute named in `groups_claim` carries their groups.
+
+  2. Check that `issuer` or `entity_id` in `config.json` matches your identity provider exactly. For SAML, check that the identity provider signs assertions and sends a persistent NameID.
+
+  3. Start again from the dashboard hostname, in one browser.
+</Steps>
+
 ## Symptom: A signed-in user gets HTTP 403
 
 ### Cause: The person isn't a member of the selected Clerk organization
 
 The runtime checks each person's Clerk organization membership on each request, and returns `403` to a nonmember. A removed membership takes effect on the next request, even with an unexpired session.
+
+With native sign-in, a person outside your mapped groups can't sign in. See [Sign-up or sign-in doesn't finish](#symptom-sign-up-or-sign-in-doesnt-finish).
 
 ### Solution: Add the person to the organization
 
@@ -337,16 +404,16 @@ With `jobs.enabled` set to `false`, the runtime accepts deliveries but starts no
 
 ### Cause: The Knowledge Base isn't connected, or its configuration isn't loaded
 
-The runtime reads triggers from the `promptless.yaml` file in your Knowledge Base repository. It loads the file again when a push to the repository's `main` branch arrives.
+The runtime reads triggers from the `promptless.yaml` file in your Knowledge Base repository. It loads the file when you bind the repository, and again when a push to the repository's `main` branch arrives.
 
 ### Solution: Connect the Knowledge Base and load its configuration
 
 <Steps>
-  1. Confirm that you ran `bind-github` for the Knowledge Base repository. See [Connect the Knowledge Base repository](/docs/for-docs/self-hosting/deploy#connect-the-knowledge-base-repository).
+  1. Confirm that you ran `bind-github` for the Knowledge Base repository, with `--enterprise` if the repository is on GitHub Enterprise Server. See [Connect the Knowledge Base repository](/docs/for-docs/self-hosting/deploy#connect-the-knowledge-base-repository).
 
   2. Push a change to `promptless.yaml` on the Knowledge Base repository's `main` branch.
 
-  3. In the GitHub App's delivery history, confirm that the push was delivered.
+  3. In the delivery history of the GitHub App that's installed on the Knowledge Base repository, confirm that the push was delivered.
 
   4. Check the loaded commit and any error with a read-only database connection:
 
@@ -431,15 +498,31 @@ After a docs PR is published, Promptless updates the suggestion's Slack card. On
 
 - On the card, select **Refresh**. The card then shows the docs PR link.
 
-## Symptom: The Integrations page says "Slack is disabled for this deployment"
+## Symptom: Promptless doesn't reply in Microsoft Teams, or linking the tenant fails
 
-### Cause: The chart has Slack turned off
+### Cause: The message or sign-in comes from another Microsoft Entra tenant
 
-The dashboard offers Slack only when `slack.enabled` is `true` in the release values.
+The runtime accepts Teams messages and consent sign-ins only from the tenant in `msteams.tenantId`. It answers any other tenant with `403` and the detail `Microsoft Teams tenant does not match this deployment`.
 
-### Solution: Turn on Slack
+### Solution: Match the tenant
 
-- Follow [Connect Slack to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-slack).
+<Steps>
+  1. Compare `msteams.tenantId` with the directory (tenant) ID of your bot's Entra application.
+
+  2. Install the app and link the tenant from that same tenant.
+
+  3. If you changed `msteams.tenantId`, upgrade the release, and link the tenant again.
+</Steps>
+
+## Symptom: The Integrations page says "No integrations are enabled for this deployment"
+
+### Cause: The chart turns on no chat integration
+
+The dashboard offers Slack when `slack.enabled` is `true`, and Microsoft Teams when `msteams.enabled` is `true`. With neither on, the Integrations page shows this message.
+
+### Solution: Turn on an integration
+
+- Follow [Connect Slack to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-slack) or [Connect Microsoft Teams to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-microsoft-teams).
 
 ## Symptom: A docs branch conflicts with its base branch
 
