@@ -15,6 +15,7 @@ keywords:
   - webhook 401
   - Knowledge Base repository
   - invalid_state
+  - GitLab webhook
   - Clerk sign-up
   - SAML sign-in
   - OIDC sign-in
@@ -44,6 +45,7 @@ sample-questions:
   - Why does Helm stop with an execution error when I install self-hosted Promptless?
   - Why do GitHub deliveries to my self-hosted installation return 401?
   - Why doesn't a source PR produce a suggestion in self-hosted Promptless?
+  - Why doesn't a GitLab merge request produce a suggestion in self-hosted Promptless?
   - Why can't I connect the Knowledge Base repository in self-hosted Promptless?
   - Why does SAML or OIDC sign-in fail on self-hosted Promptless?
 sidebar:
@@ -78,26 +80,42 @@ kubectl -n "$NAMESPACE" logs deployment/docs -c runtime --since=1h
 
 The chart checks its values before it creates any resource. Helm reports an `execution error` that names the failed template and ends with one of these messages:
 
-| Message                                                                                | Condition and fix                                                                                                                                                                                                                                   |
-| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runtimeImage must be a registry image pinned by sha256 digest`                        | `runtimeImage` needs a digest, such as `<account-id>.dkr.ecr.<region>.amazonaws.com/<repository>@sha256:<digest>`. Pass `mirror-images.yaml` as the last values file.                                                                               |
-| `pin browser.dashboardImage by sha256 digest`                                          | `browser.dashboardImage` isn't pinned by digest. Use the dashboard image reference from `mirror-images.yaml`.                                                                                                                                       |
-| `set browser.operatorCidrs to the approved operator IPv4 /32 addresses`                | `browser.enabled` is `true` and `browser.operatorCidrs` is empty. Add the addresses that may reach the dashboard.                                                                                                                                   |
-| `browser.operatorCidrs requires individual IPv4 /32 addresses`                         | An entry is a range or an IPv6 address. List each address as a `/32`, such as `192.0.2.10/32`.                                                                                                                                                      |
-| `enable browser before enabling Slack`                                                 | `slack.enabled` is `true` and `browser.enabled` is `false`. Slack installation uses the dashboard, so turn on the browser listener.                                                                                                                 |
-| `enable browser and jobs before enabling GitHub Enterprise Server`                     | `githubEnterprise.enabled` is `true`, and `browser.enabled` or `jobs.enabled` is `false`. Turn both on.                                                                                                                                             |
-| `set webhookUrl to the public HTTPS webhook origin to enable GitHub Enterprise Server` | `githubEnterprise.enabled` is `true`, and `webhookUrl` is empty or isn't an HTTPS origin. Set it to your webhook hostname's origin, such as `https://hooks.docs.example.com`, with no path.                                                         |
-| `set jobs.bedrockRoleArn to the workload role`                                         | `jobs.enabled` is `true` and `jobs.bedrockRoleArn` is empty. Set it to the `RoleArn` output of the Bedrock role stack.                                                                                                                              |
-| `set certificateArn`                                                                   | Set `certificateArn` to the ACM certificate for the webhook hostname.                                                                                                                                                                               |
-| `set browser.certificateArn`                                                           | Set `browser.certificateArn` to the ACM certificate that covers the dashboard and API hostnames.                                                                                                                                                    |
-| `set browser.apiHostname`                                                              | Set `browser.apiHostname` to the API hostname built into your dashboard image.                                                                                                                                                                      |
-| `set dashboardUrl`                                                                     | Set `dashboardUrl` to your dashboard origin, such as `https://docs.example.com`.                                                                                                                                                                    |
-| `enable browser for native federation`                                                 | `browser.federationSecret` is set and `browser.enabled` is `false`. Native sign-in runs on the browser listener, so turn it on.                                                                                                                     |
-| `set retainClassicIngress to true during DNS migration or false after cutover`         | An upgrade needs `retainClassicIngress` set to a boolean, and any install fails when it's set to anything else, such as the quoted string `"false"`. Set it to an unquoted `false` unless you're moving an installation off Classic Load Balancers. |
-| `enable browser before enabling Microsoft Teams`                                       | `msteams.enabled` is `true` and `browser.enabled` is `false`. Linking a tenant uses the dashboard, so turn on the browser listener.                                                                                                                 |
-| `set msteams.appId to the bot Entra application UUID`                                  | `msteams.appId` is empty or isn't a UUID. Use the application (client) ID of your bot's Entra application.                                                                                                                                          |
-| `set msteams.tenantId to the customer Entra directory UUID`                            | `msteams.tenantId` is empty or isn't a UUID. Use your Entra directory (tenant) ID.                                                                                                                                                                  |
-| `set msteams.existingSecret`                                                           | `msteams.existingSecret` is empty. Set it to the name of the Secret that holds `RUNTIME_MSTEAMS_BOT_APP_PASSWORD`, `docs-msteams` by default.                                                                                                       |
+| Message                                                                                    | Condition and fix                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtimeImage must be a registry image pinned by sha256 digest`                            | `runtimeImage` needs a digest, such as `<account-id>.dkr.ecr.<region>.amazonaws.com/<repository>@sha256:<digest>`. Pass `mirror-images.yaml` as the last values file.                                                                                |
+| `pin browser.dashboardImage by sha256 digest`                                              | `browser.dashboardImage` isn't pinned by digest. Use the dashboard image reference from `mirror-images.yaml`.                                                                                                                                        |
+| `set browser.operatorCidrs to the approved operator IPv4 /32 addresses`                    | `browser.enabled` is `true` and `browser.operatorCidrs` is empty. Add the addresses that may reach the dashboard.                                                                                                                                    |
+| `browser.operatorCidrs requires individual IPv4 /32 addresses`                             | An entry is a range or an IPv6 address. List each address as a `/32`, such as `192.0.2.10/32`.                                                                                                                                                       |
+| `enable browser before enabling Slack`                                                     | `slack.enabled` is `true` and `browser.enabled` is `false`. Slack installation uses the dashboard, so turn on the browser listener.                                                                                                                  |
+| `enable browser and jobs before enabling GitHub Enterprise Server`                         | `githubEnterprise.enabled` is `true`, and `browser.enabled` or `jobs.enabled` is `false`. Turn both on.                                                                                                                                              |
+| `set webhookBaseUrl to the public HTTPS webhook origin to enable GitHub Enterprise Server` | `githubEnterprise.enabled` is `true` and `webhookBaseUrl` is empty. Set it to your webhook hostname's origin, such as `https://hooks.docs.example.com`. An earlier chart named this value `webhookUrl`, so rename the key in `customer-values.yaml`. |
+| `enable browser and jobs before enabling GitLab`                                           | `gitlab.enabled` is `true`, and `browser.enabled` or `jobs.enabled` is `false`. Connecting GitLab uses the dashboard, and GitLab events start agent jobs, so turn both on.                                                                           |
+| `set webhookBaseUrl to the public HTTPS webhook origin to enable GitLab`                   | `gitlab.enabled` is `true`, and `webhookBaseUrl` is empty. Set it to your webhook hostname's origin, such as `https://hooks.docs.example.com`, with no path.                                                                                         |
+| `webhookBaseUrl must be an HTTPS origin without a path`                                    | `webhookBaseUrl` has a path, a trailing slash, or a scheme other than `https`. Set it to the origin alone, such as `https://hooks.docs.example.com`.                                                                                                 |
+| `enable browser and jobs for OAuth connections`                                            | An OAuth context source is on, and `browser.enabled` or `jobs.enabled` is `false`. Turn both on.                                                                                                                                                     |
+| `set oauthRelay.url to the enrolled Promptless HTTPS origin`                               | An OAuth context source is on and `oauthRelay.url` is empty. Set it to the connection service origin from your enrollment.                                                                                                                           |
+| `oauthRelay.url must be an HTTPS origin without a path`, `invalid oauthRelay.url port`     | `oauthRelay.url` has a path, a trailing slash, another scheme, or an invalid port. Use the origin exactly as Promptless sent it.                                                                                                                     |
+| `use a customer webhook hostname distinct from oauthRelay.url`                             | `webhookBaseUrl` and `oauthRelay.url` have the same hostname. Set `webhookBaseUrl` to your own webhook hostname.                                                                                                                                     |
+| `set oauthRelay.existingSecret to the release enrollment Secret`                           | `oauthRelay.existingSecret` is empty. Set it to the name of the Secret that holds `RUNTIME_OAUTH_RELAY_TOKEN`, `docs-oauth-relay` by default.                                                                                                        |
+| `set webhookBaseUrl to the HTTPS origin for ClickUp deliveries`                            | `context.clickup.enabled` is `true` and `webhookBaseUrl` is empty. Set it to your webhook hostname's origin.                                                                                                                                         |
+| `atlassian.enabled requires browser.enabled and jobs.enabled`                              | `atlassian.enabled` is `true`, and `browser.enabled` or `jobs.enabled` is `false`. Turn both on.                                                                                                                                                     |
+| `set atlassian.cloudId to the registered Atlassian Cloud site UUID`                        | `atlassian.cloudId` is empty or isn't a lowercase UUID. Use the site UUID that Promptless enrolled, in lowercase.                                                                                                                                    |
+| `set webhookBaseUrl for direct Jira deliveries`                                            | `atlassian.jiraWebhooks` is `true` and `webhookBaseUrl` is empty. Set it to your webhook hostname's origin.                                                                                                                                          |
+| `set webhookBaseUrl for LaunchDarkly event delivery`                                       | `tokenConnectors` lists `launchdarkly` and `webhookBaseUrl` is empty. Set it to your webhook hostname's origin.                                                                                                                                      |
+| `tokenConnectors must be a list of connector IDs`                                          | `tokenConnectors` isn't a YAML list. Write it as a list, such as `[slite, pylon]`.                                                                                                                                                                   |
+| `unsupported token connector: <id>`                                                        | `tokenConnectors` lists an ID the chart doesn't know. Use the IDs in the [configuration reference](/docs/for-docs/self-hosting/configuration-reference#helm-values).                                                                                 |
+| `tokenConnectors requires browser.enabled and jobs.enabled`                                | `tokenConnectors` lists a tool, and `browser.enabled` or `jobs.enabled` is `false`. Turn both on.                                                                                                                                                    |
+| `set jobs.bedrockRoleArn to the workload role`                                             | `jobs.enabled` is `true` and `jobs.bedrockRoleArn` is empty. Set it to the `RoleArn` output of the Bedrock role stack.                                                                                                                               |
+| `set certificateArn`                                                                       | Set `certificateArn` to the ACM certificate for the webhook hostname.                                                                                                                                                                                |
+| `set browser.certificateArn`                                                               | Set `browser.certificateArn` to the ACM certificate that covers the dashboard and API hostnames.                                                                                                                                                     |
+| `set browser.apiHostname`                                                                  | Set `browser.apiHostname` to the API hostname built into your dashboard image.                                                                                                                                                                       |
+| `set dashboardUrl`                                                                         | Set `dashboardUrl` to your dashboard origin, such as `https://docs.example.com`.                                                                                                                                                                     |
+| `enable browser for native federation`                                                     | `browser.federationSecret` is set and `browser.enabled` is `false`. Native sign-in runs on the browser listener, so turn it on.                                                                                                                      |
+| `set retainClassicIngress to true during DNS migration or false after cutover`             | An upgrade needs `retainClassicIngress` set to a boolean, and any install fails when it's set to anything else, such as the quoted string `"false"`. Set it to an unquoted `false` unless you're moving an installation off Classic Load Balancers.  |
+| `enable browser before enabling Microsoft Teams`                                           | `msteams.enabled` is `true` and `browser.enabled` is `false`. Linking a tenant uses the dashboard, so turn on the browser listener.                                                                                                                  |
+| `set msteams.appId to the bot Entra application UUID`                                      | `msteams.appId` is empty or isn't a UUID. Use the application (client) ID of your bot's Entra application.                                                                                                                                           |
+| `set msteams.tenantId to the customer Entra directory UUID`                                | `msteams.tenantId` is empty or isn't a UUID. Use your Entra directory (tenant) ID.                                                                                                                                                                   |
+| `set msteams.existingSecret`                                                               | `msteams.existingSecret` is empty. Set it to the name of the Secret that holds `RUNTIME_MSTEAMS_BOT_APP_PASSWORD`, `docs-msteams` by default.                                                                                                        |
 
 ### Solution: Correct the value and render again
 
@@ -216,17 +234,25 @@ When the running runtime has no webhook secret, it returns HTTP 503 for every de
 
 ### Cause: GitHub returned without state that the runtime can verify
 
-The runtime signs each GitHub connection that Promptless starts with `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. When GitHub returns without state that the runtime can verify, the runtime sends the browser to the **Integrations** page with the `invalid_state` code. When you install the App from GitHub, as in [Sign in and connect GitHub](/docs/for-docs/self-hosting/deploy#sign-in-and-connect-github), GitHub returns without state, so this message is expected. A visit to the callback URL without state shows the same result during verification.
+The runtime signs each GitHub connection that starts from **Connect GitHub** with `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. When GitHub returns without state that the runtime can verify, the runtime sends the browser to the **Integrations** page with the `invalid_state` code. It happens in these cases:
 
-### Solution: Connect the installation with the helper
+- Someone installed the App from its page in GitHub.
+- The secret changed after the connection started.
+- The connection didn't finish within a few minutes, or finished in another browser.
+
+A visit to the callback URL without state also shows this result, which is expected during verification.
+
+### Solution: Connect GitHub again
 
 <Steps>
-  1. In the installation's settings in GitHub, confirm the owner and the list of selected repositories.
+  1. Confirm that `RUNTIME_GITHUB_OAUTH_STATE_SECRET` in `docs-runtime` has the same value as when the connection started, and that the runtime restarted after any change.
 
-  2. Have your platform engineer connect the installation, as in [Connect the installation](/docs/for-docs/self-hosting/deploy#connect-the-installation).
+  2. On the **Integrations** page, select **Connect GitHub**, and finish the GitHub steps in the same browser.
 
-  3. Reload the **Set up Promptless Docs** page and confirm that **Git connection** lists a **GitHub** connection.
+  3. Check that the **GitHub** card shows your GitHub organization.
 </Steps>
+
+If the App is already installed on the right repositories, your platform engineer can connect that installation instead. See [Connect the installation](/docs/for-docs/self-hosting/deploy#connect-the-installation).
 
 ## Symptom: The Knowledge Base form shows an error
 
@@ -234,16 +260,19 @@ The runtime signs each GitHub connection that Promptless starts with `RUNTIME_GI
 
 When you select **Connect repository** on the **Set up Promptless Docs** page, Promptless checks the repository before it binds it. The page shows one of these messages:
 
-| Message                                                                                                                | Condition                                                                                                                     | Fix                                                                                                                                                                                   |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Connect a Git provider to select your Knowledge Base repository.`                                                     | The organization has no Git connection, so the form doesn't show.                                                             | Connect the App's installation, as in [Connect the installation](/docs/for-docs/self-hosting/deploy#connect-the-installation).                                                        |
-| `must be a repository path like 'owner/repo' or 'group/subgroup/project' with 1-100 safe ASCII characters per segment` | **Repository path** isn't a repository's full path.                                                                           | Enter the path as `<github-organization>/<knowledge-base-repository>`.                                                                                                                |
-| `The shared KB repository must be private`                                                                             | The repository is public.                                                                                                     | Make the repository private, or choose a private repository.                                                                                                                          |
-| `The shared KB requires a main branch`                                                                                 | The repository has no `main` branch.                                                                                          | Push a `main` branch to the repository.                                                                                                                                               |
-| `Could not verify access to the Knowledge Base repository`                                                             | The installation doesn't include the repository or can't write to it, or the runtime couldn't reach GitHub.                   | In the installation's settings in GitHub, add the repository. Confirm that the runtime can reach the GitHub API. The runtime logs `KB repository verification failed` with the cause. |
-| `This organization already has a Knowledge Base bound to another repository`                                           | The organization already has a different Knowledge Base repository, for example from `bind-github`.                           | Reload the page to see the organization's repository. You can't bind a different one.                                                                                                 |
-| `Reconnect the Git provider and select its connection for this repository.`                                            | The organization has no active Git connection for the Knowledge Base repository, for example because the App was uninstalled. | Install the App and connect the installation again. Then select its connection in **Git connection**, and select **Reconnect repository**.                                            |
-| `Couldn’t connect the Knowledge Base repository. Try again.`                                                           | The request failed before Promptless could check the repository.                                                              | Select **Connect repository** again. If it fails again, check the runtime logs for the error.                                                                                         |
+| Message                                                                                                                | Condition                                                                                                                     | Fix                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Connect a Git provider to select your Knowledge Base repository.`                                                     | The organization has no Git connection, so the form doesn't show.                                                             | Connect GitHub or GitLab on the **Integrations** page, as in [Sign in and connect GitHub](/docs/for-docs/self-hosting/deploy#sign-in-and-connect-github) or [Connect GitLab](/docs/for-docs/self-hosting/deploy#connect-gitlab).                    |
+| `must be a repository path like 'owner/repo' or 'group/subgroup/project' with 1-100 safe ASCII characters per segment` | **Repository path** isn't a repository's full path.                                                                           | Enter the full path, such as `<github-organization>/<knowledge-base-repository>` or `<group>/<subgroup>/<project>`.                                                                                                                                 |
+| `The shared KB repository must be private`                                                                             | The repository is public.                                                                                                     | Make the repository private, or choose a private repository.                                                                                                                                                                                        |
+| `The shared KB requires a main branch`                                                                                 | The repository has no `main` branch.                                                                                          | Push a `main` branch to the repository.                                                                                                                                                                                                             |
+| `The shared KB repository must be private and writable`                                                                | The GitLab project is public or archived.                                                                                     | Make the project private, or unarchive it.                                                                                                                                                                                                          |
+| `The Knowledge Base repository needs a main branch`                                                                    | The GitLab project has no `main` branch.                                                                                      | Push a `main` branch to the project.                                                                                                                                                                                                                |
+| `GitLab returned a different or unidentifiable repository`                                                             | **Repository path** doesn't match the project's path in GitLab exactly, including letter case.                                | Copy the project's full path from GitLab.                                                                                                                                                                                                           |
+| `Could not verify access to the Knowledge Base repository`                                                             | The GitHub App or the GitLab token can't write to the repository, or the runtime couldn't reach the Git host.                 | For GitHub, add the repository in the installation's settings. For GitLab, give the token write access to the project. Confirm that the runtime can reach your Git host's API. The runtime logs `KB repository verification failed` with the cause. |
+| `This organization already has a Knowledge Base bound to another repository`                                           | The organization already has a different Knowledge Base repository, for example from `bind-github`.                           | Reload the page to see the organization's repository. You can't bind a different one.                                                                                                                                                               |
+| `Reconnect the Git provider and select its connection for this repository.`                                            | The organization has no active Git connection for the Knowledge Base repository, for example because the App was uninstalled. | Install the App and connect the installation again. Then select its connection in **Git connection**, and select **Reconnect repository**.                                                                                                          |
+| `Couldn’t connect the Knowledge Base repository. Try again.`                                                           | The request failed before Promptless could check the repository.                                                              | Select **Connect repository** again. If it fails again, check the runtime logs for the error.                                                                                                                                                       |
 
 ### Solution: Fix the condition and connect again
 
@@ -432,6 +461,36 @@ Agent Jobs run on the tainted runner node group. In the reference cluster, that 
   3. Raise the size of the runner node group, or free capacity on it.
 </Steps>
 
+## Symptom: A GitLab merge request doesn't produce a suggestion
+
+### Cause: The project isn't in the connected group's project list
+
+The runtime ignores a webhook delivery from a project that the GitLab connection doesn't list as hooked. This happens for a project added to the group after you connected it, or one where the token lacks the Maintainer role.
+
+### Solution: Refresh the group's projects
+
+<Steps>
+  1. Raise the token's role on the project to Maintainer, if it's lower.
+
+  2. On the group's card on the **Integrations** page, select **Refresh access**.
+
+  3. Open **Automatic webhooks** on the card, and check that the project's webhook is active.
+</Steps>
+
+### Cause: GitLab can't reach the installation, or the webhook token doesn't match
+
+GitLab reports a failed delivery in the project's webhook settings. The runtime returns `401` when a delivery's token doesn't match, and `503` when the connection has no webhook token. A connection error means GitLab can't reach your webhook hostname.
+
+### Solution: Check the webhook hostname and set up the webhooks again
+
+<Steps>
+  1. Confirm that `webhookBaseUrl` is your webhook hostname's origin, and that DNS points the hostname at the `docs-webhook` load balancer.
+
+  2. On the group's card, open **Automatic webhooks**, and select its action button, such as **Try setup again** or **Check and repair**. The runtime installs the webhooks again.
+</Steps>
+
+For other GitLab connection problems, see [Fix common connection problems](/docs/for-docs/connect/integrations/gitlab#fix-common-connection-problems).
+
 ## Symptom: Agent Jobs fail when they call Bedrock
 
 ### Cause: The Bedrock role doesn't cover a profile, model, or workload
@@ -490,13 +549,16 @@ The runtime accepts Teams messages and consent sign-ins only from the tenant in 
 
 ## Symptom: The Integrations page says "No integrations are enabled for this deployment"
 
-### Cause: The chart turns on no chat integration
+### Cause: The chart turns on no integration
 
-The dashboard offers Slack when `slack.enabled` is `true`, and Microsoft Teams when `msteams.enabled` is `true`. With neither on, the Integrations page shows this message.
+The dashboard offers Slack when `slack.enabled` is `true`, Microsoft Teams when `msteams.enabled` is `true`, and Atlassian when `atlassian.enabled` is `true`. It also offers each OAuth context source whose `context` value is on, and each tool that `tokenConnectors` lists. With none of these on, the Integrations page shows this message.
+
+The Git host cards count too. The dashboard shows **GitHub** unless `github.enabled` is `false`, **GitHub Enterprise** with `githubEnterprise.enabled`, and the GitLab cards with `gitlab.enabled`.
 
 ### Solution: Turn on an integration
 
-- Follow [Connect Slack to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-slack) or [Connect Microsoft Teams to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-microsoft-teams).
+- To connect a chat tool, follow [Connect Slack to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-slack) or [Connect Microsoft Teams to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-microsoft-teams).
+- To connect a context source, follow [Connect context sources to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-context-sources).
 
 ## Symptom: A docs branch conflicts with its base branch
 
