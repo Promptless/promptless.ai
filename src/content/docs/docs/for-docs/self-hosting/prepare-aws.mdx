@@ -81,9 +81,10 @@ Install these tools on the operator's machine:
 Arrange this access, which [Self-hosted Promptless for Docs requirements and sizing](/docs/for-docs/self-hosting/requirements-and-sizing) describes in full:
 
 - Administrator access to the AWS account that hosts the installation, with model access to Claude Opus, Sonnet, and Haiku in Amazon Bedrock.
-- An owner of the GitHub.com organization that registers the GitHub App. Your source, docs, and Knowledge Base repositories can be in that organization or on your GitHub Enterprise Server.
+- An owner of the GitHub.com organization that registers the GitHub App, unless you [install without GitHub.com](/docs/for-docs/self-hosting/deploy#install-without-githubcom). Your source, docs, and Knowledge Base repositories can be in that organization, on your GitHub Enterprise Server, or in GitLab.
+- To connect GitLab, an Owner of the GitLab group that holds your projects.
 - For Clerk sign-in, administrator access to a Clerk account. For native sign-in, administrator access to your SAML 2.0 or OpenID Connect (OIDC) identity provider.
-- A private Knowledge Base repository with a `main` branch, on GitHub.com or on your GitHub Enterprise Server.
+- A private Knowledge Base repository with a `main` branch, on GitHub.com, on your GitHub Enterprise Server, or in GitLab.
 
 ## Choose names for the installation
 
@@ -96,10 +97,10 @@ Several resources embed the installation's names, so choose them before you star
 | AWS Region         | `us-east-2`               | The cluster, buckets, database, and certificates                                                                                                                                              |
 | Dashboard hostname | `docs.example.com`        | `dashboardUrl` in your Helm values, the GitHub App, and the optional Slack and Microsoft Teams apps. With native sign-in, also the sign-in URLs that you register with your identity provider |
 | API hostname       | `api.docs.example.com`    | The dashboard image and the GitHub App's sign-in callback                                                                                                                                     |
-| Webhook hostname   | `hooks.docs.example.com`  | GitHub App, Slack, and Microsoft Teams event delivery                                                                                                                                         |
+| Webhook hostname   | `hooks.docs.example.com`  | GitHub App, GitLab project webhook, Slack, and Microsoft Teams event delivery                                                                                                                 |
 | Bucket prefix      | `example-promptless-docs` | The three bucket names. It must be globally unique, 3 to 50 lowercase letters, digits, or hyphens, and start and end with a letter or digit.                                                  |
 
-The webhook hostname is public, because GitHub delivers events to it. The dashboard and API hostnames accept connections only from IPv4 addresses that you list at install time.
+The webhook hostname is public, because GitHub and GitLab deliver events to it. The dashboard and API hostnames accept connections only from IPv4 addresses that you list at install time.
 
 <Steps>
   1. Choose a value for each name in the table.
@@ -602,7 +603,7 @@ Each bucket blocks public access and uses S3-managed encryption. CloudFormation 
 
 ## Register the GitHub App
 
-The installation connects to GitHub.com through a private GitHub App that your organization registers and owns. The kit's `register_github_app.py` helper registers it from a manifest. The helper serves the manifest on a loopback address, and a GitHub organization owner completes the form in a browser on the same machine. GitHub then issues the App's private key, webhook secret, and OAuth credentials, and the helper saves them to a file only you can read.
+The installation connects to GitHub.com through a private GitHub App that your organization registers and owns. Skip this section if you [install without GitHub.com](/docs/for-docs/self-hosting/deploy#install-without-githubcom). The kit's `register_github_app.py` helper registers it from a manifest. The helper serves the manifest on a loopback address, and a GitHub organization owner completes the form in a browser on the same machine. GitHub then issues the App's private key, webhook secret, and OAuth credentials, and the helper saves them to a file only you can read.
 
 The manifest registers the App with these settings:
 
@@ -635,7 +636,7 @@ The manifest registers the App with these settings:
   4. Copy the credentials from `$STATE_DIR/github-app.json` into your secret manager.
 </Steps>
 
-Registering the App doesn't give it access to any repository. You install it on your repositories from the dashboard during [installation](/docs/for-docs/self-hosting/deploy#sign-in-and-connect-github).
+Registering the App doesn't give it access to any repository. An owner of your GitHub organization installs it on your repositories during [installation](/docs/for-docs/self-hosting/deploy#sign-in-and-connect-github).
 
 ## Request the certificates
 
@@ -684,7 +685,7 @@ The chart reads its database CA and every credential from these objects in your 
 | Secret `docs-migration`  | `RUNTIME_POSTGRES_CONN_PSYCOPG`, `DOCS_APPLICATION_ROLE`                                                                                                                                  | The migration role's connection string, and the application role's name, such as `docs_app`                                     |
 | Secret `docs-runtime`    | `RUNTIME_POSTGRES_CONN_PSYCOPG`                                                                                                                                                           | The application role's connection string                                                                                        |
 | Secret `docs-runtime`    | `RUNTIME_MODEL_CREDENTIAL_ENCRYPTION_KEY`, `RUNTIME_GITHUB_OAUTH_STATE_SECRET`                                                                                                            | A new Fernet key, and a new random secret that signs GitHub sign-in state                                                       |
-| Secret `docs-runtime`    | `RUNTIME_GITHUB_APP_SLUG`, `RUNTIME_GITHUB_APP_ID`, `RUNTIME_GITHUB_PRIVATE_KEY`, `RUNTIME_GITHUB_APP_CLIENT_ID`, `RUNTIME_GITHUB_APP_CLIENT_SECRET`, `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` | The GitHub App credentials from registration                                                                                    |
+| Secret `docs-runtime`    | `RUNTIME_GITHUB_APP_SLUG`, `RUNTIME_GITHUB_APP_ID`, `RUNTIME_GITHUB_PRIVATE_KEY`, `RUNTIME_GITHUB_APP_CLIENT_ID`, `RUNTIME_GITHUB_APP_CLIENT_SECRET`, `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` | The GitHub App credentials from registration. Leave them out when you install without GitHub.com.                               |
 | Secret `docs-runtime`    | `RUNTIME_CLERK_SECRET_KEY`, `RUNTIME_CLERK_PUBLIC_KEY`                                                                                                                                    | The Clerk secret key, and the application's public key for session verification, in PEM format Only with Clerk sign-in.         |
 | Secret `docs-runtime`    | `RUNTIME_DOC_ASSET_BUCKET`, `RUNTIME_TRIGGER_ATTACHMENT_BUCKET`, `RUNTIME_AGENT_LOGS_S3_BUCKET`, `RUNTIME_DOC_ASSET_REGION`, `RUNTIME_BEDROCK_REGION`                                     | The three bucket names, the buckets' Region, and the Bedrock invocation Region                                                  |
 | Secret `docs-runtime`    | `RUNTIME_LLM_PROVIDER`, `RUNTIME_LLM_MODEL`, `RUNTIME_CLAUDE_CODE_MODEL`, `RUNTIME_SCREENSHOT_MODEL`                                                                                      | The model settings that the runtime starts with before agent jobs are on                                                        |
@@ -723,7 +724,7 @@ If you don't use a secret manager, create the objects from local files. Write ea
      openssl rand -hex 32 | tr -d '\n' > RUNTIME_GITHUB_OAUTH_STATE_SECRET
      ```
 
-  4. Write the GitHub App credentials from the registration file:
+  4. Write the GitHub App credentials from the registration file. Skip this step when you install without GitHub.com.
 
      ```bash
      for pair in RUNTIME_GITHUB_APP_SLUG=slug RUNTIME_GITHUB_APP_ID=id RUNTIME_GITHUB_PRIVATE_KEY=pem \
