@@ -17,8 +17,10 @@ keywords:
   - pod readiness gates
   - webhook check
   - Connect GitHub
+  - Connect GitHub Enterprise Server
   - bind Knowledge Base
   - Git backfill
+  - native sign-in
 language: en
 audiences:
   - aud-enterprise-docs-team
@@ -40,6 +42,7 @@ prerequisites:
 next-steps:
   - for-docs-self-hosting-verify
   - for-docs-self-hosting-connect-slack
+  - for-docs-self-hosting-connect-microsoft-teams
 related-pages:
   - for-docs-self-hosting-configuration-reference
   - for-docs-self-hosting-troubleshoot
@@ -54,13 +57,14 @@ sample-questions:
   - How do I check that GitHub webhooks reach my self-hosted installation?
   - How do I bind the Knowledge Base repository in a self-hosted installation?
   - How do I turn on Git trigger backfill in a self-hosted installation?
+  - How do users sign in to a self-hosted installation that uses SAML or OIDC?
+  - How do I connect GitHub Enterprise Server to a self-hosted installation?
+  - Can the Knowledge Base repository be on GitHub Enterprise Server?
 sidebar:
   label: Deploy
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
-
-## Overview
 
 You install self-hosted Promptless for Docs from the Helm chart in your release kit. You turn on one part at a time, and check each part before the next. First the runtime receives only signed GitHub webhooks. Then the dashboard comes up, and you sign in, install your GitHub App on your repositories, and connect your Knowledge Base repository. Last, you turn on agent jobs. Each stage runs the same `helm upgrade --install` command with an updated values file. [Verify a self-hosted Promptless for Docs installation](/docs/for-docs/self-hosting/verify) then follows one source change to a docs pull request (PR). For how the parts fit together, see [How self-hosted Promptless for Docs works](/docs/for-docs/self-hosting/overview).
 
@@ -69,6 +73,8 @@ You install self-hosted Promptless for Docs from the Helm chart in your release 
 </Aside>
 
 ## Before you begin
+
+Do these before you deploy:
 
 - Complete [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws). You need the extracted kit with its `mirror-images.yaml`, the namespace objects, both certificate ARNs, and the Bedrock role ARN.
 - Run the commands from the extracted `promptless-docs-<version>` directory, with `KUBECONFIG` pointing at the cluster.
@@ -212,7 +218,7 @@ These lines show that TLS works, the health path is closed, and the webhook rout
 The dashboard values add the `docs-dashboard` Deployment and a second proxy listener, which serves the dashboard hostname and the API hostname. A separate `docs-browser` Ingress gets its own load balancer, which accepts HTTPS only from the addresses in `operatorCidrs`. The GitHub App's webhook keeps using the `docs-webhook` load balancer.
 
 <Steps>
-  1. Replace the `browser` block in `customer-values.yaml`. List each user's address as an individual IPv4 `/32`, which is the only form the chart accepts.
+  1. Replace the `browser` block in `customer-values.yaml`. List each user's address as an individual IPv4 `/32`, which is the only form the chart accepts. For native sign-in, also set `federationSecret` to the name of your sign-in Secret, and check that `dashboardUrl` matches `dashboard_origin` in its `config.json`.
 
      ```yaml title="customer-values.yaml"
      browser:
@@ -220,6 +226,8 @@ The dashboard values add the `docs-dashboard` Deployment and a second proxy list
        apiHostname: api.docs.example.com
        certificateArn: <dashboard-and-api-certificate-arn>
        operatorCidrs: ["203.0.113.10/32", "203.0.113.11/32"]
+       # Only for native sign-in
+       federationSecret: docs-federation
      ```
 
   2. Upgrade the release:
@@ -251,7 +259,9 @@ The dashboard values add the `docs-dashboard` Deployment and a second proxy list
 
 ## Sign in and connect GitHub
 
-The first person to sign in creates or selects the Clerk organization that the installation serves. They then install the GitHub App on the repositories it works with. If your network applies its own Content Security Policy or filters browser traffic, allow the [ports and frames that Clerk documents](https://clerk.com/docs/guides/secure/best-practices/csp-headers) for sign-up checks.
+The first person to sign in sets up the organization that the installation serves. They then install the GitHub App on the repositories it works with.
+
+With Clerk, the first person creates or selects the Clerk organization. If your network applies its own Content Security Policy or filters browser traffic, allow the [ports and frames that Clerk documents](https://clerk.com/docs/guides/secure/best-practices/csp-headers) for sign-up checks. To sign in with Clerk:
 
 <Steps>
   1. From an allowed address, open `/sign-up` on your dashboard hostname, such as `https://docs.example.com/sign-up`, and register. People who already have an account use `/sign-in`.
@@ -261,12 +271,26 @@ The first person to sign in creates or selects the Clerk organization that the i
   3. Select or create the organization for this installation.
 
   4. Open `/onboarding/docs` on your dashboard hostname.
+</Steps>
 
-  5. Select **Connect GitHub**.
+With native sign-in, the organization is the one in your sign-in configuration, and your identity provider's groups decide who can open it. To sign in with native sign-in:
 
-  6. In GitHub, choose your organization, and select only the source, docs, and Knowledge Base repositories.
+<Steps>
+  1. From an allowed address, open your dashboard hostname, such as `https://docs.example.com`.
 
-  7. Approve the installation and the authorization request. GitHub returns to the **Set up Promptless Docs** page, which shows the connected GitHub owner.
+  2. Select **Sign in with your organization**. Sign in at your identity provider with an account in a group that you mapped to the Admin role.
+
+  3. Check that the **Set up Promptless Docs** page opens and shows your organization's name.
+</Steps>
+
+Then connect GitHub:
+
+<Steps>
+  1. Select **Connect GitHub**.
+
+  2. In GitHub, choose your organization, and select only the source, docs, and Knowledge Base repositories.
+
+  3. Approve the installation and the authorization request. GitHub returns to the **Set up Promptless Docs** page, which shows the connected GitHub owner.
 </Steps>
 
 A member who isn't a GitHub organization owner can only request the installation. The **Set up Promptless Docs** page then reports that an owner needs to approve it.
@@ -274,11 +298,11 @@ A member who isn't a GitHub organization owner can only request the installation
 Record two IDs for the next steps:
 
 ```bash
-export ORG_ID=<clerk-organization-id>
+export ORG_ID=<organization-id>
 export INSTALLATION_ID=<github-installation-id>
 ```
 
-- The organization ID starts with `org_`. Copy it from the organization in the Clerk Dashboard.
+- The organization ID starts with `org_`. With Clerk, copy it from the organization in the Clerk Dashboard. With native sign-in, it's the `organization_id` in your sign-in configuration.
 - The installation ID is the number at the end of the App's installation settings URL in GitHub, `https://github.com/organizations/<github-organization>/settings/installations/<github-installation-id>`.
 
 ### Bind an existing installation
@@ -296,9 +320,9 @@ If the App is already installed on your GitHub organization, **Connect GitHub** 
        < tools/self-hosted-docs/connect_existing_github.py
      ```
 
-     The helper prints `Connected <github-organization> installation <github-installation-id> to <clerk-organization-id>`.
+     The helper prints `Connected <github-organization> installation <github-installation-id> to <organization-id>`.
 
-  3. Reload `/onboarding/docs`, and confirm that it shows the connected owner.
+  3. Reload `/onboarding/docs`, or your dashboard hostname with native sign-in, and confirm that the **Set up Promptless Docs** page shows the connected owner.
 </Steps>
 
 ## Connect the Knowledge Base repository
@@ -307,7 +331,7 @@ Promptless keeps its configuration in `promptless.yaml` in your Knowledge Base r
 
 ### Bind the repository
 
-The `bind-github` command selects the repository as the organization's Knowledge Base. It checks the repository's identity and the App's write access. The repository needs an existing `main` branch, and the GitHub App installation must include it.
+The `bind-github` command selects the repository as the organization's Knowledge Base. It checks the repository's identity and the App's write access. The repository needs an existing `main` branch, and the GitHub App installation must include it. If `main` already has `promptless.yaml` at its root, the command loads it. After you bind a repository, you can't bind a different one.
 
 <Steps>
   1. Bind the Knowledge Base repository from the runtime container:
@@ -324,7 +348,7 @@ The `bind-github` command selects the repository as the organization's Knowledge
 ### Add a doc collection and a trigger
 
 <Steps>
-  1. In the dashboard, open `/onboarding/docs`, and select **Configure docs workflows**. The Configuration page opens.
+  1. In the dashboard, open `/onboarding/docs`, and select **Configure docs workflows**. With native sign-in, open `/configuration` instead. The Configuration page opens.
 
   2. On the **Doc collections** tab, select **Add doc collection**, and select your docs repository.
 
@@ -345,7 +369,7 @@ The `bind-github` command selects the repository as the organization's Knowledge
 
 ### Set this in YAML
 
-If you keep configuration as code, commit `promptless.yaml` to `main` in the Knowledge Base repository. The kit's `tools/self-hosted-docs/promptless.yaml` sets up the same first workflow. Adapt its repository names and docs directory before you commit it. The [configuration file reference](/docs/for-docs/teach/configuration-reference) describes every field.
+If you keep configuration as code, commit `promptless.yaml` to `main` in the Knowledge Base repository. You can commit it before you run `bind-github`, and the command loads it. The kit's `tools/self-hosted-docs/promptless.yaml` sets up the same first workflow. Adapt its repository names and docs directory before you commit it. The [configuration file reference](/docs/for-docs/teach/configuration-reference) describes every field.
 
 ```yaml title="promptless.yaml"
 doc_collections:
@@ -370,7 +394,7 @@ policies:
       auto_create_pr: false
 ```
 
-After you push the file, confirm that the App's `push` delivery succeeded. Then select **Configure docs workflows** on `/onboarding/docs`, and check that the Configuration page shows the doc collection and trigger.
+Open the Configuration page, and check that it shows the doc collection and trigger. If you pushed the file after you ran `bind-github`, also confirm that the App's `push` delivery succeeded.
 
 ## Turn on agent jobs
 
@@ -443,10 +467,105 @@ Optional. Git backfill runs a saved GitHub PR trigger over pull requests from a 
   8. **Optional:** After the first run, preview the same window again, and check that **Skip previously submitted PRs** is selected. The preview then leaves out the pull requests that the first run submitted.
 </Steps>
 
+## Connect GitHub Enterprise Server
+
+Optional. Connect GitHub Enterprise Server to use repositories on your own server as sources, doc collections, or the Knowledge Base. The installation keeps the GitHub.com App from the earlier sections and adds a second private App on your server. GitHub Enterprise Server needs the dashboard and agent jobs, so finish the earlier sections first.
+
+Your server delivers the App's webhooks to `POST /integrations/github/events` on your webhook hostname. The runtime accepts only deliveries that the App signs with its webhook secret, which the setup helper creates.
+
+### Trust a private Git server
+
+The runtime connects to a Git host that you don't list only when it resolves to public addresses. List a server on a private address in `privateGit.hosts`, so the runtime and agent Jobs reach it through your cluster's DNS. If its certificate chains to a private certificate authority (CA), also give the chart the CA bundle.
+
+<Steps>
+  1. **Optional:** For a server whose certificate chains to a private CA, create a ConfigMap with the PEM bundle under the key `ca.pem`:
+
+     ```bash
+     kubectl create configmap docs-git-ca --namespace "$NAMESPACE" \
+       --from-file=ca.pem=<path-to-ca-bundle>
+     ```
+
+  2. Add the values to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     # The webhook hostname's origin, with no path.
+     webhookUrl: https://hooks.docs.example.com
+     githubEnterprise:
+       enabled: true
+     # Only for a server on a private address.
+     privateGit:
+       hosts: ["github.example.internal"]
+       caConfigMap: docs-git-ca
+     ```
+
+     List each private server by hostname, with no scheme or path. Add the port when it isn't 443, such as `github.example.internal:8443`. Leave out `privateGit` for a server on public addresses.
+
+  3. Upgrade the release:
+
+     ```bash
+     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
+       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     ```
+
+     Run the same command again after you change `privateGit` or the CA bundle.
+</Steps>
+
+### Register and install the App
+
+The kit's `setup_github_app.py` helper registers a private App on your server from a manifest, with the same permissions and events as the GitHub.com App. You then install the App on your repositories, and the helper connects the installation to your organization from inside the runtime pod.
+
+<Steps>
+  1. On the operator's machine, check that you can reach the server over HTTPS. If its certificate chains to a private CA, set `SSL_CERT_FILE` to a bundle that includes that CA.
+
+  2. Run the helper with your server's origin and organization login:
+
+     ```bash
+     python3 tools/self-hosted-docs/setup_github_app.py \
+       --kubeconfig "$KUBECONFIG" --namespace "$NAMESPACE" \
+       --org-id "$ORG_ID" --organization <enterprise-organization> \
+       --state-dir "$STATE_DIR" --github-origin https://github.example.internal
+     ```
+
+     The helper opens your server in a browser. `STATE_DIR` must be a directory only you can read.
+
+  3. As an organization owner on your server, approve the App's registration.
+
+  4. Install the App on the source, docs, and Knowledge Base repositories it works with.
+
+     The helper waits up to 10 minutes for the installation, and then prints `Connected <enterprise-organization> to <organization-id>`.
+</Steps>
+
+If the helper stops before it prints that line, run the same command again. It reuses the App it registered, which it keeps in a file in `STATE_DIR`. Keep that file as a secret.
+
+The App's installation ID must differ from your GitHub.com App's installation ID, or the connection fails.
+
+### Keep the Knowledge Base on your server
+
+Optional. To keep the Knowledge Base repository on your server, bind it with `bind-github --enterprise`. Run it in place of the command in [Bind the repository](#bind-the-repository). The App installation must include the repository, and the repository needs an existing `main` branch.
+
+<Steps>
+  1. Find the installation ID: the number at the end of the App's installation settings URL on your server, `https://<enterprise-host>/organizations/<enterprise-organization>/settings/installations/<installation-id>`.
+
+  2. Bind the repository from the runtime container:
+
+     ```bash
+     kubectl exec deploy/docs -c runtime --namespace "$NAMESPACE" -- \
+       python -m runtime.kb.cli bind-github --enterprise --org-id "$ORG_ID" \
+       --installation-id <installation-id> <enterprise-organization>/<knowledge-base-repository>
+     ```
+
+  3. If `main` didn't already have `promptless.yaml`, push it to the repository's `main` branch. Check that the configuration loads, as in [A source PR doesn't produce a suggestion](/docs/for-docs/self-hosting/troubleshoot#cause-the-knowledge-base-isnt-connected-or-its-configuration-isnt-loaded).
+</Steps>
+
+### Add Enterprise repositories to your workflow
+
+Set doc collections and triggers for your server's repositories in `promptless.yaml`. A doc collection on your server uses `platform: github_enterprise` and your server's hostname in `host`. A `github_pr` trigger covers pull requests on your server too. See the [configuration file reference](/docs/for-docs/teach/configuration-reference).
+
 ## See also
 
 - [Verify a self-hosted Promptless for Docs installation](/docs/for-docs/self-hosting/verify), to follow a source change to a docs PR
 - [Connect Slack to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-slack), to add your own Slack app
+- [Connect Microsoft Teams to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-microsoft-teams), to add your own Teams bot
 - [Upgrade and recover self-hosted Promptless for Docs](/docs/for-docs/self-hosting/upgrades), before you install a new release
 - [Troubleshoot self-hosted Promptless for Docs](/docs/for-docs/self-hosting/troubleshoot), for installation, sign-in, webhook, and agent run failures
 - [Self-hosted Promptless for Docs configuration reference](/docs/for-docs/self-hosting/configuration-reference), for every Helm value and Secret key
