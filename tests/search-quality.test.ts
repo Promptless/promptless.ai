@@ -5,11 +5,11 @@ import { loadCorpus } from '../packages/starlight-search/src/server/corpus';
 // Visitor tasks against the production build, not a synthetic ranking fixture.
 const corpus = await loadCorpus('.starport/search');
 const tasks = [
-  { query: 'promptless.yaml', path: '/docs/for-docs/reference/configuration-reference/', within: 1 },
-  { query: 'promptles.yaml', path: '/docs/for-docs/reference/configuration-reference/', within: 1 },
+  { query: 'promptless.yaml', path: '/docs/for-docs/teach/configuration-reference/', within: 1 },
+  { query: 'promptles.yaml', path: '/docs/for-docs/teach/configuration-reference/', within: 1 },
   { query: 'slack setup', path: '/docs/for-docs/connect/triggers/slack-messages/', within: 3 },
-  { query: 'slcak', path: '/docs/for-docs/reference/integrations/slack/', within: 3 },
-  { query: 'slack_listen', path: '/docs/for-docs/connect/triggers/slack-messages/', within: 3 },
+  { query: 'slcak', path: '/docs/for-docs/connect/integrations/slack/', within: 3 },
+  { query: 'slack_listen', path: '/docs/for-docs/connect/triggers/passive-listening/', within: 3 },
   { query: 'PIG_ANALYSIS_MODEL_NAME', path: '/docs/governance/deploy-the-worker/manual-helm-reference/', within: 1 },
   { query: 'API authentication', path: '/docs/for-docs/connect/triggers/api/', within: 3 },
   { query: 'API triggers error responses', path: '/docs/for-docs/connect/triggers/api/', within: 1 },
