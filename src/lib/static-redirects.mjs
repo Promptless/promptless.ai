@@ -33,9 +33,14 @@ export const STATIC_REDIRECTS = {
   // adapter's generated regex is made trailing-slash-tolerant after build so
   // the previously published /api/.../ URLs remain one-hop redirects too.
   // See scripts/normalize-vercel-redirects.ts.
-  '/api': '/docs/for-docs/api/',
-  '/api/[...slug]': '/docs/for-docs/api/[...slug]',
-  '/api-reference': '/docs/for-docs/api/',
+  '/api': '/docs/for-docs/automate/api/',
+  '/api/[...slug]': '/docs/for-docs/automate/api/[...slug]',
+  '/api-reference': '/docs/for-docs/automate/api/',
+  // The generated API reference moved under Automate with agents and the API
+  // in the docs rebase (ADR adrs/0012). Its pages have no .md twin or social
+  // card, so one dynamic pair redirects the overview and every operation.
+  '/docs/for-docs/api': '/docs/for-docs/automate/api/',
+  '/docs/for-docs/api/[...slug]': '/docs/for-docs/automate/api/[...slug]',
   '/oss': '/docs/for-docs/start-here/open-source-quickstart',
   '/media-kit': '/docs/media-kit',
   '/brand': '/docs/media-kit',

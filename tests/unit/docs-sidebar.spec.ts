@@ -120,8 +120,8 @@ test('the generated API reference is one group in the Promptless for Docs nav', 
   const placeholders = nav.filter((entry) => entry.placeholder);
   assert.deepEqual(placeholders, [{ topic: 'for_docs', placeholder: true }]);
   // Its pages aren't content files, so the topic claims their routes.
-  assert.ok(matchesAny('/docs/for-docs/api', docsSidebarTopicsOptions.topics.for_docs));
-  assert.ok(matchesAny('/docs/for-docs/api/operations/getaccount', docsSidebarTopicsOptions.topics.for_docs));
+  assert.ok(matchesAny('/docs/for-docs/automate/api', docsSidebarTopicsOptions.topics.for_docs));
+  assert.ok(matchesAny('/docs/for-docs/automate/api/operations/getaccount', docsSidebarTopicsOptions.topics.for_docs));
 });
 
 test('pages outside the nav still belong to a topic or are excluded from topics', () => {
@@ -160,4 +160,35 @@ test('starlight-openapi runs before the signed-in sidebar filter, so the API Ref
   const signedIn = config.search(/^\s*starlightSignedIn\(\),/m);
   assert.ok(openAPI > 0 && signedIn > 0, 'expected both plugins in astro.config.mjs');
   assert.ok(openAPI < signedIn, 'register starlightOpenAPI() before starlightSignedIn() in astro.config.mjs');
+});
+
+/**
+ * Pages whose file path under src/content/docs/ differs from their slug (ADR
+ * adrs/0012). The nav, redirects, route manifest, `.md` twins and social cards
+ * all key on the slug, so these pages still work. Don't add to this list: move
+ * the file instead.
+ */
+const PATH_SLUG_EXCEPTIONS: Record<string, string> = {
+  'src/content/docs/docs/for-docs/reference/mcp-tools.mdx':
+    "Serves at docs/for-docs/automate/mcp-tools. The product's refresh job writes to this file path.",
+  'src/content/docs/internal/component-fixtures.mdx': 'A draft test page, retired with a 410 (archive/LOG.md).',
+};
+
+test("every docs page's file path matches its slug, except the listed exceptions", () => {
+  const pathSlug = (file: string) =>
+    path
+      .relative(docsRoot, path.join(repoRoot, file))
+      .replace(/\.mdx?$/, '')
+      .replace(/(^|\/)index$/, '')
+      .split(path.sep)
+      .join('/');
+  const differing = pages.filter((page) => pathSlug(page.file) !== page.slug).map((page) => page.file);
+  for (const file of differing) {
+    assert.ok(file in PATH_SLUG_EXCEPTIONS, `${file} serves at a slug that differs from its path; move the file to match the slug`);
+  }
+  for (const file of Object.keys(PATH_SLUG_EXCEPTIONS)) {
+    assert.ok(differing.includes(file), `${file} matches its slug now, so remove it from PATH_SLUG_EXCEPTIONS`);
+  }
+  // A page served at a different slug is listed in the nav by that slug.
+  assert.ok(navSlugs.includes('docs/for-docs/automate/mcp-tools'), 'the MCP tools reference is listed by its slug');
 });

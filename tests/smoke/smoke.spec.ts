@@ -483,7 +483,7 @@ test('the frozen pre-split route inventory redirects once to successful canonica
   }
 
   for (const source of legacyRoutes.apiHtml) {
-    cases.push({ source, destination: `/docs/for-docs/api${source.slice('/api'.length)}` });
+    cases.push({ source, destination: `/docs/for-docs/automate/api${source.slice('/api'.length)}` });
   }
 
   const batches: Array<typeof cases> = [];
@@ -513,6 +513,49 @@ test('the frozen pre-split route inventory redirects once to successful canonica
       })
     );
   }
+});
+
+test('the old API reference base redirects once to the Automate base', async () => {
+  // The generated API reference moved from /docs/for-docs/api to
+  // /docs/for-docs/automate/api (ADR adrs/0012). Its operation pages come from
+  // the spec, so the old overview and every operation URL must still land.
+  const spec = readFileSync(path.join(REPO_ROOT, 'public', 'openapi', 'api-triggers.yaml'), 'utf8');
+  const operations = [...spec.matchAll(/operationId:\s*(\S+)/g)].map((match) => match[1].toLowerCase());
+  assert.ok(operations.length > 0, 'The API spec lists no operations.');
+  const routes = ['', ...operations.map((operation) => `/operations/${operation}`)];
+  const strip = (route: string) => route.replace(/(.)\/$/, '$1');
+
+  for (const route of routes) {
+    for (const source of [`/docs/for-docs/api${route}`, `/docs/for-docs/api${route}/`]) {
+      const response = await fetch(`${preview.baseUrl}${source}`, { redirect: 'manual' });
+      let location: string | undefined;
+      if (response.status >= 300 && response.status < 400) {
+        assert.ok([301, 308].includes(response.status), `${source} was not a permanent redirect.`);
+        location = new URL(response.headers.get('location') ?? '', preview.baseUrl).pathname;
+      } else {
+        assert.equal(response.status, 200, `${source} did not render a static redirect stub.`);
+        location = (await response.text()).match(/Redirecting to:\s*([^\s<"']+)/)?.[1];
+      }
+      assert.equal(strip(location ?? ''), `/docs/for-docs/automate/api${route}`, `${source} must redirect to the Automate base.`);
+      const canonical = await fetch(`${preview.baseUrl}${location}`, { redirect: 'manual' });
+      assert.equal(canonical.status, 200, `${location} must be a successful canonical destination.`);
+    }
+  }
+});
+
+test('a page whose file path differs from its URL serves its page, twin and card at the URL', async () => {
+  // The MCP tools reference keeps its file at reference/mcp-tools.mdx and its
+  // slug serves it at automate/mcp-tools (ADR adrs/0012).
+  for (const route of ['/docs/for-docs/automate/mcp-tools/', '/docs/for-docs/automate/mcp-tools.md']) {
+    const response = await fetch(`${preview.baseUrl}${route}`, { redirect: 'manual' });
+    assert.equal(response.status, 200, route);
+  }
+  const markdown = await (await fetch(`${preview.baseUrl}/docs/for-docs/automate/mcp-tools.md`)).text();
+  assert.match(markdown, /submit_documentation_task/, 'The .md twin must carry the tools page content.');
+  // A landing lives in index.mdx, so its URL and path differ too.
+  const landing = await (await fetch(`${preview.baseUrl}/docs/for-docs/automate.md`)).text();
+  assert.match(landing, /^# Automate with agents and the API/, 'A landing page\'s .md twin must carry its content.');
+  assert.ok(existsSync(path.join(REPO_ROOT, 'public', 'og', 'docs', 'for-docs', 'automate', 'mcp-tools.png')), 'The social card must exist at the URL path.');
 });
 
 test('every redirects.json source redirects once, with or without a trailing slash', async () => {
@@ -611,7 +654,7 @@ test('website routes are canonicalized to /, /meet, and /pricing', async () => {
 
   // Alias → canonical destination (see the `redirects` map in astro.config.mjs;
   // /api-reference points at the API reference, not the homepage).
-  const aliases: Record<string, string> = { '/use-cases': '/', '/faq': '/docs/for-docs/start-here', '/api-reference': '/docs/for-docs/api/' };
+  const aliases: Record<string, string> = { '/use-cases': '/', '/faq': '/docs/for-docs/start-here', '/api-reference': '/docs/for-docs/automate/api/' };
   for (const [alias, destination] of Object.entries(aliases)) {
     const aliasResponse = await fetch(`${preview.baseUrl}${alias}`, { redirect: 'manual' });
     if (aliasResponse.status >= 300 && aliasResponse.status < 400) {
@@ -1097,7 +1140,7 @@ test('website compatibility routes redirect to canonical destinations', async ()
     '/oss': '/docs/for-docs/start-here/open-source-quickstart',
     '/use-cases': '/',
     '/faq': '/docs/for-docs/start-here',
-    '/api-reference': '/docs/for-docs/api/',
+    '/api-reference': '/docs/for-docs/automate/api/',
     '/page': '/',
     '/wtd': '/',
     '/hn': '/',
