@@ -25,7 +25,7 @@ scope-note: >-
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/get-the-most-out/agent-knowledge-base.mdx
+- src/content/docs/docs/for-docs/teach/agent-knowledge-base.mdx
 designations:
 - term: Agent KB
   administrative-status: deprecated

@@ -1060,7 +1060,7 @@ test('docs markdown links are portable outside their source page', async () => {
   const body = await response.text();
   assert.match(body, /\[llms\.txt\]\(https:\/\/promptless\.ai\/llms\.txt\)/);
   assert.match(body, /\[GitHub pull requests\]\(https:\/\/promptless\.ai\/docs\/for-docs\/connect\/triggers\/github-pull-requests\)/);
-  assert.match(body, /https:\/\/promptless\.ai\/docs\/for-docs\/reference\/configuration-reference#provider-connection-and-trigger-availability/);
+  assert.match(body, /https:\/\/promptless\.ai\/docs\/for-docs\/teach\/configuration-reference#provider-connection-and-trigger-availability/);
   assert.doesNotMatch(body, /\]\(\//);
 });
 

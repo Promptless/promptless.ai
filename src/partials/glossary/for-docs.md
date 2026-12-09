@@ -70,7 +70,7 @@ content strategy
 
 context source
 context sources
-:   A read-only integration, such as an issue tracker, a wiki, or a shared drive, that provides the product knowledge behind a change.
+:   A read-only integration that gives Promptless context for documentation work. Issue trackers, wikis, and shared drives provide the product knowledge behind a change. Docs analytics and support tools provide what readers search for and ask about.
 
 credential
 :   A value that proves identity to a service, such as an API key, an access token, a password, or a service account key.
@@ -237,7 +237,7 @@ mention
 :   A message or comment that tags @Promptless to ask it for documentation work directly, such as in Slack, Microsoft Teams, GitHub or GitLab.
 
 promptless.yaml
-:   The configuration file that defines your doc collections, triggers, context sources, policies and where your style rules live. It lives in your Agent Knowledge Base.
+:   The configuration file that defines your doc collections, triggers, context sources, policies, and where your style rules live. It lives in your Agent Knowledge Base.
 
 prose linter
 prose linters

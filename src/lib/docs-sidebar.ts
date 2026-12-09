@@ -121,15 +121,13 @@ const forDocsConnect = group('Connect your docs and tools', [
     { slug: 'docs/for-docs/connect/connection-health' },
     { slug: 'docs/for-docs/connect/environment-variables' },
   ]),
-  // Pages under connect/ that later rebase stages move to their own
-  // categories: automation (API, MCP, Teammate MCP) and teaching (How
-  // Promptless learns your docs). Each stage takes its page out of this group.
+  // Pages under connect/ that the rebase's automation stage moves to its own
+  // category (API, MCP, Teammate MCP). It takes them out of this group.
   group('Moving to other categories', [
     { slug: 'docs/for-docs/connect/triggers/api' },
     { slug: 'docs/for-docs/connect/triggers/mcp' },
     // Signed-in (ADR adrs/0011): shown only on its own page.
     { slug: 'docs/for-docs/connect/triggers/teammate-mcp' },
-    { slug: 'docs/for-docs/connect/doc-locations/how-promptless-learns-your-docs' },
   ]),
 ]);
 
@@ -158,11 +156,32 @@ const forDocsReview = group('Review and tune suggestions', [
   ]),
 ]);
 
-// What's left of the old Tune and Work the queue blocks: the rebase's teaching
-// stage moves Teach conventions with feedback, and its automation stage merges
-// the Claude and ChatGPT pages into the MCP page.
-const forDocsTune = group('Tune', [{ slug: 'docs/for-docs/tune/teaching-conventions' }]);
+// How Promptless learns your docs keeps its URL under connect/ (IA decision 4)
+// and is listed here, where readers look for it.
+const forDocsTeach = group('Teach Promptless your docs', [
+  { label: 'Overview', slug: 'docs/for-docs/teach' },
+  group('Teach your style and conventions', [
+    { slug: 'docs/for-docs/connect/doc-locations/how-promptless-learns-your-docs' },
+    { slug: 'docs/for-docs/teach/style-and-conventions' },
+    { slug: 'docs/for-docs/teach/vale' },
+    { slug: 'docs/for-docs/teach/vale-rules' },
+    { slug: 'docs/for-docs/teach/content-strategy' },
+  ]),
+  group('Set up the Agent Knowledge Base and configuration', [
+    { slug: 'docs/for-docs/teach/agent-knowledge-base' },
+    { slug: 'docs/for-docs/teach/configuration-reference' },
+    { slug: 'docs/for-docs/teach/ask-promptless-to-update-config' },
+  ]),
+  group('Teach a custom task', [
+    { slug: 'docs/for-docs/teach/custom-tasks' },
+    { slug: 'docs/for-docs/teach/custom-tasks/analytics-docs-gaps' },
+    { slug: 'docs/for-docs/teach/custom-tasks/review-inbound-doc-prs' },
+    { slug: 'docs/for-docs/teach/custom-tasks/request-source-author-review' },
+  ]),
+]);
 
+// What's left of the old Work the queue block: the rebase's automation stage
+// merges the Claude and ChatGPT pages into the MCP page.
 const forDocsWorkTheQueue = group('Work the queue', [
   { slug: 'docs/for-docs/work-the-queue/claude-and-chatgpt' },
   { slug: 'docs/for-docs/work-the-queue/claude' },
@@ -177,22 +196,12 @@ const forDocsGetTheMostOut = group('Get the most out of it', [
   { label: 'Pylon doc gaps', slug: 'docs/for-docs/get-the-most-out/pylon-support-issues' },
   { label: 'Localized docs', slug: 'docs/for-docs/get-the-most-out/localization' },
   { label: 'Changelogs & release notes', slug: 'docs/for-docs/get-the-most-out/release-notes' },
-  { label: 'Build an agent knowledge base', slug: 'docs/for-docs/get-the-most-out/agent-knowledge-base' },
-  group('Teach a custom task', [
-    { label: 'Overview', slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task' },
-    { slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/review-inbound-doc-prs' },
-    { slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/analytics-docs-gaps' },
-    { slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task/request-source-author-review' },
-  ]),
-  { label: 'Ask to update config', slug: 'docs/for-docs/get-the-most-out/ask-promptless-to-update-config' },
   { label: 'Zapier recipes', slug: 'docs/for-docs/get-the-most-out/zapier-recipes' },
 ]);
 
 const forDocsAudit = group('Audit', [
   { slug: 'docs/for-docs/audit/keep-docs-healthy' },
   { slug: 'docs/for-docs/audit/doc-detective' },
-  { slug: 'docs/for-docs/audit/standards-enforcement' },
-  { slug: 'docs/for-docs/audit/vale-rules' },
 ]);
 
 const forDocsMigrate = group('Migrate', [
@@ -214,7 +223,6 @@ const forDocsSecurity = group('Security', [
 const forDocsMeasure = group('Measure impact', [{ slug: 'docs/for-docs/measure/reporting-and-roi' }]);
 
 const forDocsReference = group('Reference', [
-  { label: 'Configuration reference', slug: 'docs/for-docs/reference/configuration-reference' },
   { label: 'MCP server', slug: 'docs/for-docs/reference/mcp-server' },
   { label: 'MCP tools', slug: 'docs/for-docs/reference/mcp-tools' },
 ]);
@@ -248,7 +256,7 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
     forDocsGetStarted,
     forDocsConnect,
     forDocsReview,
-    forDocsTune,
+    forDocsTeach,
     forDocsWorkTheQueue,
     forDocsGetTheMostOut,
     forDocsAudit,
