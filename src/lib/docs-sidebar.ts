@@ -196,25 +196,30 @@ function forDocsAutomate(apiReference: SidebarItem[]): SidebarItem {
   ]);
 }
 
-const forDocsGetTheMostOut = group('Get the most out of it', [
-  { label: 'Keep screenshots current', slug: 'docs/for-docs/get-the-most-out/screenshots' },
-  { label: 'Pay down docs debt', slug: 'docs/for-docs/get-the-most-out/pay-down-docs-debt' },
-  { label: 'Doc gaps from docs analytics', slug: 'docs/for-docs/get-the-most-out/docs-platform-analytics' },
-  { label: 'Pylon doc gaps', slug: 'docs/for-docs/get-the-most-out/pylon-support-issues' },
-  { label: 'Localized docs', slug: 'docs/for-docs/get-the-most-out/localization' },
-  { label: 'Changelogs & release notes', slug: 'docs/for-docs/get-the-most-out/release-notes' },
-]);
-
-const forDocsAudit = group('Audit', [
-  { slug: 'docs/for-docs/audit/keep-docs-healthy' },
-  { slug: 'docs/for-docs/audit/doc-detective' },
-]);
-
-const forDocsMigrate = group('Migrate', [
-  { slug: 'docs/for-docs/migrate/why-docs-as-code' },
-  { slug: 'docs/for-docs/migrate/choose-a-platform' },
-  { slug: 'docs/for-docs/migrate/migrate-to-a-new-platform' },
-  { slug: 'docs/for-docs/migrate/preserve-urls-and-redirects' },
+// Keep screenshots current keeps its URL under get-the-most-out/ (IA decision
+// 4) and is listed here, where readers look for it.
+const forDocsImprove = group('Improve your docs set', [
+  { label: 'Overview', slug: 'docs/for-docs/improve' },
+  group('Keep more kinds of content current', [
+    { slug: 'docs/for-docs/get-the-most-out/screenshots' },
+    { slug: 'docs/for-docs/improve/code-examples' },
+    { slug: 'docs/for-docs/improve/localization' },
+    { slug: 'docs/for-docs/improve/release-notes' },
+  ]),
+  group('Find and fix docs problems', [
+    { slug: 'docs/for-docs/improve/docs-debt' },
+    { slug: 'docs/for-docs/improve/docs-platform-analytics' },
+    { slug: 'docs/for-docs/improve/pylon' },
+    { slug: 'docs/for-docs/improve/doc-detective' },
+    { slug: 'docs/for-docs/improve/restructure-or-merge-sites' },
+  ]),
+  group('Move to a new docs platform', [
+    { slug: 'docs/for-docs/improve/why-docs-as-code' },
+    { slug: 'docs/for-docs/improve/choose-a-platform' },
+    { slug: 'docs/for-docs/improve/migrate' },
+    { slug: 'docs/for-docs/improve/preserve-urls-and-redirects' },
+  ]),
+  group('Measure results', [{ slug: 'docs/for-docs/improve/reporting-and-roi' }]),
 ]);
 
 // What's left of the old Security block: self-hosting moves to its own
@@ -225,8 +230,6 @@ const forDocsSecurity = group('Security', [
   // Signed-in (ADR adrs/0011): the maintainers' test page, shown only on its own page.
   { slug: 'docs/for-docs/security/signed-in-access-test' },
 ]);
-
-const forDocsMeasure = group('Measure impact', [{ slug: 'docs/for-docs/measure/reporting-and-roi' }]);
 
 // The `New` badge on the group label matches the one on the Agent Instructions
 // topic (docs-products.ts).
@@ -259,11 +262,8 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
     forDocsReview,
     forDocsTeach,
     forDocsAutomate(apiReference),
-    forDocsGetTheMostOut,
-    forDocsAudit,
-    forDocsMigrate,
+    forDocsImprove,
     forDocsSecurity,
-    forDocsMeasure,
     forDocsStarport,
   ];
 }

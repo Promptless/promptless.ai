@@ -93,7 +93,7 @@ retention
 :   How long a service keeps each kind of data, and when it deletes it.
 
 Deep Analysis
-:   A New Task option for large documentation projects, such as audits, section rewrites and multi-page work. Promptless plans the work before it drafts.
+:   A New Task option for large documentation projects, such as audits, section rewrites, and multi-page work. Promptless plans the work before it drafts.
 
 doc collection
 doc collections

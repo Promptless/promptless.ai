@@ -66,7 +66,7 @@ async function buildSections(): Promise<LlmsSection[]> {
         }),
         docsPage('/docs/for-docs/connect/triggers', { label: 'Triggers' }),
         docsPage('/docs/for-docs/automate', { label: 'Automate with agents and the API' }),
-        docsPage('/docs/for-docs/migrate/choose-a-platform', {
+        docsPage('/docs/for-docs/improve/choose-a-platform', {
           description:
             'Any Git-backed platform works: Mintlify, Fern, ReadMe, GitBook, Docusaurus, MkDocs, Hugo, Ghost, Nextra, Starlight, Vocs, or a custom site built from a repository.',
         }),
