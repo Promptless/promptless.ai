@@ -27,22 +27,28 @@ const redirectsBySource = new Map(
 test('frozen HTML, Markdown, and Open Graph routes have direct permanent redirects', () => {
   const excluded = new Set(fixture.markdownAndOpenGraphExcluded);
 
+  // A page that moved again after the product split (ADR adrs/0012) is still
+  // one hop away: the frozen route goes where the moved page's own redirect
+  // points, not to the page's old /docs/for-docs URL.
+  const current = (route: string) => redirectsBySource.get(route)?.destination ?? route;
+
   for (const source of fixture.forDocsHtml) {
-    const destination = `/docs/for-docs${source.slice('/docs'.length)}`;
+    const productPath = `/docs/for-docs${source.slice('/docs'.length)}`;
+    const destination = current(productPath);
     assert.deepEqual(redirectsBySource.get(source), { source, destination, permanent: true });
 
     if (excluded.has(source)) continue;
     const markdownSource = `${source}.md`;
     assert.deepEqual(redirectsBySource.get(markdownSource), {
       source: markdownSource,
-      destination: `${destination}.md`,
+      destination: current(`${productPath}.md`),
       permanent: true,
     });
 
     const openGraphSource = `/og${source}.png`;
     assert.deepEqual(redirectsBySource.get(openGraphSource), {
       source: openGraphSource,
-      destination: `/og/docs/for-docs${source.slice('/docs'.length)}.png`,
+      destination: current(`/og${productPath}.png`),
       permanent: true,
     });
   }

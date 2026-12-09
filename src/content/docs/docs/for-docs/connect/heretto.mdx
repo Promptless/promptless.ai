@@ -1,0 +1,200 @@
+---
+title: "Heretto: Connect and review changes"
+description: Connect a Heretto CCMS folder as a doc collection, so Promptless proposes changes as Heretto suggestions that writers accept or reject.
+id: for-docs-connect-heretto
+slug: docs/for-docs/connect/heretto
+type: how-to
+action: develop
+tags:
+  - connect
+  - doc-locations
+keywords:
+  - Heretto CCMS
+  - DITA
+  - component content management system
+  - Heretto suggestions
+  - tracked changes
+  - docs outside Git
+  - Publish to Heretto
+language: en
+audiences:
+  - aud-non-docs-as-code-writers
+  - aud-enterprise-docs-team
+intent: connect Heretto, add a Heretto folder as a doc collection, and review and publish the changes Promptless proposes there
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - integration:heretto
+concepts:
+  - doc collection
+  - suggestion
+  - connection
+  - role
+related-pages:
+  - for-docs-connect-contentful
+  - for-docs-connect-doc-locations-github-repos
+  - for-docs-reference-integrations
+  - for-docs-reference-account-management
+risks:
+  - privileged
+  - open-world
+sample-questions:
+  - Can Promptless update DITA content that lives in Heretto instead of Git?
+  - Where do I accept or reject a Promptless change in Heretto?
+  - Which Heretto user does Promptless connect as?
+  - Which files can Promptless change in Heretto?
+  - What does Publish to Heretto do?
+sidebar:
+  hidden: false
+  order: 25
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import HerettoConnect from '@partials/integrations/heretto-connect.mdx';
+
+Promptless can keep DITA topics and maps current in the Heretto component content management system (CCMS), without moving them to Git. A Heretto doc collection is one folder in your Heretto Content Library, with every folder inside it. Heretto doc collections are available to every organization.
+
+When Promptless saves a suggestion, it writes each change into the topic as a Heretto suggestion, the tracked change your writers already review. Writers accept or reject each change in Heretto's topic editor. Readers see an accepted change when your team publishes output from Heretto, through its usual process.
+
+Promptless doesn't open a pull request (PR) for a Heretto doc collection. **Open a pull request automatically** on the **Policies** tab (`publishing.auto_create_pr` in YAML) has no effect on it.
+
+In this guide, you connect Heretto, add a folder as a doc collection, review and publish suggestions, and disconnect Heretto.
+
+## Before you start
+
+To connect Heretto, you need:
+
+- An Admin role in your Promptless organization, to edit the [Configuration page](https://app.gopromptless.ai/configuration). See [Account management](/docs/for-docs/connect/account-management#manage-team-members).
+- A Heretto user and API token that Promptless can connect as. That Heretto user needs access to the folders Promptless documents.
+
+## Connect Heretto
+
+Skip this section if the [Integrations page](https://app.gopromptless.ai/integrations) already shows a Heretto card for your tenant.
+
+<HerettoConnect />
+
+## Add a Heretto doc collection
+
+<Steps>
+  1. On the **Doc collections** tab of the [Configuration page](https://app.gopromptless.ai/configuration), select **Add doc collection**.
+
+  2. In the **Add a doc collection** panel, search for `heretto`.
+
+  3. Select **Browse folders on** your Heretto host, such as **Browse folders on acme.heretto.com**.
+
+  4. Open a repository, then open folders until you reach the folder that holds your documentation.
+
+  5. Select **Use this folder**.
+
+  6. Check the **Heretto folder** field. It shows the folder's path in Heretto, such as `content/Guides/Install`. If it isn't the folder you meant, select **Change**.
+
+  7. Select **Add collection**.
+</Steps>
+
+The folder browser lists the repositories that the connected Heretto user can open. If that user can't open a folder, the browser says so. A folder that another doc collection covers shows **Already a doc collection**. You can open it to reach the folders inside, but you can't choose it.
+
+Promptless sets the collection's key from your tenant and the folder, such as `acme/product-manual` for a folder named Product Manual on `acme.heretto.com`. Triggers and policy rules refer to the collection by this key.
+
+### Configure a Heretto doc collection in YAML
+
+In YAML on the Configuration page, set `platform: heretto`, your tenant's `host`, and the folder's ID as `root_folder_id`. To find the folder ID, open the folder in Heretto, then open **API Info** in the resource drawer. The ID is the last part of the folder's REST URL. You choose the collection's key, in an `owner/repo` form such as `acme/product-manual`.
+
+```yaml
+doc_collections:
+  acme/product-manual:
+    platform: heretto
+    host: acme.heretto.com
+    root_folder_id: 8f3ed200-cbba-11e1-ac51-c82a1446d15c
+```
+
+The `host` must match the Heretto host you connected. Leave out `default_branch`, because Promptless rejects it for a Heretto doc collection. See the [configuration reference](/docs/for-docs/reference/configuration-reference#doc-collections) for the other fields.
+
+### What Promptless reads and changes
+
+Each time Promptless works on the collection, it reads the DITA topics, maps, and other XML files in the folder. It leaves out images, other binary files, and any file larger than 5 MB.
+
+- Promptless writes only `.dita`, `.ditamap`, `.ditaval`, and `.xml` files. It can't add or change images.
+- Promptless can add a topic or map, and creates any missing parent folders.
+- Promptless can't delete or rename files. Delete or rename them in Heretto.
+- When it writes a suggestion, Promptless can't change a topic's root element, for example from `<concept>` to `<task>`. A Heretto suggestion can't express that change.
+- Promptless doesn't write a file that is locked in Heretto, even when the connected user holds the lock.
+- Promptless doesn't write a file that someone edited in Heretto after Promptless read it.
+
+Promptless checks every file before it writes any of them. If one file fails a check, Promptless writes none of them. See [Troubleshoot Heretto](#troubleshoot-heretto).
+
+## Review a Heretto suggestion
+
+Heretto credits each change to the connected Heretto user. For a new file, the whole file is one Heretto suggestion.
+
+Links that Promptless sends in Slack, Microsoft Teams, and the dashboard open the suggestion's page in Promptless, labeled **Review in Promptless**. That page shows a rendered preview of each changed topic. Select **View source** to see the XML diff. To review the changes in Heretto:
+
+<Steps>
+  1. On the suggestion's page in Promptless, select **Open in Heretto** next to a changed file. The file opens in Heretto's topic editor.
+
+  2. In the topic editor, right-click a change, and choose **Accept Change** or **Reject Change**.
+
+  3. Repeat for every change in every file the suggestion touches.
+</Steps>
+
+To reject a new file, you can also delete it in Heretto.
+
+Promptless checks Heretto every hour. While any change is still waiting for a decision, the suggestion stays open. When writers reject every change, Promptless closes the suggestion. When every change is resolved in any other way, Promptless marks it merged.
+
+## Publish a suggestion to Heretto
+
+To accept every change in a suggestion at once, select **Publish to Heretto** on the suggestion's page in Promptless. Promptless writes the final content into your Content Library and marks the suggestion merged. You need the Admin or Editor role in Promptless.
+
+**Publish to Heretto** changes only the content in your Content Library. Your team publishes output from Heretto to readers through its own process, as it does for any other change.
+
+## Permissions and data access
+
+Promptless works in Heretto with the access of the Heretto user you connect. It has no other access to your tenant.
+
+| Permission                                | Access         | What Promptless uses it for                                                                                                                                                                    |
+| ----------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The connected user's API token and access | Read and write | Lists repositories and folders, and reads the XML files in each Heretto doc collection's folder. Writes suggestions and new files, and accepts changes when you select **Publish to Heretto**. |
+
+## Disconnect Heretto
+
+<Steps>
+  1. On the [Integrations](https://app.gopromptless.ai/integrations) page, on the Heretto card, select **Disconnect Heretto**.
+
+  2. In the confirmation dialog, select **Delete**.
+</Steps>
+
+Promptless stops using the stored credentials. The API token stays valid in Heretto until you revoke it there. Your Heretto doc collections stay in your configuration, but Promptless can't write or publish their suggestions until you connect Heretto again.
+
+## Troubleshoot Heretto
+
+Connecting Heretto or browsing its folders can show these problems:
+
+| Problem                                                                                                 | Cause                                                | Fix                                                                                 |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Connect** shows "Heretto rejected the username or API token".                                         | Heretto didn't accept the username or the API token. | Check the username, create a new API token if needed, and select **Connect** again. |
+| **Connect** shows "Heretto credentials cannot use the REST API".                                        | The Heretto user can't use Heretto's REST API.       | Connect as a user who can, or ask a Heretto administrator for that access.          |
+| **Connect** shows "The host did not answer as a Heretto CCMS tenant" or "Heretto could not be reached". | The host is wrong, or Heretto didn't answer.         | Check the host, such as `acme.heretto.com`, and select **Connect** again.           |
+| The folder browser shows "Heretto rejected the saved username or API token."                            | The stored token stopped working.                    | [Connect Heretto](#connect-heretto) again with a working token.                     |
+| The folder browser says that Heretto won't let the connected user open this folder.                     | The connected user has no access to the folder.      | Choose another folder, or ask a Heretto administrator to give that user access.     |
+| The folder browser shows "Heretto has no folder with this ID."                                          | The folder may have been deleted.                    | Choose another folder.                                                              |
+| The folder browser shows "Heretto didn't answer."                                                       | Heretto didn't respond.                              | Wait a few minutes, then select **Retry**.                                          |
+
+If Promptless couldn't write a suggestion into Heretto when it saved it, select **Suggest in Heretto** on the suggestion's page to try again. You need the Admin or Editor role. When a file fails a check, the page names each file and the reason, and Promptless writes none of them:
+
+| Reason                                                                                                   | Fix                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| The file is locked in Heretto.                                                                           | Ask the person who holds the lock to release it, then select **Suggest in Heretto** again.                             |
+| Someone edited the file in Heretto after Promptless read it.                                             | [Ask Promptless to revise the suggestion](/docs/for-docs/review/feedback#request-changes) against the current content. |
+| The suggestion deletes or renames a file.                                                                | Make that change in Heretto, and ask Promptless to revise the suggestion without it.                                   |
+| The suggestion adds a file that already exists in Heretto.                                               | Ask Promptless to revise the suggestion so it edits the existing file.                                                 |
+| The suggestion changes a file that isn't an XML file in the folder.                                      | Ask Promptless to revise the suggestion without that file, or against the file's current location.                     |
+| A change can't be written as a Heretto suggestion, such as a new root element or XML that doesn't parse. | Ask Promptless to revise the suggestion so the file is well-formed XML and keeps its root element.                     |
+
+If writing stops partway, for example because Heretto didn't respond, select **Suggest in Heretto** again. Promptless skips the files that already carry the suggestion's changes.
+
+## See also
+
+- [Contentful: Connect and review changes](/docs/for-docs/connect/contentful), to connect a Contentful space the same way
+- [GitHub repositories](/docs/for-docs/connect/github-repositories), for DITA or MadCap Flare source in a Git repository
+- [Supported platforms and integrations](/docs/for-docs/start-here/supported-platforms), for every place Promptless publishes
+- [Account management](/docs/for-docs/connect/account-management), for the Admin, Editor, and Collaborator roles
+- [Connection health](/docs/for-docs/connect/connection-health), to find and fix integrations that stopped working

@@ -109,7 +109,7 @@ async function buildSections(): Promise<LlmsSection[]> {
           description: 'Promptless is free for CNCF, Linux Foundation, and other eligible non-commercial open-source projects.',
         }),
         docsPage('/docs/for-docs/starport', { label: 'Starport' }),
-        docsPage('/docs/for-docs/get-the-most-out/screenshots', { label: 'Promptless Capture' }),
+        docsPage('/docs/for-docs/get-the-most-out/screenshots', { label: 'Screenshots' }),
         await marketingPage('/free-tools', {
           description: 'Agent Score, which grades how well AI agents can read a docs site, and Broken Link Report, which emails a broken-link report for a docs site.',
         }),
@@ -122,7 +122,7 @@ async function buildSections(): Promise<LlmsSection[]> {
     },
     {
       heading: 'Blog',
-      intro: 'Product updates, technical writing, and customer stories.',
+      intro: 'Product updates and technical writing. Case studies are under Customers.',
       links: [
         link('Blog posts index (nested)', '/blog/llms.txt', 'every post with its .md link'),
         link('Blog listing', '/blog', 'the blog page (HTML)'),
@@ -132,19 +132,26 @@ async function buildSections(): Promise<LlmsSection[]> {
       heading: 'Changelog',
       intro: 'Monthly summaries of user-visible changes.',
       links: [
-        link('Changelog index (nested)', '/changelog/llms.txt', 'every entry with its .md link'),
-        link('Changelog listing', '/changelog', 'the changelog page (HTML)'),
+        link('Changelog index (nested)', '/changelog/llms.txt', 'every month of both products with its .md link'),
+        link('Promptless for Docs changelog index (nested)', '/changelog/for-docs/llms.txt', 'every Promptless for Docs month with its .md link'),
+        link('PIG changelog index (nested)', '/changelog/pig/llms.txt', 'every Promptless Instruction Governance (PIG) month with its .md link'),
+        link('Changelog listing', '/changelog', 'the changelog index page (HTML), with one link per product'),
       ],
     },
     {
       heading: 'Customers',
-      intro: 'Stories and public work from teams that use Promptless.',
+      intro: 'Case studies and public work from teams that use Promptless.',
       links: [
-        docsPage('/blog/customer-stories/vellum', { description: 'Customer story' }),
+        link('Case studies', '/customers.md', 'every case study with its .md link'),
+        docsPage('/customers/vellum', {
+          label: 'Vellum case study',
+          description:
+            'Over 50% of new doc updates, and 54% of docs PRs in one month, came from Promptless.',
+        }),
         await marketingPage('/', {
           label: 'Testimonials',
           description:
-            'Runpod, Bazel, Vellum, Latitude.sh, and Prove, on the homepage, with the customer list: Megaport, Mezmo, Vitess, Helm, Aptible, Runpod, Flatfile, Latitude, Mautic, Vellum, Coactive, Rain, Miter, and Basis.',
+            'Runpod, Bazel, Vellum, Latitude.sh, and Prove, on the homepage, next to its customer logos: Megaport, Mezmo, Vitess, Helm, Aptible, Runpod, Flatfile, Latitude, Mautic, Vellum, Coactive, Rain, Miter, and Basis.',
         }),
         link(
           'Promptless pull requests in Vitess',

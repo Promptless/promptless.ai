@@ -1,0 +1,325 @@
+---
+title: GitHub pull request trigger
+description: Start documentation work from GitHub pull requests, and choose whether Promptless runs when one opens, gets its first approval, merges, or gets a new push.
+id: for-docs-connect-triggers-github-prs
+slug: docs/for-docs/connect/triggers/github-pull-requests
+type: how-to
+action: develop
+tags:
+  - connect
+  - triggers
+  - guide
+keywords:
+  - GitHub PR trigger
+  - github_pr
+  - trigger_on
+  - first approval
+  - re-review on every push
+  - repository topics
+  - "@promptless PR comment"
+language: en
+audiences:
+  - aud-engineer-owned-docs
+  - aud-scaleup-docs-team
+  - aud-oss-maintainer
+intent: configure a GitHub pull request trigger and choose whether Promptless runs on open, first approval, merge, or each push
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - integration:github
+concepts:
+  - trigger
+  - github app
+  - docs pr
+prerequisites:
+  - for-docs-reference-integrations-github
+related-pages:
+  - for-docs-connect-triggers
+  - for-docs-reference-configuration-reference
+  - for-docs-get-the-most-out-ask-promptless-to-update-config
+risks:
+  - privileged
+  - open-world
+sample-questions:
+  - When can a GitHub PR trigger run Promptless?
+  - How do I make Promptless re-review a pull request on every push?
+  - How do I limit a PR trigger to changes in specific directories?
+  - Can a GitHub Actions workflow ask Promptless for docs with an @promptless comment?
+sidebar:
+  hidden: false
+  order: 7
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import GitHubConnect from '@partials/integrations/github-connect.mdx';
+
+A GitHub pull request (PR) trigger starts documentation work from pull request activity in the repositories you monitor. Choose whether Promptless runs when a PR opens, gets its first approval, merges, or receives new commits. To ask for documentation on one PR, [mention `@promptless` in it](#tag-promptless-in-a-pull-request).
+
+When an event matches your trigger, Promptless reads the full pull request. That includes the title and description, the code diff, review comments, and every commit, including commits added after the PR opened. When a reviewer requests changes, Promptless reads both the feedback and the commits that address it. If the change needs a documentation update, Promptless creates documentation suggestions.
+
+<Aside type="tip">
+  You can also ask Promptless to set this up in Slack, Microsoft Teams, or the [dashboard](https://app.gopromptless.ai/new-task). For example, "@Promptless add a GitHub PR trigger for my acme/api repository that only runs on the src/ directory."
+
+  See [Ask Promptless to update your configuration](/docs/for-docs/get-the-most-out/ask-promptless-to-update-config).
+</Aside>
+
+## Before you start
+
+To add a GitHub pull request trigger, you need:
+
+- An Admin role in your Promptless organization, to edit the [Configuration page](https://app.gopromptless.ai/configuration).
+- The GitHub organization that holds the repositories you want to monitor, connected to Promptless. Promptless can't save a GitHub PR trigger until it is. If the organization isn't connected yet, [connect it](#connect-github) first.
+
+## Connect GitHub
+
+Skip this section if the organization already has a card on the [Integrations page](https://app.gopromptless.ai/integrations).
+
+<GitHubConnect />
+
+## Add a PR trigger
+
+<Steps>
+  1. On the [Configuration page](https://app.gopromptless.ai/configuration), select **YAML**.
+
+  2. In the `triggers` section, add a `github_pr` trigger with a match clause for the repositories you want to monitor:
+
+     ```yaml
+     triggers:
+       my-pr-trigger:
+         trigger_type: github_pr
+         match:
+           - repos:
+               - acme/backend
+               - acme/frontend
+             trigger_on:
+               - opened           # When PR opens
+               - first_approval   # After first approval
+               - merge            # When PR merges
+             trigger_directories:
+               - src/
+     ```
+
+  3. Save the configuration.
+</Steps>
+
+Each match clause takes these fields:
+
+| Field                 | Required | Description                                                                                                                                                                      |
+| --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repos`               | Yes      | The repositories to monitor, in `owner/repo` format, or the literal `all`. A clause that lists `updated` needs an explicit list.                                                 |
+| `trigger_on`          | Yes      | One or more [events that start work](#choose-when-promptless-runs): `opened`, `first_approval`, `merge`, or `updated`.                                                           |
+| `trigger_directories` | No       | Only PRs that change files in these directories trigger documentation updates. See [Limit a trigger to specific directories](#limit-a-trigger-to-specific-directories).          |
+| `repo_topics`         | No       | Only repositories with at least one of these GitHub topics trigger documentation updates. See [Limit a trigger to tagged repositories](#limit-a-trigger-to-tagged-repositories). |
+
+A trigger runs when any of its match clauses matches. For every field, including repository exclusions and the base-branch and owner filters, see the [Configuration Reference](/docs/for-docs/reference/configuration-reference#triggers).
+
+To run a saved trigger on matching pull requests from the last 7, 14, or 30 days, launch a [backfill](/docs/for-docs/connect/triggers/backfill). Review the first backfilled suggestions to check them against your documentation style before you rely on the trigger. To ask about one pull request instead, [mention Promptless in it](#tag-promptless-in-a-pull-request).
+
+### Choose when Promptless runs
+
+In the dashboard, select one or more options under **When should Promptless run?** on the trigger. In YAML, list one or more values in each match clause's `trigger_on`:
+
+| Dashboard option             | `trigger_on` value | When Promptless runs             | Choose it when                                                                                                                  |
+| ---------------------------- | ------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **When it's opened**         | `opened`           | Once, when the PR opens          | You want documentation suggestions ready alongside the code changes, so reviewers can evaluate both.                            |
+| **When it's first approved** | `first_approval`   | Once, on the PR's first approval | You want documentation work to start after code review, so Promptless analyzes the reviewed changes.                            |
+| **When it's merged**         | `merge`            | Once, when the PR merges         | You want documentation only for changes that have landed.                                                                       |
+| None, YAML only              | `updated`          | On every push to an open PR      | You want an open PR re-reviewed as it changes. See [Re-review open PRs on every push](#re-review-open-prs-on-every-push) first. |
+
+**When it's first approved** (`first_approval`) starts work once per PR, on the first approval. Later approvals, including re-approvals after requested changes, don't start more documentation updates.
+
+## Re-review open PRs on every push
+
+The `updated` value re-reviews an open pull request each time someone pushes new commits to it. Promptless's suggestions then stay current as the PR changes. It's available for GitHub PR triggers only, and pushes start no work unless a match clause lists `updated` in `trigger_on`.
+
+Each push starts a new review, so a PR with many incremental commits gets many reviews. Scope the clause tightly: name an explicit `repos` list, and narrow it further with `trigger_directories`.
+
+<Aside type="caution">
+  A match clause that lists `updated` in `trigger_on` must name an explicit `repos` list. It can't use `repos: all`. Other clauses in the same trigger are unaffected.
+</Aside>
+
+Promptless skips pushes to draft PRs and to PRs that Promptless opened. A push from any other contributor, including an external or first-time contributor, starts a new review. On a push, an `@promptless` mention in the title or description doesn't bypass these filters or start a review.
+
+To turn `updated` on, add it to a clause's `trigger_on` list. That clause must name an explicit `repos` list:
+
+```diff
+ triggers:
+   my-pr-trigger:
+     trigger_type: github_pr
+     match:
+       - repos:
+           - acme/backend
+           - acme/frontend
+         trigger_on:
+           - opened           # When PR opens
+           - first_approval   # After first approval
+           - merge            # When PR merges
++          - updated          # Re-review on each new push
+         trigger_directories:
+           - src/
+```
+
+To re-review on each push without the other events, give `updated` its own clause with an explicit `repos` list, scoped with `trigger_directories`:
+
+```yaml
+triggers:
+  docs-review-bot:
+    trigger_type: github_pr
+    match:
+      - repos:
+          - acme/docs
+        trigger_on:
+          - updated          # Re-review on each new push
+        trigger_directories:
+          - docs/
+```
+
+The explicit-`repos` requirement applies to each match clause, not to the whole trigger. One trigger can pair a `repos: all` clause for the other events with a scoped `updated` clause:
+
+```yaml
+triggers:
+  my-pr-trigger:
+    trigger_type: github_pr
+    match:
+      - repos: all           # broad clause for one-time events
+        trigger_on:
+          - opened
+          - merge
+      - repos:               # scoped clause required for updated
+          - acme/docs
+        trigger_on:
+          - updated
+        trigger_directories:
+          - docs/
+```
+
+## Limit which pull requests trigger a review
+
+Promptless checks each pull request event against these rules before it starts a review:
+
+| Pull request                                                                                                  | What Promptless does                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| A draft PR                                                                                                    | Skips it until it's marked ready for review. An `@promptless` mention in the title, description, or a comment still starts work.  |
+| A PR that Promptless opened                                                                                   | Skips it.                                                                                                                         |
+| A PR with no changes in the folders under **Only when files in these folders change** (`trigger_directories`) | Skips it, unless another clause matches. See [Limit a trigger to specific directories](#limit-a-trigger-to-specific-directories). |
+| A PR in a repository without any topic under **Only repos tagged with these GitHub topics** (`repo_topics`)   | Skips it, unless another clause matches. See [Limit a trigger to tagged repositories](#limit-a-trigger-to-tagged-repositories).   |
+
+To narrow a trigger further, add a directory or topic filter.
+
+### Limit a trigger to specific directories
+
+Limit a trigger to pull requests that change files in specific directories, such as `src/` or `api/`. Use it to focus documentation updates on the parts of your codebase your docs cover. To set it in the dashboard:
+
+<Steps>
+  1. On the [Configuration page](https://app.gopromptless.ai/configuration), select the **Triggers** tab.
+
+  2. Expand an existing **GitHub pull requests** trigger, or create one.
+
+  3. Open **More filters (optional)**.
+
+  4. Select **Only when files in these folders change**.
+
+  5. Enter each folder path, and press Enter or type a comma after each one.
+
+  6. Select **Save changes**, or **Add trigger** for a new trigger.
+</Steps>
+
+<img src="https://promptless-customer-doc-assets.s3.us-east-2.amazonaws.com/docs-images/org_3DaVKUzHgjyjaODgCPaDmjXezqp/github-directory-trigger-9b64b800.png" alt="A GitHub pull requests trigger on the Configuration page, with More filters expanded and docs/ entered under Only when files in these folders change" />
+
+Promptless then considers only PRs that change files in those directories, and ignores changes to other files. In YAML, set the clause's `trigger_directories` list.
+
+### Limit a trigger to tagged repositories
+
+If you have many repositories and only some need documentation automation, use [GitHub topics](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/classifying-your-repository-with-topics) to choose which ones trigger Promptless. Promptless triggers on any repository that has at least one of the topics you configure. To set it up in GitHub and the dashboard:
+
+<Steps>
+  1. In GitHub, add a topic, such as `docs-watch` or `promptless`, to each repository you want Promptless to monitor.
+
+  2. On the **Triggers** tab of the [Configuration page](https://app.gopromptless.ai/configuration), expand a **GitHub pull requests** trigger, or create one.
+
+  3. Open **More filters (optional)**.
+
+  4. Select **Only repos tagged with these GitHub topics**, and enter the topics.
+
+  5. Select **Save changes**, or **Add trigger** for a new trigger.
+</Steps>
+
+In YAML, set the clause's `repo_topics` list.
+
+To add a repository to the trigger later, tag it with a configured topic in GitHub. To remove one, remove the topic from the repository.
+
+## Set how Promptless publishes suggestions
+
+Set how Promptless publishes suggestions from PR triggers under **Publishing** on the **Policies** tab of the [Configuration page](https://app.gopromptless.ai/configuration). In YAML, these are your [publishing policies](/docs/for-docs/reference/configuration-reference#policies):
+
+| Policies tab setting                  | YAML setting                             | Effect                                                                                                                                                                           |
+| ------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Skip the comment on the source PR** | `publishing.suppress_source_pr_comments` | Stops the summary comment on the source PR. That comment links to the documentation suggestions, so reviewers see them while reviewing the code. Promptless posts it by default. |
+| **Open a pull request automatically** | `publishing.auto_create_pr`              | Opens a PR in your documentation repository with the suggested changes.                                                                                                          |
+
+Slack notifications are separate from source PR comments. Promptless sends them to the **Slack channel** under **Notifications** on the **Policies** tab (`notification.slack_channel` in YAML), whether or not source PR comments are on.
+
+### Suppress source PR comments
+
+To stop comments on source PRs, turn on **Skip the comment on the source PR** under **Publishing** on the **Policies** tab. Promptless still creates documentation suggestions. In YAML, set `suppress_source_pr_comments: true`:
+
+```yaml
+policies:
+  default:
+    publishing:
+      suppress_source_pr_comments: true
+```
+
+Teams commonly suppress comments:
+
+- During pilot or onboarding periods, before Promptless has been introduced to the broader engineering team
+- On public repositories, while keeping comments enabled for private repos
+
+## Tag Promptless in a pull request
+
+To ask for documentation work on a specific pull request, mention `@promptless` or `@promptless-for-oss` in it. In a comment or review, a line that starts with `/promptless` also counts as a mention. Matching is case-insensitive, and the repository needs the GitHub integration installed.
+
+Where you put the mention decides when Promptless responds:
+
+| Mention location                           | When Promptless responds                                                                     |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| PR title or description                    | When the PR opens, reopens, or is marked ready for review, or when an edit adds the mention. |
+| PR comment                                 | When the comment is posted, on an open, draft, merged, or closed PR.                         |
+| PR review summary or inline review comment | When the review is submitted.                                                                |
+
+Add instructions after the mention to tell Promptless what to document:
+
+```text
+@promptless please update the docs for this API change
+```
+
+Promptless adds a 👀 reaction to the description, comment, or review that holds the mention, so you know it saw your request.
+
+A mention doesn't have to come from a person. A comment or review from an automated account, like a GitHub Actions workflow, triggers documentation work just as a teammate's does. For example, a GitHub Actions step can comment on a pull request to ask Promptless to document the change:
+
+```yaml
+- name: Ask Promptless for docs
+  run: gh pr comment "$PR_NUMBER" --body "@promptless please update the docs for this change"
+  env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    PR_NUMBER: ${{ github.event.pull_request.number }}
+```
+
+Promptless ignores bot comments and reviews that don't mention it.
+
+## Talk to Promptless without a mention
+
+Once Promptless has taken part in an open pull request, you can reply to it without tagging it:
+
+- **Review thread replies:** A review thread is a comment thread on the PR's changed lines. After Promptless comments in one, it acts on later replies from people in that thread.
+- **Other comments:** Whether other comments need a mention depends on the organization's **PR and MR Comment Trigger Mode** setting in [Settings → **Organization**](https://app.gopromptless.ai/settings/org). With **Listen to all comments (opt out with aside)** selected, Promptless acts on comments from people on any PR it opened, commented on, or reviewed. With **Require a mention** selected, those comments need a mention.
+
+To keep Promptless from acting on a comment, start it with `aside` or `/aside`. To make sure Promptless acts on a comment from an automated account, mention it. For details, see [Talk to Promptless without a mention](/docs/for-docs/review/docs-prs#talk-to-promptless-without-a-mention).
+
+## See also
+
+- [GitHub integration](/docs/for-docs/connect/integrations/github), for repository access, IP allow lists, and the authentication model
+- [GitHub commit trigger](/docs/for-docs/connect/triggers/github-commits), to start documentation work from direct pushes to a branch
+- [Backfill](/docs/for-docs/connect/triggers/backfill), to run a saved trigger on recent pull requests
+- [Review and edit docs PRs and MRs](/docs/for-docs/review/docs-prs), to give Promptless feedback on the PRs it opens
+- [Configuration Reference](/docs/for-docs/reference/configuration-reference#triggers), for every trigger and policy field
