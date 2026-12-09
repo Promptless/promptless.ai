@@ -259,6 +259,7 @@ const forDocsSelfHost = group('Self-host Promptless for Docs', [
     { slug: 'docs/for-docs/self-hosting/verify' },
     { slug: 'docs/for-docs/self-hosting/connect-slack' },
     { slug: 'docs/for-docs/self-hosting/connect-microsoft-teams' },
+    { slug: 'docs/for-docs/self-hosting/connect-context-sources' },
   ]),
   group('Operate', [
     { slug: 'docs/for-docs/self-hosting/upgrades' },
