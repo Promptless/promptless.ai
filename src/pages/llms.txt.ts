@@ -109,7 +109,7 @@ async function buildSections(): Promise<LlmsSection[]> {
           description: 'Promptless is free for CNCF, Linux Foundation, and other eligible non-commercial open-source projects.',
         }),
         docsPage('/docs/for-docs/starport', { label: 'Starport' }),
-        docsPage('/docs/for-docs/get-the-most-out/screenshots', { label: 'Screenshots' }),
+        docsPage('/docs/for-docs/get-the-most-out/screenshots', { label: 'Promptless Capture' }),
         await marketingPage('/free-tools', {
           description: 'Agent Score, which grades how well AI agents can read a docs site, and Broken Link Report, which emails a broken-link report for a docs site.',
         }),
