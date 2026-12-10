@@ -217,7 +217,9 @@ There's no list of known failures: fix the page, or change the rule
   names, spelling out Promptless Instruction Governance before PIG, retired
   names, no "mode" for product behavior, no positional references, link text,
   second person, steps in a `<Steps>` component that start with an
-  imperative verb, and H2 sections that don't open with a pronoun) and `Terms` (generated from `terms/` by `manni term
+  imperative verb, H2 sections that don't open with a pronoun, and
+  "Promptless for Docs" instead of "Promptless cloud", with
+  "cloud-hosted Promptless for Docs" kept for pages mainly about self-hosting) and `Terms` (generated from `terms/` by `manni term
   write -f vale`; never edit it by hand). The root `.vale.ini` turns off
   three rules for this site: `Voices.BinaryContrast`
   (`Promptless.NegationContrast` replaces it), `Promptless.PassiveVoice` (too

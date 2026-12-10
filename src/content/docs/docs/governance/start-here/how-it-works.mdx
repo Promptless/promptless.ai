@@ -93,17 +93,19 @@ The deployed trace analyzer service is named `pig-trace-analyzer`. Its analysis 
 
 ## How an instruction reaches your agents
 
-An instruction starts as shared source in the hub. Acme keeps a `review-docs` skill in its Instruction Hub. The skill defines the review scope, accuracy and clarity checks, and the evidence each finding needs. Acme includes it in a `docs` plugin for writers and a `dev` plugin for developers.
-
-The skill is an **asset**, and the plugin is a named selection of assets. Updating the shared source changes both plugins on the next publish. Repository-specific facts, such as one project's build command, stay in that project's repository.
+An instruction starts as shared source in the hub. Each skill or other unit of source is an **asset**, and a plugin is a named selection of assets. One asset can belong to several plugins, so updating its source changes every plugin that includes it on the next publish. Repository-specific facts, such as one project's build command, stay in that project's repository.
 
 Before a change merges, the author runs `pig validate` to check the hub and `pig verify` to compile it in a temporary directory. CI runs the same checks on the pull request. These checks catch configuration and build errors. Reviewers still judge whether the instructions are correct and useful.
 
-The toolchain builds for the configured targets: Claude, Codex, Cursor, and Gemini. Different targets support different asset types and installation mechanisms. A successful build doesn't prove that an agent has installed the plugin or can carry out every instruction in it.
+The toolchain can build for Claude, Codex, Cursor, and Gemini. Different targets support different asset types and installation mechanisms. A successful build doesn't prove that an agent has installed the plugin or can carry out every instruction in it.
 
 After review and merge, a GitHub or GitLab publishing pipeline builds the release output. It updates the release branch and marketplace pointers and records the hub version. Authors work with source on the default branch, and agents install the released output.
 
-Acme's writers install the `docs` plugin and its developers install `dev`. Both install the required `pig` plugin. For Claude and Codex, the `pig` plugin includes a managed skill that refreshes the marketplace and installed plugins. Each agent's own installation and reload behavior still applies. See [Publish and install plugins](/docs/governance/hub/plugins) for CI configuration and the installation checks.
+Each person installs the plugins they need, along with the required `pig` plugin. For Claude and Codex, the `pig` plugin includes a managed skill that refreshes the marketplace and installed plugins. Each agent's own installation and reload behavior still applies. See [Publish and install plugins](/docs/governance/hub/plugins) for CI configuration and the installation checks.
+
+### Example: Acme shares a review skill
+
+Acme keeps a `review-docs` skill in its Instruction Hub. The skill defines the review scope, accuracy and clarity checks, and the evidence each finding needs. Acme includes it in a `docs` plugin for writers and a `dev` plugin for developers. A merged change to the skill reaches both plugins in the next release. Acme's writers install `docs` and its developers install `dev`, and both install `pig`.
 
 ## How PIG learns from a session
 
@@ -119,15 +121,17 @@ As sessions run, the collector uploads new complete lines from native logs. Your
 
 The host retains its upload ledger and retries unacknowledged ranges on later collection passes. First collection can upload existing session history when a source has no acknowledged offset. Later collection resumes from the acknowledged position. For source and retry details, see [Trace object and sources](/docs/governance/hub/trace-object).
 
-The analyzer examines sessions after they finish or become quiet. It uses session evidence and Instruction Hub context to investigate instruction failures. That work calls the model provider you configured.
+The analyzer examines sessions after they finish or become quiet. It uses session evidence and Instruction Hub context to investigate instruction failures. That work calls the model provider you configured. A completed analysis can produce no finding, which doesn't mean ingestion failed.
 
-For example, an older release of Acme's `review-docs` skill omits prerequisite checks. Agents following it repeatedly approve setup guides without checking required permissions. The analyzer can identify the missing instruction and cite the observed reviews. A completed analysis can also produce no finding, which doesn't mean ingestion failed.
+The analyzer writes findings and evidence to Promptless, which coordinates their GitHub issues and remediation state. When a finding warrants an instruction change, an isolated remediation task in the analyzer can prepare a remediation as a pull request against the hub.
 
-The analyzer writes findings and evidence to Promptless, which coordinates their GitHub issues and remediation state. When a finding warrants an instruction change, an isolated remediation task in the analyzer can prepare a remediation: a pull request against the hub.
-
-Acme's reviewer checks the evidence and the proposed instructions, runs the relevant checks, and merges an accepted fix. The hub's publishing pipeline distributes a new release. Refreshing the installed plugins makes the correction available to the team's agents.
+A reviewer checks the evidence and the proposed instructions, runs the relevant checks, and merges an accepted fix. The hub's publishing pipeline distributes a new release. Refreshing the installed plugins makes the correction available to the team's agents.
 
 Each instruction repository the analyzer reads is a GitHub repository with a `main` branch. The analyzer receives GitHub App tokens from Promptless to read them. A GitLab-hosted hub can publish plugins, but analysis and remediation work only with GitHub repositories.
+
+### Example: Acme fixes a missing review check
+
+An older release of Acme's `review-docs` skill omits prerequisite checks. Agents following it repeatedly approve setup guides without checking required permissions. The analyzer can identify the missing instruction and cite the observed reviews. Acme's reviewer checks that evidence and the proposed change to the skill, then merges the fix. Acme's writers and developers refresh their plugins to get the corrected skill.
 
 ## Instruction releases and analyzer releases
 
