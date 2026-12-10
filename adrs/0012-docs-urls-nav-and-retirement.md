@@ -100,7 +100,13 @@ and a unit test can check the list against the pages on disk.
   module, with the reason. The integration pages (ADR 0007) were the only
   ones until the rebase's Connect stage added them to the nav on 2026-12-05,
   so the list is empty.
+- Each product nav ends with a link to its changelog listing:
+  `/changelog/for-docs` and `/changelog/pig`. These two are the only `link`
+  entries, because the listings aren't docs pages. The target IA's changelog
+  overview pages under `/docs/for-docs/changelog` and `/docs/governance/changelog`
+  weren't added, because each would only link one listing.
 - `tests/unit/docs-sidebar.spec.ts` checks the nav against the pages on disk.
+  It rejects any `link` entry except the two changelog links.
   `tests/unit/redirects.spec.ts` checks the redirect rules.
 
 ### Retrieval indexes

@@ -137,6 +137,27 @@ test('/blog and /changelog are browsable canonical index pages', async () => {
   }
 });
 
+test('the changelog index and each product listing have a Markdown twin', async () => {
+  const index = await fetch(`${preview.baseUrl}/changelog.md`);
+  assert.equal(index.status, 200, '/changelog.md should exist.');
+  assert.match(index.headers.get('content-type') ?? '', /text\/markdown/);
+  const indexText = await index.text();
+  assert.match(indexText, /^# Changelog$/m);
+  assert.match(indexText, /\[Promptless for Docs changelog\]\(https:\/\/promptless\.ai\/changelog\/for-docs\.md\)/);
+  assert.match(indexText, /\[PIG changelog\]\(https:\/\/promptless\.ai\/changelog\/pig\.md\)/);
+
+  for (const [path, title, month] of [
+    ['/changelog/for-docs.md', 'Promptless for Docs changelog', '/changelog/for-docs/october-2026.md'],
+    ['/changelog/pig.md', 'PIG changelog', '/changelog/pig/october-2026.md'],
+  ]) {
+    const response = await fetch(`${preview.baseUrl}${path}`);
+    assert.equal(response.status, 200, `${path} should exist.`);
+    const text = await response.text();
+    assert.match(text, new RegExp(`^# ${title}$`, 'm'));
+    assert.ok(text.includes(`(https://promptless.ai${month})`), `${path} should list ${month}.`);
+  }
+});
+
 test('blog and changelog detail pages include top and bottom canonical back links', async () => {
   const blogResponse = await fetch(`${preview.baseUrl}/blog/technical/i-must-scream`);
   assert.equal(blogResponse.status, 200);
@@ -157,6 +178,12 @@ test('blog and changelog detail pages include top and bottom canonical back link
   assert.match(pigHtml, /href="\/changelog\/for-docs\/october-2026">Promptless for Docs changelog<\/a>/);
   const forDocsHtml = await (await fetch(`${preview.baseUrl}/changelog/for-docs/october-2026`)).text();
   assert.match(forDocsHtml, /href="\/changelog\/pig\/october-2026">PIG changelog<\/a>/);
+
+  // A PIG month names its changelog in the browser title, and keeps the month
+  // alone as its heading. The Promptless for Docs month keeps its title.
+  assert.match(pigHtml, /<title>October 2026: PIG changelog \| [^<]+<\/title>/);
+  assert.match(pigHtml, /<h1[^>]*>\s*October 2026\s*<\/h1>/);
+  assert.match(forDocsHtml, /<title>October 2026 \| [^<]+<\/title>/);
 });
 
 test('/customers lists the case studies, and each story shows its publication date, twin and card, with no figures date', async () => {

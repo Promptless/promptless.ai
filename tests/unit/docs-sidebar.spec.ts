@@ -65,15 +65,27 @@ const topics = docsSidebarTopics([API_PLACEHOLDER]);
 interface NavEntry {
   topic: string;
   slug?: string;
+  link?: string;
   placeholder?: boolean;
 }
+
+// The only `link` entries the nav may hold: each product's changelog listing,
+// which isn't a docs page. Every docs page is listed by `slug`.
+const ALLOWED_LINKS: Record<string, string> = {
+  '/changelog/for-docs': 'for_docs',
+  '/changelog/pig': 'agent_instructions',
+};
 
 function collect(items: unknown[], topic: string): NavEntry[] {
   return items.flatMap((item): NavEntry[] => {
     if (item === API_PLACEHOLDER) return [{ topic, placeholder: true }];
     const entry = item as Record<string, unknown>;
     assert.ok(!('autogenerate' in entry), `${topic}: the nav lists pages explicitly, so no autogenerate entries (ADR adrs/0012)`);
-    assert.ok(!('link' in entry), `${topic}: link "${String(entry.link)}" — use { slug } for docs pages`);
+    if ('link' in entry) {
+      const link = String(entry.link);
+      assert.equal(ALLOWED_LINKS[link], topic, `${topic}: link "${link}" — use { slug } for docs pages`);
+      return [{ topic, link }];
+    }
     if (Array.isArray(entry.items)) return collect(entry.items, topic);
     assert.equal(typeof entry.slug, 'string', `${topic}: nav entry without a slug: ${JSON.stringify(entry)}`);
     return [{ topic, slug: entry.slug as string }];
@@ -93,6 +105,15 @@ test('every nav entry is an existing, visible page in its own product', () => {
     assert.ok(!page.draft, `${slug} is a draft but listed in the nav`);
     assert.ok(!offNav(slug), `${slug} is in OFF_NAV_PAGES but listed in the nav`);
     assert.equal(topicOf(slug), topic, `${slug} is listed under the ${topic} topic`);
+  }
+});
+
+test('each product nav ends with one link to its own changelog', () => {
+  for (const topic of topics) {
+    const links = nav.filter((entry) => entry.topic === topic.id && entry.link).map((entry) => entry.link);
+    const expected = Object.keys(ALLOWED_LINKS).filter((link) => ALLOWED_LINKS[link] === topic.id);
+    assert.deepEqual(links, expected, `${topic.id}: changelog links`);
+    assert.equal((topic.items.at(-1) as { link?: string }).link, expected[0], `${topic.id}: the changelog link comes last`);
   }
 });
 
