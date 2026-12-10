@@ -2,7 +2,7 @@
 title: Publish and install plugins
 description: Publish an Acme Instruction Hub with GitHub or GitLab CI, install its plugins, and verify that your agents can use the instructions.
 id: governance-get-started-publish-and-install-plugins
-slug: docs/governance/get-started/publish-and-install-plugins
+slug: docs/governance/hub/plugins
 type: how-to
 action: develop
 tags:
@@ -53,11 +53,11 @@ import PigFlow from '../../../../../components/docs/PigFlow.astro';
 
 import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Publishing makes a reviewed version of your hub available to your team. Installation gives each agent the plugins that person needs. Acme publishes `pig`, `docs`, and `dev`. A technical writer installs `pig` and `docs`, and a developer can also install `dev`.
+Publishing makes a reviewed version of your Instruction Hub available to your team. In Promptless Instruction Governance (PIG), a hub publishes plugins that each agent installs. Installation gives each person's agent the plugins they need. Acme publishes `pig`, `docs`, and `dev`. A technical writer installs `pig` and `docs`, and a developer can also install `dev`.
 
 <PigFlow variant="publishing" />
 
-This guide serves two readers:
+Publishing and installing involve these roles:
 
 - A **publisher** sets up CI once so the hub compiles and releases.
 - An **installer** adds the published marketplace and installs plugins for their own agent.
@@ -68,7 +68,7 @@ If you install from a hub someone else publishes, skip ahead to [Install the plu
 
 To publish, you need:
 
-- A [validated hub](/docs/governance/get-started/set-up-your-instruction-hub).
+- A [validated hub](/docs/governance/hub/set-up).
 - A GitHub or GitLab repository you can configure.
 - Permission for CI to write to that repository and push to its protected release branches.
 
@@ -85,12 +85,12 @@ For a private hub, both CI and each person installing plugins need repository ac
 
 Publishing runs in CI. Set up the workflow for your Git provider, then push it.
 
-To hand publishing setup to a coding agent, copy this prompt. [Set up PIG with a coding agent](/docs/governance/agent-setup-guide) covers the whole setup.
+To hand publishing setup to a coding agent, copy this prompt. To hand the whole setup to an agent instead, see [Set up PIG with a coding agent](/docs/governance/hub/agent-setup-guide).
 
 ```text title="Ask your agent: configure hub publishing"
 Configure publishing for our Instruction Hub. Follow
-https://promptless.ai/docs/governance/get-started/publish-and-install-plugins.md
-and phase 3 of https://promptless.ai/docs/governance/agent-setup-guide.md
+https://promptless.ai/docs/governance/hub/plugins.md
+and phase 3 of https://promptless.ai/docs/governance/hub/agent-setup-guide.md
 
 Outcome: a successful publishing run, and a release/stable branch that holds
 hub.release.json and the generated plugins.
@@ -105,10 +105,12 @@ repository settings I need to change. Report the run result, the published
 version, and anything still blocked.
 ```
 
-<Tabs>
-  <TabItem label="GitHub">
-    <Steps>
-      1. **Create the two workflow files in your hub.** The check workflow validates and compiles pull requests. The publish workflow runs after a merge to `main` and serializes releases.
+<Steps>
+  1. **Add the publishing configuration for your Git provider.**
+
+     <Tabs>
+       <TabItem label="GitHub">
+         Create two workflow files in your hub. The check workflow validates and compiles pull requests. The publish workflow runs after a merge to `main` and serializes releases.
 
          ```yaml title=".github/workflows/instruction-hub-check.yml"
          name: Check Instruction Hub
@@ -141,28 +143,15 @@ version, and anything still blocked.
                source-branch: main
          ```
 
-      2. **Commit the workflow files and push them.** Create an empty `acme/acme-instruction-hub` repository on GitHub first if you have not already.
+         The workflows use the toolchain's current `main` revision, which the CI logs record. If your organization reviews toolchain updates separately, pin both `uses` references to the same reviewed toolchain commit and update them together.
 
-         ```bash
-         git add .github/workflows
-         git commit -m "Add instruction hub publishing"
-         git remote add origin https://github.com/acme/acme-instruction-hub.git
-         git push -u origin main
-         ```
+         If your hub lives below the repository root, set the `hub-root` input in both jobs. The default is `.`. To use a different release branch, set the publishing workflow's `release-branch` input. Keep the concurrency group and `cancel-in-progress: false` so two runs don't publish overlapping releases.
 
-         If `origin` already exists, use that remote instead of adding it again.
+         The workflow uses the repository's automatic `GITHUB_TOKEN`, so this example needs no separate GitHub token. Repository permissions and branch rules must allow the workflow to update both `main` and `release/stable`.
+       </TabItem>
 
-      3. **Inspect the run.** In **Actions**, open **Publish Instruction Hub** and check its result. The workflow uses the repository's automatic `GITHUB_TOKEN`; this example needs no separate GitHub token. Repository permissions and branch rules must allow the workflow to update both `main` and `release/stable`.
-    </Steps>
-
-    The workflows use the toolchain's current `main` revision, which the CI logs record. If your organization reviews toolchain updates separately, pin both `uses` references to the same reviewed toolchain commit and update them together.
-
-    If your hub lives below the repository root, set the `hub-root` input in both jobs. The default is `.`. To use a different release branch, set the publishing workflow's `release-branch` input. Keep the concurrency group and `cancel-in-progress: false` so two runs do not publish overlapping releases.
-  </TabItem>
-
-  <TabItem label="GitLab">
-    <Steps>
-      1. **Add the supported CI template to your hub's `.gitlab-ci.yml`.**
+       <TabItem label="GitLab">
+         Add the supported CI template to your hub's `.gitlab-ci.yml`.
 
          ```yaml title=".gitlab-ci.yml"
          include:
@@ -182,14 +171,25 @@ version, and anything still blocked.
                toolchain-ref: main
          ```
 
-      2. **Allow the pipeline to push to your repository.** In the project settings, open **CI/CD → Job token permissions** and enable **Allow Git push requests to the repository**. The user who starts the pipeline must have permission to push to the source and release branches. Publishing uses `CI_JOB_TOKEN`, with no GitHub publishing credential.
+         For a reviewed toolchain pin, replace `main` in both the remote template URL and `toolchain-ref` with the same full toolchain commit.
 
-      3. **Push the configuration and inspect the jobs.** Open the validation and publishing jobs in **Build → Pipelines**. The template validates merge requests and publishes pushes to the default branch. A manually started pipeline on another branch validates without publishing. Git pushes made by the job token do not start another pipeline.
-    </Steps>
+         Then let the pipeline push to your repository. In the project settings, open **CI/CD → Job token permissions** and enable **Allow Git push requests to the repository**. The user who starts the pipeline must have permission to push to the source and release branches. Publishing uses `CI_JOB_TOKEN`, with no GitHub publishing credential.
+       </TabItem>
+     </Tabs>
 
-    For a reviewed toolchain pin, replace `main` in both the remote template URL and `toolchain-ref` with the same full toolchain commit.
-  </TabItem>
-</Tabs>
+  2. **Commit the configuration and push it.** For a new GitHub repository, create an empty `acme/acme-instruction-hub` repository first. For GitLab, use your project's URL as the remote, and add `.gitlab-ci.yml` in the `git add` command.
+
+     ```bash
+     git add .github/workflows
+     git commit -m "Add instruction hub publishing"
+     git remote add origin https://github.com/acme/acme-instruction-hub.git
+     git push -u origin main
+     ```
+
+     If `origin` already exists, skip `git remote add` and push to that remote.
+
+  3. **Inspect the run.** On GitHub, open **Actions**, then **Publish Instruction Hub**, and check its result. On GitLab, open the validation and publishing jobs in **Build → Pipelines**. The GitLab template validates merge requests and publishes pushes to the default branch. A manually started pipeline on another branch validates without publishing. Git pushes made by the job token don't start another pipeline.
+</Steps>
 
 ## Verify the published release
 
@@ -208,7 +208,7 @@ Commit the version change with the instructions. All plugins in the hub share th
   Publishing checks that the source and previous release still match the revisions it started from. If either branch advances during the job, publication stops without overwriting either branch. Update from the latest source and rerun the workflow. Don't bypass the check with a force push.
 </Aside>
 
-## Understand the release branches
+## Review the release branches
 
 Keep authored instructions, `hub.yaml`, and `plugins/*.yaml` on `main`. The publishing workflow compiles every plugin in `stable_plugins` for each configured target and maintains a separate `release/stable` branch containing the generated output.
 
@@ -227,15 +227,15 @@ To inspect a local build, run `pig build`. For routine review, use `pig verify`,
 
 Follow the tab for the agent you use. Installing `pig` doesn't turn on trace collection, because the default hub configuration has `trace_ingestion.enabled: false`.
 
-The commands below use the GitHub example URL `https://github.com/acme/acme-instruction-hub.git`. For a GitLab-hosted hub, substitute your full GitLab repository URL ending in `.git`.
+These commands use the GitHub example URL `https://github.com/acme/acme-instruction-hub.git`. For a GitLab-hosted hub, substitute your full GitLab repository URL ending in `.git`.
 
 To have a coding agent install the plugins and check a skill, copy this prompt. The agent tells you which install steps you must run yourself.
 
 ```text title="Ask your agent: install hub plugins"
 Install our Instruction Hub plugins in my agent and confirm that a skill
 works. Follow the section for my agent in
-https://promptless.ai/docs/governance/get-started/publish-and-install-plugins.md
-and phase 4 of https://promptless.ai/docs/governance/agent-setup-guide.md
+https://promptless.ai/docs/governance/hub/plugins.md
+and phase 4 of https://promptless.ai/docs/governance/hub/agent-setup-guide.md
 
 Inputs (discover these before you ask me):
 - Hub repository URL: [for example, https://github.com/acme/acme-instruction-hub.git]
@@ -256,7 +256,7 @@ Report the installed plugins and versions and the skill check result.
          /plugin marketplace add https://github.com/acme/acme-instruction-hub.git
          ```
 
-      2. **Install the plugins.** Install `pig` and `docs`; developers can also run `/plugin install dev@acme-instruction-hub`.
+      2. **Install the plugins.** Install `pig` and `docs`. Developers can also run `/plugin install dev@acme-instruction-hub`.
 
          ```text
          /plugin install pig@acme-instruction-hub
@@ -283,7 +283,7 @@ Report the installed plugins and versions and the skill check result.
          codex plugin list --marketplace acme-instruction-hub --json
          ```
 
-      2. **Review the installed plugins in the Codex app.** Open **Plugins**, find the installed Acme plugins, and review the skills. Where the task's **Sources → Use plugins** control is available, select the relevant installed plugin. Availability and labels depend on the Codex surface and workspace settings; see [OpenAI's plugin guide](https://help.openai.com/en/articles/20001256/).
+      2. **Review the installed plugins in the Codex app.** Open **Plugins**, find the installed Acme plugins, and review the skills. Where the task's **Sources → Use plugins** control is available, select the relevant installed plugin. Availability and labels depend on the Codex surface and workspace settings. See [OpenAI's plugin guide](https://help.openai.com/en/articles/20001256/).
 
       3. **Verify in a task.** Start a task and ask Codex to use the Acme documentation review skill on a small change. Confirm that it can read the skill and any supporting files. A marketplace listing alone does not verify installation in the desktop app.
     </Steps>
@@ -295,7 +295,7 @@ Report the installed plugins and versions and the skill check result.
 
       2. **Install the plugins you need (each developer).** Once the marketplace is imported, open **Customize**, find the Acme plugins, and install the ones you need. See [Cursor's team marketplace guide](https://cursor.com/docs/plugins).
 
-      3. **Verify in a new agent task.** Invoke the documentation review skill and confirm that its instructions are available. Skills remain skills in the generated Cursor plugin; they are not converted into always-on rules.
+      3. **Verify in a new agent task.** Invoke the documentation review skill and confirm that its instructions are available. Skills remain skills in the generated Cursor plugin. They don't become always-on rules.
     </Steps>
 
     The toolchain also generates GitLab release references, but Cursor's documented team import flow is for GitHub. Confirm that your Cursor installation supports your chosen GitLab import route before committing to that distribution path. Git access and a valid generated manifest are separate from successful marketplace import.
@@ -316,7 +316,7 @@ Report the installed plugins and versions and the skill check result.
          gemini extensions list
          ```
 
-      2. **Restart and verify.** Restart Gemini CLI and try the documentation review skill. Installing from a local directory copies that extension into Gemini's installation; keeping the clone current alone does not update the installed extension. See the [Gemini CLI extension reference](https://geminicli.com/docs/extensions/reference/).
+      2. **Restart and verify.** Restart Gemini CLI and try the documentation review skill. Installing from a local directory copies that extension into Gemini's installation. Keeping the clone current doesn't update the installed extension. See the [Gemini CLI extension reference](https://geminicli.com/docs/extensions/reference/).
     </Steps>
   </TabItem>
 </Tabs>
@@ -327,6 +327,8 @@ Publication and host installation are separate steps. An agent doesn't necessari
 
 Claude and Codex receive an `update-instruction-hub` skill in `pig`, even when trace ingestion is disabled. Ask the agent to use that skill to update the Acme Instruction Hub. It updates the marketplace and installed plugins and reloads them where the host supports it. Check the installed version afterward. In Claude Code, you can also manage updates through `/plugin`. In Codex, a marketplace refresh alone doesn't prove that the installed plugins were updated.
 
+Enrollment and trace collection don't show that a host has installed or loaded a plugin. To check rollout across your team, run the verify step for each agent on each host.
+
 For Cursor, configure marketplace refresh with your team administrator, then verify the version on a developer's host. For Gemini, update the release checkout and run `gemini extensions update docs` for each installed extension before restarting the CLI.
 
 ## Troubleshooting
@@ -334,15 +336,15 @@ For Cursor, configure marketplace refresh with your team administrator, then ver
 | Symptom                                       | What to check                                                                                                                                                                                                          |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CI validates but cannot publish               | Workflow write permissions, protected branch rules, and the GitLab job token push setting                                                                                                                              |
-| Publication stops after a newer commit        | Update from the latest source and rerun; another source or release change made the run stale                                                                                                                           |
-| Marketplace is visible but installation fails | The user's Git credentials must read the repository and its `release/stable` branch                                                                                                                                    |
+| Publication stops after a newer commit        | Update from the latest source and rerun. Another source or release change made the run stale.                                                                                                                          |
+| Marketplace is visible but installation fails | Your Git credentials must read the repository and its `release/stable` branch                                                                                                                                          |
 | A plugin or skill is missing                  | With hub access, check `stable_plugins`, the plugin's `includes`, target support, and the installed version. Without it, ask your hub's publisher to confirm the plugin is in the release and supported for your agent |
-| Updated instructions are not used             | Refresh installed plugins and reload the agent; check for older local copies of the same skill                                                                                                                         |
+| Updated instructions are not used             | Refresh installed plugins and reload the agent. Check for older local copies of the same skill.                                                                                                                        |
 
 Once an installed skill works in a real task, your hub is ready for team use.
 
 ## See also
 
-- [Supported agents](/docs/governance/start-here/supported-agents), for what each agent can install and which agents support trace collection
-- [The pig CLI reference](/docs/governance/reference/pig-cli-reference), for `pig verify`, `pig build`, and `pig set-version`
-- [Enroll your hosts](/docs/governance/get-started/enroll-your-hosts), to learn from agent sessions once your analyzer is available
+- [Agents PIG supports](/docs/governance/start-here/supported-agents), for what each agent can install and which agents support trace collection
+- [The pig CLI reference](/docs/governance/hub/pig-cli), for `pig verify`, `pig build`, and `pig set-version`
+- [Enroll your hosts](/docs/governance/hub/enroll-hosts), to learn from agent sessions once your analyzer is available

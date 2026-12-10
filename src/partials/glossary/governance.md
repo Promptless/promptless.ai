@@ -77,7 +77,7 @@ trace bucket
 
 pig CLI
 pig toolchain
-:   The pig command-line tool that scaffolds, scans, validates and compiles an Instruction Hub.
+:   The pig command-line tool that scaffolds, scans, validates, and compiles an Instruction Hub.
 
 Promptless Instruction Governance
 PIG
