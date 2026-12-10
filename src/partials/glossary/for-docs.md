@@ -214,6 +214,9 @@ policy
 policies
 :   A set of rules or settings that controls what a system does.
 
+Promptless Capture
+:   The Promptless for Docs feature that keeps product screenshots in your docs current. When a change affects a screen your docs show, Promptless opens your product, captures a new screenshot, and proposes it in a suggestion.
+
 Promptless connector
 connector
 Claude connector
