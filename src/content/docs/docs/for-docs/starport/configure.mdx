@@ -2,7 +2,7 @@
 title: Configure your Starport site
 description: Change your Starport site's metadata, branding, search, assistant, redirects, and deploy settings in astro.config.mjs and environment variables.
 id: for-docs-starport-configuring-starport
-slug: docs/for-docs/starport/configuring-starport
+slug: docs/for-docs/starport/configure
 type: how-to
 action: develop
 tags:
@@ -17,6 +17,7 @@ keywords:
   - MCP_ENABLED
   - Vercel deploy credentials
   - ANTHROPIC_API_KEY
+  - DEPLOY_TARGET
 language: en
 audiences:
   - aud-scaleup-docs-team
@@ -35,6 +36,7 @@ prerequisites:
 related-pages:
   - for-docs-starport-how-it-works
   - for-docs-starport-agent-ready
+  - for-docs-starport-access-control
   - for-docs-starport-connections
 risks:
   - cost-incurring
@@ -53,14 +55,14 @@ sidebar:
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-After Promptless completes your onboarding, you maintain the site's settings yourself. Most of them live in these places: `astro.config.mjs` for the site's structure and appearance, and environment variables for values that change per environment. Promptless sets working values during onboarding, so change a setting here only when you want the site to behave differently. For the managed setup that comes first, see [How Starport works](/docs/for-docs/starport/how-it-works) and [Migrate to Starport](/docs/for-docs/starport/migration).
+After Promptless completes your onboarding, you maintain the site's settings yourself. Most of them live in these places: `astro.config.mjs` for the site's structure and appearance, and environment variables for values that change per environment. Promptless sets working values during onboarding, so change a setting here only when you want the site to behave differently. For the managed setup that comes first, see [How Starport works](/docs/for-docs/starport/how-it-works) and [Migrate to Starport](/docs/for-docs/starport/migration). To restrict pages to signed-in readers, see [Control who can see Starport pages and Ask AI](/docs/for-docs/starport/access-control).
 
 ## Before you start
 
 To configure your site, you need:
 
 - Write access to your Starport site's Git repository.
-- Access to your hosting provider's environment variables for the site, such as your Vercel project's settings. The default publish workflow pulls the production environment from Vercel when it builds.
+- Access to your hosting provider's environment variables for the site, such as your Vercel project's settings. The default publish workflow pulls the production environment from Vercel when it publishes from `main`, and the preview environment otherwise.
 - For local builds, a `.env` file copied from `.env.example`. Git ignores `.env`, so values in it apply only to builds on your machine.
 
 ## Set site metadata
@@ -122,7 +124,7 @@ Site search is on by default and needs no credentials. These `starlightSearch()`
 
 ## Turn on the site assistant
 
-The optional site assistant answers reader questions from your published pages. It runs on Anthropic models through your own Anthropic account, and it runs on Vercel. See [Agent-ready docs](/docs/for-docs/starport/agent-ready#the-optional-site-assistant) for what readers see.
+The optional site assistant, **Ask AI**, answers reader questions from your public pages. It runs on Anthropic models through your own Anthropic account, and it runs on Vercel. See [Agent-ready docs](/docs/for-docs/starport/agent-ready#the-optional-site-assistant) for what readers see.
 
 <Steps>
   1. In your Anthropic account, create an API key.
@@ -131,7 +133,7 @@ The optional site assistant answers reader questions from your published pages. 
 
   3. **Optional:** Set `STARPORT_ASSISTANT_MODEL` to choose a different model than the default, `claude-sonnet-5`. The model must support Anthropic's effort parameter.
 
-  4. Redeploy the site. The template turns on the assistant when the build finds the key.
+  4. Redeploy the site. When the build finds the key, readers see **Ask AI** in the site header.
 </Steps>
 
 ```bash
@@ -143,7 +145,7 @@ STARPORT_ASSISTANT_MODEL=claude-sonnet-5
   Each question the assistant answers calls your Anthropic account. The site limits each IP address to 20 questions every ten minutes, per server instance. That limit isn't a spending cap, so set usage limits in your Anthropic account.
 </Aside>
 
-Without the key, site search still runs and the assistant stays hidden. After you remove the key, rebuild the site to hide the assistant.
+Without the key, site search still runs and Ask AI stays hidden. To turn Ask AI off later, or to decide who can use it, see [Control who can see Starport pages and Ask AI](/docs/for-docs/starport/access-control).
 
 ## Configure the API reference and page actions
 
@@ -181,33 +183,35 @@ If you deploy somewhere other than Vercel, adapt `scripts/build-redirects.ts` to
 
 ## Configure deploy settings
 
-Starport deploys to Vercel through `.github/workflows/publish.yml` on every merge to `main`. The template's README also documents how to deploy to GitHub Pages and Cloudflare Pages.
+Starport publishes to Vercel through `.github/workflows/publish.yml` on every push to `main`. A manual run of the workflow on any other branch, or with its preview option selected, deploys a Vercel preview instead. To turn off the Vercel publish job when you deploy elsewhere, set the `DEPLOY_TARGET` Actions variable to a value other than `vercel`.
 
 <Steps>
   1. In your GitHub repository's Actions secrets, set `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`. The token comes from your Vercel account, and the two IDs come from `.vercel/project.json` after you run `vercel link`. The workflow skips the deploy until all three are set.
 
   2. In your GitHub repository's Actions variables, set `AFDOCS_URL` to your published site's URL so the daily [afdocs check](/docs/for-docs/starport/agent-ready#afdocs-scoring) runs.
 
-  3. **Optional:** In your hosting provider's environment variables, set the docs MCP server's options:
+  3. **Optional:** In your hosting provider's environment variables, set the options for the docs Model Context Protocol (MCP) server:
 
      ```bash
      MCP_ENABLED=true
      MCP_RUNTIME=vercel
      ```
 
-     `MCP_ENABLED` defaults to `true`. Set it to `false` to turn off the docs MCP server and build a fully static site. The MCP server needs an on-demand runtime, which `MCP_RUNTIME` selects. It defaults to `vercel`, the verified runtime.
+     `MCP_ENABLED` defaults to `true`. Set it to `false` to turn off the docs MCP server. The MCP server needs an on-demand runtime, which `MCP_RUNTIME` selects. It defaults to `vercel`, the verified runtime.
 </Steps>
+
+The site builds as fully static files only when the docs MCP server is off, Ask AI is off, and no page is signed-in. Any one of the three adds the hosting adapter to the build.
 
 Your hosting provider handles your custom domain and its TLS certificate, outside the repository.
 
-To let Promptless read whether each deploy succeeded, connect Vercel or Cloudflare Pages read-only on the integrations page. That connection only reads deploy status. Your CI uses the `VERCEL_*` secrets to publish. See [Monitor a Starport site through read-only connections](/docs/for-docs/starport/connections).
+To let Promptless read your site's deployment status, connect Vercel read-only on the integrations page. That connection only reads deploy status. Your CI uses the `VERCEL_*` secrets to publish. See [Monitor a Starport site through read-only connections](/docs/for-docs/starport/connections).
 
 ## Run checks before you merge
 
 Run the same checks your CI runs before you merge a change:
 
 <Steps>
-  1. Run `npm run check` to typecheck, test, and build the site.
+  1. Run `npm run check`. It runs the type check and the unit tests, builds the site, and checks the built search index. The build ends with the signed-in leak check.
 
   2. Run `npm run lint:md` to lint Markdown structure.
 
@@ -228,6 +232,7 @@ These files configure the build and its checks:
 
 ## See also
 
-- [Agent-ready docs](/docs/for-docs/starport/agent-ready), for what the docs MCP server, page actions, and site assistant give readers and agents.
-- [Starport analytics](/docs/for-docs/starport/analytics), to send search and assistant events to your analytics provider.
-- [Monitor a Starport site through read-only connections](/docs/for-docs/starport/connections), to let Promptless read deploy status and reader analytics.
+- [Agent-ready docs](/docs/for-docs/starport/agent-ready), for what the docs MCP server, page actions, and Ask AI give readers and agents.
+- [Control who can see Starport pages and Ask AI](/docs/for-docs/starport/access-control), for signed-in pages and their Clerk settings.
+- [Starport analytics](/docs/for-docs/starport/analytics), to send search and Ask AI events to your analytics provider.
+- [Monitor a Starport site through read-only connections](/docs/for-docs/starport/connections), to connect Vercel or PostHog to Promptless, read-only.
