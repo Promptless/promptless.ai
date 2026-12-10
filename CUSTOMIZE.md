@@ -52,7 +52,8 @@ Mandatory infrastructure — keep it wired:
 
 ## Style
 
-- Prose is linted with the repo's Vale package (`vale/Promptless/`, see `AGENTS.md`) and the `check-broken-links` skill. Run `vale sync` once, then `vale` on changed prose before opening a PR; CI fails on any error.
+- Prose is linted with the repo's Vale package (`vale/Promptless/`, see `AGENTS.md`) and the `check-broken-links` skill. Run `vale sync` once, then `vale` on changed prose before opening a PR. CI runs Vale on every page in `src/content/docs` and `src/content/changelog` and fails on any error.
+- Page structure, frontmatter and terms are checked by manni (`manni.config.yaml`, see `AGENTS.md`): `npx manni lint structure`, `npx manni meta validate` and `npx manni term check`. CI runs each on the whole site and fails on any error. There's no list of known failures to add a page to ([ADR 0014](adrs/0014-plain-docs-checks.md)).
 
 ## Deployment
 

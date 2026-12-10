@@ -331,37 +331,40 @@ const agentInstructionsSetUp = group('Set up an Instruction Hub', [
   ]),
 ]);
 
-const agentInstructionsDeploy = group('Deploy trace analysis', [
-  { label: 'Overview', slug: 'docs/governance/deploy-the-worker/plan-your-deployment' },
+const agentInstructionsDeploy = group('Deploy the PIG trace analyzer', [
+  { label: 'Overview', slug: 'docs/governance/deploy' },
+  group('Plan the deployment', [
+    { slug: 'docs/governance/deploy/compute-and-sizing' },
+    { slug: 'docs/governance/deploy/postgresql' },
+    { slug: 'docs/governance/deploy/object-storage' },
+    { slug: 'docs/governance/deploy/networking-and-identity' },
+    { slug: 'docs/governance/deploy/model-providers' },
+  ]),
   group('Install', [
-    { label: 'Kubernetes with Helm', slug: 'docs/governance/deploy-the-worker/deploy-the-analyzer-worker' },
-    { label: 'AWS with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-aws' },
-    { label: 'Azure with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-azure' },
-    { label: 'Google Cloud with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-gcp' },
+    { slug: 'docs/governance/deploy/install-with-helm' },
+    { slug: 'docs/governance/deploy/aws' },
+    { slug: 'docs/governance/deploy/azure' },
+    { slug: 'docs/governance/deploy/google-cloud' },
   ]),
-  group('Infrastructure', [
-    { label: 'Compute and sizing', slug: 'docs/governance/deploy-the-worker/compute-and-sizing' },
-    { label: 'PostgreSQL', slug: 'docs/governance/deploy-the-worker/postgresql' },
-    { label: 'Object storage', slug: 'docs/governance/deploy-the-worker/object-storage' },
-    { label: 'Networking and identity', slug: 'docs/governance/deploy-the-worker/networking-and-identity' },
-    { label: 'Model providers', slug: 'docs/governance/deploy-the-worker/model-providers' },
+  group('Operate the analyzer', [
+    { slug: 'docs/governance/deploy/verify' },
+    { slug: 'docs/governance/deploy/updates-and-recovery' },
+    { slug: 'docs/governance/deploy/observability' },
+    { slug: 'docs/governance/deploy/gitops' },
   ]),
-  group('Operate', [
-    { label: 'Verify your deployment', slug: 'docs/governance/deploy-the-worker/verify-your-deployment' },
-    { label: 'Updates and recovery', slug: 'docs/governance/deploy-the-worker/manage-updates-and-recovery' },
-    { label: 'Observability', slug: 'docs/governance/deploy-the-worker/observability' },
-    { label: 'GitOps ownership', slug: 'docs/governance/deploy-the-worker/gitops-ownership' },
-  ]),
-  group('Reference', [
-    { label: 'Deployment configuration', slug: 'docs/governance/deploy-the-worker/configuration-reference' },
-    { label: 'Manual Helm installation', slug: 'docs/governance/deploy-the-worker/manual-helm' },
-    { label: 'Manual Helm reference', slug: 'docs/governance/deploy-the-worker/manual-helm-reference' },
+  group('Look up deployment settings', [
+    { slug: 'docs/governance/deploy/configuration-reference' },
+    { slug: 'docs/governance/deploy/manual-helm' },
+    { slug: 'docs/governance/deploy/manual-helm-reference' },
   ]),
 ]);
 
-const agentInstructionsOperate = group('Operate PIG', [
-  { slug: 'docs/governance/findings-and-remediation/understand-findings' },
-  { slug: 'docs/governance/findings-and-remediation/remediate-findings' },
+// The ia-tree has one section, "Act on findings", inside the category of the
+// same name. It's flattened here so the nav doesn't repeat the label.
+const agentInstructionsFindings = group('Act on findings', [
+  { label: 'Overview', slug: 'docs/governance/findings' },
+  { slug: 'docs/governance/findings/understand' },
+  { slug: 'docs/governance/findings/remediate' },
 ]);
 
 const agentInstructionsChangelog: SidebarItem = { label: 'See what changed in PIG', link: '/changelog/pig' };
@@ -371,7 +374,7 @@ const agentInstructionsItems: SidebarItem[] = [
   agentInstructionsGetStarted,
   agentInstructionsSetUp,
   agentInstructionsDeploy,
-  agentInstructionsOperate,
+  agentInstructionsFindings,
   agentInstructionsChangelog,
 ];
 
