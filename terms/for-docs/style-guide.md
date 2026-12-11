@@ -11,6 +11,6 @@ related-terms:
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/reference/configuration-reference.mdx#style
-- src/content/docs/docs/for-docs/audit/vale-rules.mdx
+- src/content/docs/docs/for-docs/teach/configuration-reference.mdx#style
+- src/content/docs/docs/for-docs/teach/vale-rules.mdx
 ---

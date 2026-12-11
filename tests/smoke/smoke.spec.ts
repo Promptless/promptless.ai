@@ -137,6 +137,27 @@ test('/blog and /changelog are browsable canonical index pages', async () => {
   }
 });
 
+test('the changelog index and each product listing have a Markdown twin', async () => {
+  const index = await fetch(`${preview.baseUrl}/changelog.md`);
+  assert.equal(index.status, 200, '/changelog.md should exist.');
+  assert.match(index.headers.get('content-type') ?? '', /text\/markdown/);
+  const indexText = await index.text();
+  assert.match(indexText, /^# Changelog$/m);
+  assert.match(indexText, /\[Promptless for Docs changelog\]\(https:\/\/promptless\.ai\/changelog\/for-docs\.md\)/);
+  assert.match(indexText, /\[PIG changelog\]\(https:\/\/promptless\.ai\/changelog\/pig\.md\)/);
+
+  for (const [path, title, month] of [
+    ['/changelog/for-docs.md', 'Promptless for Docs changelog', '/changelog/for-docs/october-2026.md'],
+    ['/changelog/pig.md', 'PIG changelog', '/changelog/pig/october-2026.md'],
+  ]) {
+    const response = await fetch(`${preview.baseUrl}${path}`);
+    assert.equal(response.status, 200, `${path} should exist.`);
+    const text = await response.text();
+    assert.match(text, new RegExp(`^# ${title}$`, 'm'));
+    assert.ok(text.includes(`(https://promptless.ai${month})`), `${path} should list ${month}.`);
+  }
+});
+
 test('blog and changelog detail pages include top and bottom canonical back links', async () => {
   const blogResponse = await fetch(`${preview.baseUrl}/blog/technical/i-must-scream`);
   assert.equal(blogResponse.status, 200);
@@ -157,6 +178,12 @@ test('blog and changelog detail pages include top and bottom canonical back link
   assert.match(pigHtml, /href="\/changelog\/for-docs\/october-2026">Promptless for Docs changelog<\/a>/);
   const forDocsHtml = await (await fetch(`${preview.baseUrl}/changelog/for-docs/october-2026`)).text();
   assert.match(forDocsHtml, /href="\/changelog\/pig\/october-2026">PIG changelog<\/a>/);
+
+  // A PIG month names its changelog in the browser title, and keeps the month
+  // alone as its heading. The Promptless for Docs month keeps its title.
+  assert.match(pigHtml, /<title>October 2026: PIG changelog \| [^<]+<\/title>/);
+  assert.match(pigHtml, /<h1[^>]*>\s*October 2026\s*<\/h1>/);
+  assert.match(forDocsHtml, /<title>October 2026 \| [^<]+<\/title>/);
 });
 
 test('/customers lists the case studies, and each story shows its publication date, twin and card, with no figures date', async () => {
@@ -247,7 +274,7 @@ test('llms endpoints remain available', async () => {
   assert.match(llmsFullBody, /<SYSTEM>/i);
   assert.match(llmsFullBody, /Promptless/i);
   assert.match(llmsFullBody, /# Promptless overview/i);
-  assert.match(llmsFullBody, /# Promptless for Agent Instructions/i);
+  assert.match(llmsFullBody, /# Promptless Instruction Governance/i);
   assert.match(llmsFullBody, /\/docs\/for-docs\//i);
 
   const llmsSmall = await fetch(`${preview.baseUrl}/llms-small.txt`);
@@ -288,7 +315,7 @@ test('primary nav keeps canonical routes with free tools tab', async () => {
   assertLink(nav, '/pricing', 'Pricing');
   assert.match(nav, /<summary[^>]*aria-label="Docs: choose a documentation product"[^>]*>/i);
   assertLink(nav, '/docs/for-docs/start-here/welcome', 'Promptless for Docs');
-  assertLink(nav, '/docs/governance', 'Promptless for Agent Instructions');
+  assertLink(nav, '/docs/governance', 'Promptless Instruction Governance');
   assert.match(nav, /class="pl-docs-product-badge">New<\/span>/i);
   assertLink(nav, '/blog', 'Blog');
   assertLink(nav, '/changelog', 'Changelog');
@@ -383,11 +410,11 @@ test('each documentation product gets only its own active topic and product meta
   assert.match(governanceSwitcher, /pl-docs-product-switcher-eyebrow">Product<\/span>/i);
   assert.match(
     governanceSwitcher,
-    /pl-docs-product-switcher-label">\s*for Agent Instructions\s*<\/span>/i
+    /pl-docs-product-switcher-label">\s*Instruction Governance\s*<\/span>/i
   );
   assert.match(
     governanceSwitcher,
-    /pl-docs-product-switcher-option active[\s\S]*?<span>Promptless for Agent Instructions<\/span>/i
+    /pl-docs-product-switcher-option active[\s\S]*?<span>Promptless Instruction Governance<\/span>/i
   );
   assert.doesNotMatch(governanceSwitcher, /Documentation product|pl-docs-product-badge/i);
 
@@ -400,18 +427,18 @@ test('each documentation product gets only its own active topic and product meta
     governanceHtml,
     /href="\/docs\/for-docs\/start-here\/welcome\/" aria-current="page"/i
   );
-  assert.match(governanceHtml, /<h1[^>]*>Promptless for Agent Instructions<\/h1>/i);
+  assert.match(governanceHtml, /<h1[^>]*>Promptless Instruction Governance<\/h1>/i);
   assert.match(
     governanceHtml,
     /Promptless Instruction Governance \(PIG\)/i
   );
   assert.match(governanceHtml, /href="\/docs\/governance\/start-here\/how-it-works"/i);
   for (const journey of [
-    'get-started/set-up-your-instruction-hub',
-    'get-started/migrate-existing-instructions',
-    'deploy-the-worker/plan-your-deployment',
-    'deploy-the-worker/deploy-the-analyzer-worker',
-    'deploy-the-worker/manage-updates-and-recovery',
+    'hub/set-up',
+    'hub/migrate-instructions',
+    'deploy',
+    'deploy/install-with-helm',
+    'deploy/updates-and-recovery',
   ]) {
     assert.ok(governanceHtml.includes(`href="/docs/governance/${journey}"`));
   }
@@ -483,7 +510,7 @@ test('the frozen pre-split route inventory redirects once to successful canonica
   }
 
   for (const source of legacyRoutes.apiHtml) {
-    cases.push({ source, destination: `/docs/for-docs/api${source.slice('/api'.length)}` });
+    cases.push({ source, destination: `/docs/for-docs/automate/api${source.slice('/api'.length)}` });
   }
 
   const batches: Array<typeof cases> = [];
@@ -513,6 +540,49 @@ test('the frozen pre-split route inventory redirects once to successful canonica
       })
     );
   }
+});
+
+test('the old API reference base redirects once to the Automate base', async () => {
+  // The generated API reference moved from /docs/for-docs/api to
+  // /docs/for-docs/automate/api (ADR adrs/0012). Its operation pages come from
+  // the spec, so the old overview and every operation URL must still land.
+  const spec = readFileSync(path.join(REPO_ROOT, 'public', 'openapi', 'api-triggers.yaml'), 'utf8');
+  const operations = [...spec.matchAll(/operationId:\s*(\S+)/g)].map((match) => match[1].toLowerCase());
+  assert.ok(operations.length > 0, 'The API spec lists no operations.');
+  const routes = ['', ...operations.map((operation) => `/operations/${operation}`)];
+  const strip = (route: string) => route.replace(/(.)\/$/, '$1');
+
+  for (const route of routes) {
+    for (const source of [`/docs/for-docs/api${route}`, `/docs/for-docs/api${route}/`]) {
+      const response = await fetch(`${preview.baseUrl}${source}`, { redirect: 'manual' });
+      let location: string | undefined;
+      if (response.status >= 300 && response.status < 400) {
+        assert.ok([301, 308].includes(response.status), `${source} was not a permanent redirect.`);
+        location = new URL(response.headers.get('location') ?? '', preview.baseUrl).pathname;
+      } else {
+        assert.equal(response.status, 200, `${source} did not render a static redirect stub.`);
+        location = (await response.text()).match(/Redirecting to:\s*([^\s<"']+)/)?.[1];
+      }
+      assert.equal(strip(location ?? ''), `/docs/for-docs/automate/api${route}`, `${source} must redirect to the Automate base.`);
+      const canonical = await fetch(`${preview.baseUrl}${location}`, { redirect: 'manual' });
+      assert.equal(canonical.status, 200, `${location} must be a successful canonical destination.`);
+    }
+  }
+});
+
+test('a page whose file path differs from its URL serves its page, twin and card at the URL', async () => {
+  // The MCP tools reference keeps its file at reference/mcp-tools.mdx and its
+  // slug serves it at automate/mcp-tools (ADR adrs/0012).
+  for (const route of ['/docs/for-docs/automate/mcp-tools/', '/docs/for-docs/automate/mcp-tools.md']) {
+    const response = await fetch(`${preview.baseUrl}${route}`, { redirect: 'manual' });
+    assert.equal(response.status, 200, route);
+  }
+  const markdown = await (await fetch(`${preview.baseUrl}/docs/for-docs/automate/mcp-tools.md`)).text();
+  assert.match(markdown, /submit_documentation_task/, 'The .md twin must carry the tools page content.');
+  // A landing lives in index.mdx, so its URL and path differ too.
+  const landing = await (await fetch(`${preview.baseUrl}/docs/for-docs/automate.md`)).text();
+  assert.match(landing, /^# Automate with agents and the API/, 'A landing page\'s .md twin must carry its content.');
+  assert.ok(existsSync(path.join(REPO_ROOT, 'public', 'og', 'docs', 'for-docs', 'automate', 'mcp-tools.png')), 'The social card must exist at the URL path.');
 });
 
 test('every redirects.json source redirects once, with or without a trailing slash', async () => {
@@ -556,6 +626,25 @@ test('every redirects.json source redirects once, with or without a trailing sla
       })
     );
   }
+});
+
+test('the PIG dashboard link to the analyzer install page reaches it in one hop', async () => {
+  // The dashboard's analyzer registration view links this exact URL, with its
+  // trailing slash. Keep the redirect until the product link changes.
+  const source = '/docs/governance/deploy-the-worker/deploy-the-analyzer-worker/';
+  const destination = '/docs/governance/deploy/install-with-helm';
+  const response = await fetch(`${preview.baseUrl}${source}`, { redirect: 'manual' });
+  let location: string | undefined;
+  if (response.status >= 300 && response.status < 400) {
+    assert.ok([301, 308].includes(response.status), `${source} was not a permanent redirect.`);
+    location = new URL(response.headers.get('location') ?? '', preview.baseUrl).pathname;
+  } else {
+    assert.equal(response.status, 200, `${source} did not redirect.`);
+    location = (await response.text()).match(/Redirecting to:\s*([^\s<"']+)/)?.[1];
+  }
+  assert.equal(location, destination);
+  const target = await fetch(`${preview.baseUrl}${destination}`, { redirect: 'manual' });
+  assert.equal(target.status, 200);
 });
 
 test('/blog/all, /changelog/all, and moved changelog months remain compatibility redirects', async () => {
@@ -611,7 +700,7 @@ test('website routes are canonicalized to /, /meet, and /pricing', async () => {
 
   // Alias → canonical destination (see the `redirects` map in astro.config.mjs;
   // /api-reference points at the API reference, not the homepage).
-  const aliases: Record<string, string> = { '/use-cases': '/', '/faq': '/docs/for-docs/start-here', '/api-reference': '/docs/for-docs/api/' };
+  const aliases: Record<string, string> = { '/use-cases': '/', '/faq': '/docs/for-docs/start-here', '/api-reference': '/docs/for-docs/automate/api/' };
   for (const [alias, destination] of Object.entries(aliases)) {
     const aliasResponse = await fetch(`${preview.baseUrl}${alias}`, { redirect: 'manual' });
     if (aliasResponse.status >= 300 && aliasResponse.status < 400) {
@@ -1060,7 +1149,7 @@ test('docs markdown links are portable outside their source page', async () => {
   const body = await response.text();
   assert.match(body, /\[llms\.txt\]\(https:\/\/promptless\.ai\/llms\.txt\)/);
   assert.match(body, /\[GitHub pull requests\]\(https:\/\/promptless\.ai\/docs\/for-docs\/connect\/triggers\/github-pull-requests\)/);
-  assert.match(body, /https:\/\/promptless\.ai\/docs\/for-docs\/reference\/configuration-reference#provider-connection-and-trigger-availability/);
+  assert.match(body, /https:\/\/promptless\.ai\/docs\/for-docs\/teach\/configuration-reference#provider-connection-and-trigger-availability/);
   assert.doesNotMatch(body, /\]\(\//);
 });
 
@@ -1097,7 +1186,7 @@ test('website compatibility routes redirect to canonical destinations', async ()
     '/oss': '/docs/for-docs/start-here/open-source-quickstart',
     '/use-cases': '/',
     '/faq': '/docs/for-docs/start-here',
-    '/api-reference': '/docs/for-docs/api/',
+    '/api-reference': '/docs/for-docs/automate/api/',
     '/page': '/',
     '/wtd': '/',
     '/hn': '/',

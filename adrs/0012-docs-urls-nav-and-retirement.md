@@ -50,6 +50,16 @@ and a unit test can check the list against the pages on disk.
 - Protected URLs, the ones the product or its agents link to, keep their URL
   unless the rebase plan moves them. A protected URL that moves gets a one-hop
   redirect, and the product link goes to the product team to update.
+- A built page's file path under `src/content/docs/` matches its URL, with one
+  exception. The MCP tools reference serves at
+  `/docs/for-docs/automate/mcp-tools` through its frontmatter `slug`, but its
+  file stays at `src/content/docs/docs/for-docs/reference/mcp-tools.mdx`.
+  Promptless's refresh job writes the page's generated regions and commits
+  that exact path, so moving the file would break the job. The nav, the
+  redirect rules, the route manifest, the `.md` twin and the social card all
+  key on the slug, so they follow the URL. `tests/unit/docs-sidebar.spec.ts`
+  lists the exceptions and fails when another page's path and slug differ. To end the exception, move
+  the file in the same change as the refresh job's path.
 
 ### Redirects
 
@@ -90,7 +100,13 @@ and a unit test can check the list against the pages on disk.
   module, with the reason. The integration pages (ADR 0007) were the only
   ones until the rebase's Connect stage added them to the nav on 2026-12-05,
   so the list is empty.
+- Each product nav ends with a link to its changelog listing:
+  `/changelog/for-docs` and `/changelog/pig`. These two are the only `link`
+  entries, because the listings aren't docs pages. The target IA's changelog
+  overview pages under `/docs/for-docs/changelog` and `/docs/governance/changelog`
+  weren't added, because each would only link one listing.
 - `tests/unit/docs-sidebar.spec.ts` checks the nav against the pages on disk.
+  It rejects any `link` entry except the two changelog links.
   `tests/unit/redirects.spec.ts` checks the redirect rules.
 
 ### Retrieval indexes

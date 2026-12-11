@@ -43,7 +43,7 @@ Mandatory infrastructure — keep it wired:
 
 ## Capabilities
 
-- **API reference (`starlight-openapi`)** — `schema: ./public/openapi/api-triggers.yaml`, rendered under `/docs/for-docs/api/*` via the `starlightOpenAPI([...])` plugin, with `openAPISidebarGroups` passed to the Promptless for Docs topic in `src/lib/docs-sidebar.ts`. Register `starlightOpenAPI` before `starlightSignedIn` in `astro.config.mjs`, or the signed-in sidebar filter drops the API Reference group. Legacy `/api/*` routes redirect to this namespace.
+- **API reference (`starlight-openapi`)** — `schema: ./public/openapi/api-triggers.yaml`, rendered under `/docs/for-docs/automate/api/*` via the `starlightOpenAPI([...])` plugin, with `openAPISidebarGroups` passed to the Promptless for Docs topic in `src/lib/docs-sidebar.ts`. Register `starlightOpenAPI` before `starlightSignedIn` in `astro.config.mjs`, or the signed-in sidebar filter drops the API Reference group. Legacy `/api/*` routes redirect to this namespace.
 - **Navigation** — listed explicitly in `src/lib/docs-sidebar.ts` ([ADR 0012](adrs/0012-docs-urls-nav-and-retirement.md)), which `astro.config.mjs` passes to `starlight-sidebar-topics`. There are two product topics, Promptless for Docs and Promptless for Agent Instructions ([ADR 0002](adrs/0002-split-documentation-by-product.md)), selected through the shared product switcher. Each category is one block of `{ slug }` entries, so a category's nav change is one short diff. `tests/unit/docs-sidebar.spec.ts` fails when a visible docs page is missing from the nav or listed twice. Page frontmatter `sidebar.order` no longer orders the nav. Shared product labels, destinations, descriptions, icons, and badges live in `src/lib/docs-products.ts`. The old `buildSidebar()` → `src/lib/generated/sidebar.json` pipeline remains retired; `scripts/generate-manifest.ts` produces only `route-manifest.json` for the `.md` endpoints.
 - **Docs MCP server (`/mcp`)** — not wired, **deferred** (Manny, 2026-07-10; ADR 0004 §3). It was dropped from Phase 6 to be attempted later: adding the vendored `@starport/starlight-mcp` SSR plugin plus the `@astrojs/vercel` adapter to serve `/mcp` (read-only `search` + `get_page`), with Vercel as the verified target (the Cloudflare option is experimental and not used). Until then the site stays fully static with no SSR adapter.
 - **Build-time link validation (`starlight-links-validator`)** — not enabled yet. Phase 6b turns on the build-failing gate after the engine upgrade stabilizes and reconciles it with the non-blocking `check-broken-links` skill.
@@ -52,7 +52,8 @@ Mandatory infrastructure — keep it wired:
 
 ## Style
 
-- Prose is linted with the repo's Vale package (`vale/Promptless/`, see `AGENTS.md`) and the `check-broken-links` skill. Run `vale sync` once, then `vale` on changed prose before opening a PR; CI fails on any error.
+- Prose is linted with the repo's Vale package (`vale/Promptless/`, see `AGENTS.md`) and the `check-broken-links` skill. Run `vale sync` once, then `vale` on changed prose before opening a PR. CI runs Vale on every page in `src/content/docs` and `src/content/changelog` and fails on any error.
+- Page structure, frontmatter and terms are checked by manni (`manni.config.yaml`, see `AGENTS.md`): `npx manni lint structure`, `npx manni meta validate` and `npx manni term check`. CI runs each on the whole site and fails on any error. There's no list of known failures to add a page to ([ADR 0014](adrs/0014-plain-docs-checks.md)).
 
 ## Deployment
 

@@ -1,0 +1,514 @@
+---
+title: API triggers
+description: Request documentation updates from your CI/CD pipeline or any system that can make an HTTP request, using a Promptless API trigger.
+id: for-docs-connect-triggers-api
+slug: docs/for-docs/automate/api-triggers
+type: how-to
+action: develop
+tags:
+  - automate
+  - api
+keywords:
+  - API trigger
+  - POST /v1/triggers
+  - Promptless API key
+  - Idempotency-Key
+  - suggestions feed
+  - task status API
+  - CI/CD documentation updates
+language: en
+audiences:
+  - aud-engineer-owned-docs
+  - aud-enterprise-docs-team
+intent: create a Promptless API key and call the API to submit documentation tasks, poll suggestions, and follow task status from CI or other systems
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+concepts:
+  - api
+  - trigger
+  - suggestion
+related-pages:
+  - for-docs-connect-triggers-mcp
+  - for-docs-get-the-most-out-zapier-recipes
+  - for-docs-connect-triggers-jira-automation
+  - for-docs-reference-configuration-reference
+risks:
+  - privileged
+  - destructive
+  - irreversible
+sample-questions:
+  - How do I trigger a Promptless documentation update from a CI/CD pipeline?
+  - How do I make API trigger submissions safe to retry?
+  - How do I poll the Promptless API for merged or closed suggestions?
+  - Can I restore a revoked Promptless API key?
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+<Aside type="tip">
+  A coding agent that hands Promptless a documentation task connects over Model Context Protocol (MCP) instead, with no API key. See [Use Promptless from your coding agent or chat app](/docs/for-docs/automate/mcp).
+</Aside>
+
+An API trigger lets your CI/CD pipeline, automation tools, or any system that can make an HTTP request ask Promptless for a documentation update. Use it to:
+
+- Request documentation updates from a CI/CD pipeline, for example after a deployment.
+- Connect ticketing, project management, or internal tools to Promptless.
+- Build automations, such as [Zapier automations](/docs/for-docs/automate/zapier) or a [Jira Automation flow](/docs/for-docs/connect/triggers/jira-automation).
+- Poll for the suggestions and finished tasks Promptless produces, so another system can act on them.
+
+An API request runs through the same pipeline as every other trigger. Promptless checks your API key and request, routes the request to your configured doc collections, and works from your instructions and connected context sources. When the docs need an update, it creates suggestions that follow your [publishing policies](/docs/for-docs/review/release-timing#control-when-a-suggestion-publishes).
+
+To use it, create an API key, submit a task, poll the read endpoints, and follow a task's status and conversation. An API key suits server-to-server and CI callers.
+
+## Create an API key
+
+You don't add an API trigger on the Configuration page. API triggers are active whenever your organization has an API key. Each API key authorizes requests for your whole organization. Only members with the Admin role can create or revoke keys.
+
+<Steps>
+  1. Go to [**Settings > API Access**](https://app.gopromptless.ai/settings/api).
+
+  2. In the **Create API key** section, enter a **Name** that says what the key is for. A clear name tells your keys apart when you revoke one later.
+
+  3. Select **Create key**.
+
+  4. Copy the secret from the **Copy this key now** section as soon as it appears. Promptless shows it only once.
+</Steps>
+
+<Aside type="caution">
+  Store your API key securely. Promptless stores only a hash of the key for validation.
+</Aside>
+
+## Manage and rotate keys
+
+- An organization can hold many API keys at once. Each active key needs a distinct name within your organization.
+- Give each integration its own key, named for what uses it, such as a CI pipeline, a Zapier connection, or a script. You can then revoke or rotate one integration's key, after you retire the integration or after a leak, without touching the others.
+- A key your organization created before keys had names keeps working and appears in the list as `Default`.
+- The key list shows each key's **Name**, its `sk-pl-...` prefix in the **Key** column, and when it was **Created** and **Last used**.
+- Creating or revoking a key affects only that key. To revoke one, select **Revoke** on its row and confirm. Revoking is permanent, and a revoked key can't be restored, so move any caller still using it to another key first.
+
+To rotate a key without a break in service:
+
+<Steps>
+  1. Create a new key.
+
+  2. Move your integrations to the new key. Both keys work at the same time, so you can move callers one at a time.
+
+  3. Revoke the old key.
+</Steps>
+
+## Submit a task
+
+Submit a documentation task with `POST /v1/triggers`. For the full request and response schemas, status codes, and an interactive explorer, see [Submit an API trigger (v1)](/docs/for-docs/automate/api/operations/submitapitriggerv1/) in the [Promptless API reference](/docs/for-docs/automate/api/).
+
+### Base URL and versioning
+
+All requests use the base URL `https://api.gopromptless.ai`. The current API version is `/v1`. Use `POST /v1/triggers`. The unversioned `POST /triggers` path runs the same operation, for callers built before versioning.
+
+### Endpoint
+
+```http
+POST /v1/triggers
+```
+
+### Authentication
+
+Include your API key as a Bearer token in the `Authorization` header:
+
+```http
+Authorization: Bearer sk-pl-your-api-key
+```
+
+Every request needs this header, even when the tool that sends the request lists headers as optional. Without it, or with a key that's wrong or revoked, the API returns `401` with the error `authentication_failed`.
+
+The bearer token determines which organization receives the trigger, so the URL carries no organization ID.
+
+### Request format
+
+Send a JSON body with your documentation instructions:
+
+```json
+{
+  "instructions": "Update the getting started guide with the new authentication flow",
+  "context": {
+    "ticket_id": "ENG-123",
+    "requested_by": "deploy-bot"
+  }
+}
+```
+
+`instructions` is required: say which docs to update and what to change. `context` is optional metadata that appears in trigger history and reaches the task as extra context. When your organization has more than one doc collection, set the optional `doc_collection_id` to scope the request to one of them, using an `id` from [`GET /v1/doc-collections`](#doc-collections). Without it, Promptless decides which collections the request affects. For the full request schema, see [Submit a task](/docs/for-docs/automate/api/operations/submitapitriggerv1/).
+
+### Example request
+
+```bash
+curl -X POST "https://api.gopromptless.ai/v1/triggers" \
+  -H "Authorization: Bearer sk-pl-your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "instructions": "Document the new rate limiting feature added in v2.5",
+    "context": {
+      "release": "v2.5.0",
+      "jira_ticket": "DOC-456"
+    }
+  }'
+```
+
+### Response
+
+A successful request returns a `202 Accepted` response:
+
+```json
+{
+  "trigger_event_id": "550e8400-e29b-41d4-a716-446655440000",
+  "deduplicated": false
+}
+```
+
+`deduplicated` is `false` for a fresh submission. It is `true` only when an `Idempotency-Key` matched an earlier submission, described next.
+
+### Idempotent submissions
+
+Send an optional `Idempotency-Key` request header to make a submission safe to retry. The key is a string of up to 255 characters.
+
+- A fresh submission returns a new `trigger_event_id` and `"deduplicated": false`.
+- A repeat submission that reuses a key already accepted returns the **original** `trigger_event_id` and `"deduplicated": true`, without creating a second trigger event.
+- Keys are scoped to your organization. Two organizations can use the same key string without affecting each other.
+- A failed submission (any `4xx` or `5xx`) does not consume the key, so you can retry it with the same key.
+- `POST /triggers` and `POST /v1/triggers` share one idempotency scope, so a key used on one path is recognized on the other.
+
+Reuse a key only for retries of the *same* request. Reusing one key for two genuinely different requests silently discards the second and points its `trigger_event_id` at the first request's task. Derive the key deterministically from the request's content, for example a hash of `instructions` plus `context`. A genuine retry then reuses the same key, while two genuinely different requests get different keys.
+
+```bash
+curl -X POST "https://api.gopromptless.ai/v1/triggers" \
+  -H "Authorization: Bearer sk-pl-your-api-key" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: deploy-2026-08-20-v2.5.0" \
+  -d '{
+    "instructions": "Document the new rate limiting feature added in v2.5"
+  }'
+```
+
+A repeat with the same key returns the original `trigger_event_id` with `"deduplicated": true`.
+
+### Error responses
+
+Each operation in the [Promptless API reference](/docs/for-docs/automate/api/) lists the status codes and `error` values it returns.
+
+## Read suggestions, finished tasks, and account data
+
+The `/v1` API also exposes read endpoints for polling integrations. They cover a connection check, the list of your doc collections, a suggestion lifecycle feed, and a finished-task feed. All take the same bearer token and return JSON. Each returns `401` when the key is missing, invalid, or revoked, and `503` when the read store is temporarily unavailable.
+
+### Account
+
+```http
+GET /v1/account
+```
+
+Returns the organization tied to your API key. Use it to test a connection and label the account. `org_name` is `null` for an organization created before names were recorded. For the full schema, see the [Get account details reference](/docs/for-docs/automate/api/operations/getaccount/).
+
+```bash
+curl "https://api.gopromptless.ai/v1/account" \
+  -H "Authorization: Bearer sk-pl-your-api-key"
+```
+
+```json
+{
+  "org_id": "org_2b5f9c1e",
+  "org_name": "Acme, Inc."
+}
+```
+
+### Doc collections
+
+```http
+GET /v1/doc-collections
+```
+
+Lists the doc collections configured for your organization. Each entry carries its `id`, `name`, `platform`, and `default_branch`. The response is not paged. For the full schema, see the [List doc collections reference](/docs/for-docs/automate/api/operations/listdoccollections/).
+
+```bash
+curl "https://api.gopromptless.ai/v1/doc-collections" \
+  -H "Authorization: Bearer sk-pl-your-api-key"
+```
+
+```json
+{
+  "doc_collections": [
+    {
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "name": "acme/docs",
+      "platform": "github",
+      "default_branch": "main"
+    }
+  ]
+}
+```
+
+### Suggestions
+
+```http
+GET /v1/suggestions
+```
+
+Returns the suggestion lifecycle feed for your organization. That feed covers the suggestions Promptless has created, merged, and closed. For the full schema, see the [List suggestions reference](/docs/for-docs/automate/api/operations/listsuggestions/).
+
+```bash
+curl "https://api.gopromptless.ai/v1/suggestions?event=merged&limit=50" \
+  -H "Authorization: Bearer sk-pl-your-api-key"
+```
+
+```json
+{
+  "suggestions": [
+    {
+      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "title": "Document the new rate limiting feature",
+      "description": "Add a rate limiting section to the API guide.",
+      "status": "merged",
+      "trigger_event_id": "550e8400-e29b-41d4-a716-446655440000",
+      "url": "https://app.gopromptless.ai/suggestions/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "docs_pr_url": "https://github.com/acme/docs/pull/482",
+      "doc_collection_id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "doc_collection_name": "acme/docs",
+      "impacted_file_paths": ["docs/api/rate-limits.md"],
+      "impacted_file_count": 1,
+      "created_at": "2026-08-20T14:32:00Z",
+      "merged_at": "2026-08-21T09:15:00Z",
+      "closed_at": null,
+      "closed_without_merge": false,
+      "close_reason": null
+    }
+  ]
+}
+```
+
+For each field, see [List suggestions](/docs/for-docs/automate/api/operations/listsuggestions/). To tell suggestions that shipped from ones that were rejected, branch on `closed_without_merge`. `close_reason` is a supplementary label whose values can expand, so don't hard-code against it.
+
+#### Filtering
+
+Narrow the feed with optional query parameters, such as `event`, `status`, `query`, and `since`, and page through it with `limit` and `offset`. For each parameter, see [List suggestions](/docs/for-docs/automate/api/operations/listsuggestions/).
+
+A request that sends both `event` and `status` returns `400 invalid_filter`. Use `event` to poll a lifecycle feed and `status` to search by current state.
+
+#### Polling
+
+Results come back newest-first, ordered by the selected `event`'s timestamp in descending order. Build an incremental loop against that order:
+
+- Track the newest event timestamp you have seen, and pass it as `since` on the next poll. Because `since` is an inclusive lower limit, the next poll returns an event that committed a moment after your last one.
+- A row whose event timestamp equals `since` comes back again, so deduplicate results by `id`.
+- Omitting `since` returns from the start of the available history.
+- Page through a large result set with `limit` and `offset`. A response that returns fewer than `limit` suggestions means you have reached the end of the current set.
+- `event` accepts only one value per request and cannot be combined with `status`. The full lifecycle covers created, merged, and closed-without-merge. Track it by running a separate polling loop with its own `since` cursor for each `event` value.
+- Polling uses only `since`, `limit`, and `offset`, with no cursor token.
+
+A minimal incremental loop for one `event` value:
+
+```text
+# Run one loop per event value (created, merged, closed).
+since = null                       # omitted on the first poll -> full history
+seen  = set()                      # ids already handled, for dedup
+
+repeat on an interval:
+    offset = 0
+    newest = since
+    while true:
+        page = GET /v1/suggestions?event=merged&limit=100&offset=offset
+               (add "&since=<since>" when since is set)
+        for s in page.suggestions:          # newest-first
+            if s.id not in seen:
+                process(s)
+                seen.add(s.id)
+            newest = max(newest, s.merged_at)
+        if len(page.suggestions) < 100:     # fewer than limit -> end of set
+            break
+        offset = offset + 100
+    since = newest                          # inclusive lower bound for next poll
+```
+
+### Finished tasks
+
+```http
+GET /v1/triggers
+```
+
+Lists your organization's finished tasks, newest completion first, including tasks that made no documentation change. For the full schema, see the [List finished tasks reference](/docs/for-docs/automate/api/operations/listfinishedtasks/).
+
+Only finished tasks appear in this feed. A task still running has no outcome yet, so follow one in flight with [`GET /v1/triggers/{trigger_event_id}`](#read-task-status). The feed omits Promptless's internal re-runs. If Promptless reopens a finished task to rework it, the task appears again when it finishes, with a new `finished_at` and possibly a different `outcome`.
+
+```bash
+curl "https://api.gopromptless.ai/v1/triggers?source=api&limit=50" \
+  -H "Authorization: Bearer sk-pl-your-api-key"
+```
+
+```json
+{
+  "tasks": [
+    {
+      "trigger_event_id": "d3aa7c40-5ec4-48c6-8d10-81c2ee042690",
+      "source": "api",
+      "request": "API: Update the retry documentation",
+      "outcome": "no_change_needed",
+      "resolution": "The retry guide already documents the new backoff, so no change was needed.",
+      "submitted_at": "2026-08-24T10:00:00+00:00",
+      "finished_at": "2026-08-24T10:18:00+00:00"
+    }
+  ]
+}
+```
+
+For each field, see [List finished tasks](/docs/for-docs/automate/api/operations/listfinishedtasks/).
+
+#### Outcomes
+
+`outcome` says how the task ended, such as `suggestions_created`, `no_change_needed`, or `needs_input`. A `needs_input` task ended on a question you must answer, and a later answer starts a new task. For every value, see [List finished tasks](/docs/for-docs/automate/api/operations/listfinishedtasks/).
+
+`outcome` is `null` for tasks that finished before Promptless added the field. It's also `null` for tasks from sources other than the API, MCP, or the dashboard's New Task page. Promptless may add values later, so handle values your code doesn't recognize.
+
+This feed omits the suggestions a task produced. Each suggestion in the [Suggestions](#suggestions) feed carries `trigger_event_id`, so join the two feeds on that field.
+
+#### Filtering
+
+Narrow the feed with optional `since` and `source` query parameters, and page through it with `limit` and `offset`. For each parameter, see [List finished tasks](/docs/for-docs/automate/api/operations/listfinishedtasks/).
+
+An invalid `since` returns `400 invalid_since`.
+
+#### Polling
+
+Poll this feed the way you poll the [Suggestions](#suggestions) feed, ordered by when each task completed:
+
+- Results come back newest-completion-first, ordered by completion timestamp and then by `id`.
+- Track the newest `finished_at` you have seen and pass it as `since` on the next poll. Because `since` is an inclusive lower limit, a task that finishes a moment after your last poll comes back on the next one.
+- A task whose `finished_at` equals `since` comes back again. Deduplicate by `trigger_event_id` and `finished_at` together. A reopened task that finishes again keeps its `trigger_event_id` but carries a new `finished_at`, so deduplicating on the pair keeps its latest outcome instead of discarding it.
+- Page through a large result set with `limit` and `offset`. A response with fewer than `limit` tasks means you have reached the end of the current set.
+- A task finishing mid-poll moves rows to a higher offset, so a walk by `offset` returns it on a later page.
+
+## Follow a task and send it a message
+
+After you submit a task, follow its progress and continue the conversation on the same trigger event. Both operations use the same `Authorization: Bearer sk-pl-...` token. The conversation is available for tasks submitted over the API or MCP, for tasks created through MCP `request_changes`, and for New Tasks submitted from the dashboard.
+
+### Read task status
+
+```http
+GET /v1/triggers/{trigger_event_id}
+```
+
+Pass the `trigger_event_id` that `POST /v1/triggers` returned. The response holds the task's current state, the suggestions it produced, and its latest 100 conversation messages, oldest first. For each field, see [Get task status](/docs/for-docs/automate/api/operations/gettaskstatus/).
+
+To detect completion, branch on the `finished` boolean. The `status` string and `status_guidance` text can change, so don't parse them in code.
+
+The `suggestions` array is a lighter summary than the [Suggestions](#suggestions) feed. To track a suggestion's full lifecycle, including whether it merged or closed without merging, use the [Suggestions](#suggestions) feed and its `closed_without_merge` field.
+
+Reading status works for any task source. Promptless populates the `messages` array for tasks submitted over the API or MCP, for tasks created through MCP `request_changes`, and for New Tasks submitted from the dashboard. A task you submit over the API is eligible for a conversation. An empty `messages` array on your own API task means the task has no messages yet. Tasks from other sources, such as Slack or a GitHub pull request, carry no conversation, so their `messages` array is empty.
+
+```bash
+curl "https://api.gopromptless.ai/v1/triggers/550e8400-e29b-41d4-a716-446655440000" \
+  -H "Authorization: Bearer sk-pl-your-api-key"
+```
+
+```json
+{
+  "trigger_event_id": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "in_progress",
+  "finished": false,
+  "submitted_at": "2026-08-20T14:32:00Z",
+  "source": "api",
+  "request": "Document the new rate limiting feature added in v2.5",
+  "resolution": null,
+  "outcome": null,
+  "suggestions": [
+    {
+      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "title": "Document the new rate limiting feature",
+      "description": "Add a rate limiting section to the API guide.",
+      "status": "open",
+      "doc_collection_id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "docs_pr_url": "https://github.com/acme/docs/pull/482",
+      "branch_name": "promptless/document-rate-limits",
+      "labels": ["documentation"],
+      "assignees": ["0b6f1d2e-3c4a-4f5b-8e9d-7a6b5c4d3e2f"],
+      "assignee_names": ["Jane Doe"],
+      "created_at": "2026-08-20T14:35:00Z"
+    }
+  ],
+  "status_guidance": "Keep polling until finished is true.",
+  "messages": [
+    {
+      "id": "b1e2c3d4-5678-90ab-cdef-1234567890ab",
+      "trigger_event_id": "550e8400-e29b-41d4-a716-446655440000",
+      "sequence": 1,
+      "author": { "type": "customer", "name": "deploy-bot@acme.com" },
+      "created_at": "2026-08-20T14:32:05Z",
+      "message": "Document the new rate limiting feature added in v2.5",
+      "attachments": []
+    }
+  ]
+}
+```
+
+Poll this endpoint on an interval until `finished` is `true`. Back off and retry on a `503`. When you read the conversation, deduplicate messages by their stable `id` so a repeated poll does not reprocess one.
+
+For the full schema, see the [Get task status reference](/docs/for-docs/automate/api/operations/gettaskstatus/).
+
+### Send a task message
+
+```http
+POST /v1/triggers/{trigger_event_id}/messages
+```
+
+Promptless appends the message to the original task named by `trigger_event_id`. The reply stays on that task's conversation, and no new task is created.
+
+Send a JSON body with a `message` string, up to 20,000 characters after trimming.
+
+Send an optional `Idempotency-Key` request header, up to 255 characters, to retry safely. The same key with the same text returns the original stored message with `deduplicated` set to `true`. The same key with different text returns `409 idempotency_conflict`. The key is scoped to the task and your API key, so the same key value used on a different task is independent.
+
+A new message returns `201 Created` with the stored message and `deduplicated` set to `false`. An idempotent replay returns `200 OK` with the original message and `deduplicated` set to `true`.
+
+```bash
+curl -X POST "https://api.gopromptless.ai/v1/triggers/550e8400-e29b-41d4-a716-446655440000/messages" \
+  -H "Authorization: Bearer sk-pl-your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "message": "Also document the 429 rate-limit response for this endpoint."
+  }'
+```
+
+```json
+{
+  "message": {
+    "id": "c2f3d4e5-6789-01bc-def2-34567890abcd",
+    "trigger_event_id": "550e8400-e29b-41d4-a716-446655440000",
+    "sequence": 2,
+    "author": { "type": "customer", "name": "deploy-bot@acme.com" },
+    "created_at": "2026-08-20T14:40:00Z",
+    "message": "Also document the 429 rate-limit response for this endpoint."
+  },
+  "deduplicated": false
+}
+```
+
+For the full schema, see the [Send a task message reference](/docs/for-docs/automate/api/operations/sendtaskmessage/).
+
+### Task error responses
+
+A message sent to a finished task returns `409 task_finished`. To continue the work, submit a new task with `POST /v1/triggers`. For every status code and `error` value, see [Get task status](/docs/for-docs/automate/api/operations/gettaskstatus/) and [Send a task message](/docs/for-docs/automate/api/operations/sendtaskmessage/).
+
+## Find API tasks in the dashboard
+
+API-triggered events appear in your dashboard with an **API Task** pill. A task that reaches the API through a Promptless-built client carries that client's own pill. A task submitted through the Promptless Zapier app shows a **Zapier Task** pill. A task submitted from a coding agent or chat app over [MCP](/docs/for-docs/automate/mcp) shows an **MCP Task** pill.
+
+### Trigger history
+
+View all API triggers on the [Triggers page](https://app.gopromptless.ai/triggers). API triggers show the submitted instructions and any context you included in the request.
+
+### Suggestion history
+
+Set the **Trigger source** filter to "API" on the [Suggestions list](https://app.gopromptless.ai/suggestions) to see documentation suggestions that came from API requests.
+
+## See also
+
+- [Promptless API reference](/docs/for-docs/automate/api/), for full request and response schemas and an interactive explorer
+- [Use Promptless from your coding agent or chat app](/docs/for-docs/automate/mcp), to start and follow documentation tasks over MCP with no API key
+- [Trigger Promptless from Jira Automation](/docs/for-docs/connect/triggers/jira-automation), to call the API trigger from a Jira flow
+- [Build Zapier automations that keep your docs current](/docs/for-docs/automate/zapier), for Zaps built on the API trigger
+- [Control when a suggestion publishes](/docs/for-docs/review/release-timing#control-when-a-suggestion-publishes), to set the publishing policies API suggestions follow

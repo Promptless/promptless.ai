@@ -23,6 +23,6 @@ scope-note: >-
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/connect/triggers/mcp.mdx
-- src/content/docs/docs/for-docs/reference/mcp-server.mdx
+- src/content/docs/docs/for-docs/automate/mcp.mdx
+- src/content/docs/docs/for-docs/automate/mcp-server.mdx
 ---

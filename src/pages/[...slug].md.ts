@@ -149,6 +149,10 @@ function normalizeMdxForMarkdown(body: string): string {
 
 function contentPathFromRoute(route: RouteManifestEntry): string {
   if (route.contentType === 'docs') {
+    // The manifest records each page's source file. A docs page's URL doesn't
+    // always match its path: a landing lives in index.mdx, and the MCP tools
+    // reference keeps its file under reference/ (ADR adrs/0012).
+    if (route.sourcePath) return path.join(process.cwd(), route.sourcePath);
     return path.join(
       process.cwd(),
       'src',
@@ -259,7 +263,7 @@ export const GET: APIRoute = async ({ props, site }) => {
       'You may be looking for:',
       '',
       '- [Promptless for Docs](/docs/for-docs/start-here/welcome)',
-      '- [Promptless for Agent Instructions](/docs/governance)',
+      '- [Promptless Instruction Governance](/docs/governance)',
       '- [Blog](/blog)',
       '- [Changelog](/changelog)',
       '- [Full content index](/llms.txt)',

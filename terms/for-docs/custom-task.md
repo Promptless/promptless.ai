@@ -15,5 +15,5 @@ scope-note: Not a task. A task is one request. A custom task is a standing workf
 project-subsets:
 - Promptless for Docs
 sources:
-- src/content/docs/docs/for-docs/get-the-most-out/teach-promptless-a-custom-task.mdx
+- src/content/docs/docs/for-docs/teach/custom-tasks.mdx
 ---

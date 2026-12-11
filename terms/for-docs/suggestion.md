@@ -19,6 +19,7 @@ related-terms:
 - trigger event
 - assignee
 - publishing policy
+- Promptless Capture
 scope-note: >-
   A suggestion is the proposal and its review record. Call the place it's reviewed by the platform's own
   name: a docs PR on GitHub, a docs MR on GitLab, or the CCMS's own words for its draft and the action.

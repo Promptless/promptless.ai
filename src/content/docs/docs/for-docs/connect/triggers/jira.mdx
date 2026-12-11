@@ -60,9 +60,13 @@ An issue starts a session in one of these ways:
 | Assignment         | Assigning the issue to the account Promptless acts as.                                                    | An attached Atlassian service account.  |
 | Configured trigger | Creating an issue, adding a label, or changing an issue's status, when it matches a Jira trigger you add. | Atlassian connected and a Jira trigger. |
 
-The label, mention, and assignment paths are built in and need no YAML configuration. A configured trigger starts sessions whether or not a service account is attached.
+The label, mention, and assignment paths are built in and need no setup on the **Triggers** tab. A configured trigger starts sessions whether or not a service account is attached.
 
 Two related capabilities work differently. [Jira as a context source](/docs/for-docs/connect/context-sources/jira) lets Promptless read issues for background without acting on them or writing back. To have Promptless create a Jira issue, see [Create a Jira issue on request](/docs/for-docs/connect/integrations/atlassian#create-a-jira-issue-on-request).
+
+<Aside type="note" title="Self-hosted Promptless for Docs">
+  Self-hosted installations turn on Jira triggers differently. See [Turn on Jira triggers](/docs/for-docs/self-hosting/connect-context-sources#turn-on-jira-triggers).
+</Aside>
 
 ## Before you start
 
@@ -94,7 +98,7 @@ Labels whose first token is `promptless` are reserved for the built-in label pat
 
 What Promptless posts on the issue depends on how the session started. See [Reply on the issue](#reply-on-the-issue).
 
-The three built-in paths share one built-in trigger, `jira_mention`. To set publishing or notifications for them, target `jira_mention` in a policy rule. Each path has no key of its own.
+The three built-in paths share one built-in trigger. To set publishing or notifications for them, add a policy rule on the **Policies** tab. Set its **Trigger** to **@mention, assignment, or promptless label in Jira**. In YAML, the rule targets `jira_mention`. Each path has no key of its own.
 
 When one Jira update carries more than one built-in path, Promptless starts at most one session, for the highest-precedence path that applies:
 
@@ -110,15 +114,24 @@ What Promptless posts on the issue depends on how the session started:
 | Mentioning or assigning Promptless           | An acknowledgement, progress updates when there's something useful to share, and an answer, even when no documentation change is needed. An issue left without an answer is flagged for follow-up. |
 | A `promptless` label or a configured trigger | A comment with the result when the work produces a suggestion, or a blocker you can act on. Promptless posts no progress updates, and no comment when the work needs no documentation change.      |
 
-A result comment links the suggestion and the docs pull request (PR). Promptless also attaches the docs PR as a remote link, a linked reference on the Jira issue. Re-posting never adds a duplicate link. Your configured Slack or Teams notification and `escalation` channels receive their usual messages as well.
+A result comment links the suggestion and the docs pull request (PR). Promptless also attaches the docs PR as a remote link, a linked reference on the Jira issue. Re-posting never adds a duplicate link. Your configured Slack or Teams notification and escalation channels receive their usual messages as well.
+
+### Comment on or move other issues
+
+Your [Knowledge Base](/docs/for-docs/teach/agent-knowledge-base) or a request can ask Promptless for more Jira writes than the reply on the issue that started the session:
+
+- Comment on another issue, such as the issue that tracks the docs work.
+- Move an issue to another status, such as closing the tracking issue when its docs PR merges.
+
+To move an issue, name the transition or the status to reach. When no single transition reaches that status, or Jira requires a field value that nobody gave, Promptless reports the transitions or field values it found. You then name the one to use. Without a service account, each of these writes also needs explicit permission. See [Which account Promptless uses in Jira](#which-account-promptless-uses-in-jira).
 
 ### Which account Promptless uses in Jira
 
-With an [Atlassian service account](#attach-a-service-account-for-mentions-and-assignments) attached, Promptless reads issues and comments, adds remote links, and creates issues as the service account. If Atlassian refuses the service account, Promptless reports the failure and doesn't fall back to the person who connected Atlassian.
+With an [Atlassian service account](#attach-a-service-account-for-mentions-and-assignments) attached, Promptless reads issues and comments, adds remote links, creates issues, and changes issue status as the service account. If Atlassian refuses the service account, Promptless reports the failure and doesn't fall back to the person who connected Atlassian.
 
-Without a service account, Promptless reads Jira as the person who connected Atlassian. Its comments, remote links, and new issues would appear under that person's name. Promptless makes each of those writes only when your [Knowledge Base](/docs/for-docs/get-the-most-out/agent-knowledge-base) or the current request explicitly permits that action:
+Without a service account, Promptless reads Jira as the person who connected Atlassian. Its comments, remote links, new issues, and status changes would appear under that person's name. Each comment opens with `From Promptless agent:` so readers can tell Promptless wrote it. Promptless makes each of those writes only when your [Knowledge Base](/docs/for-docs/teach/agent-knowledge-base) or the current request explicitly permits that action:
 
-- Permission covers only the action and scope it names. A Knowledge Base note that says Promptless may comment on `DOCS` issues permits comments there, not remote links or new issues.
+- Permission covers only the action and scope it names. A Knowledge Base note that says Promptless may comment on `DOCS` issues permits comments there, not remote links, new issues, or status changes.
 - Permission given in one request applies to that request only.
 - A configured trigger, a notification setting, or a request for documentation work doesn't grant permission.
 
@@ -129,33 +142,51 @@ Without permission for these extra actions, Promptless still does the documentat
 Add a configured Jira trigger to start sessions when an issue is created, gets a label, or changes status in the projects you choose.
 
 <Steps>
-  1. On the [Configuration page](https://app.gopromptless.ai/configuration), select **YAML**.
+  1. On the [Configuration page](https://app.gopromptless.ai/configuration), open the **Triggers** tab.
 
-  2. In the `triggers` section, add one or more Jira triggers. Each `trigger_type` names the moment it activates on:
+  2. Select **Add an automatic or scheduled trigger**.
 
-     ```yaml
-     triggers:
-       jira-new-docs-issue:
-         trigger_type: jira_new_issue
-         match:
-           - project_key: [DOCS]
-       jira-needs-docs-label:
-         trigger_type: jira_label_added
-         match:
-           - new_label: [needs-docs]
-       jira-ready-for-docs:
-         trigger_type: jira_status_change
-         match:
-           - is_done: true
-           - new_status: ["In Review", "Pull Request"]
-     ```
+  3. Under **Tasks & tickets**, select the moment the trigger activates on: **A new Jira issue**, **A Jira label**, or **A Jira status**.
 
-  3. Select **Save**.
+  4. Fill in the fields for that trigger type, as the table after these steps describes.
+
+  5. **Optional:** Under **Anything Promptless should always do for these issues?**, enter [standing instructions](#instructions-and-output).
+
+  6. Select **Add trigger**.
 </Steps>
 
-You can also add these triggers on the **Triggers** tab. Under **Tasks & tickets**, select **A new Jira issue**, **A Jira label**, or **A Jira status**.
+| Trigger type         | Fields                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A new Jira issue** | **Which projects?** **(Required)**                                                                                                                      |
+| **A Jira label**     | **Which labels?** **(Required)** and **Which projects?** **(Optional)**                                                                                 |
+| **A Jira status**    | At least one of **Which statuses?**, **Any status Jira counts as done**, or **Which projects?**. See [Matching done statuses](#matching-done-statuses). |
 
-The trigger map keys, such as `jira-new-docs-issue`, are yours to name. The `trigger_type` values, such as `jira_new_issue`, are fixed type identifiers. See the [Configuration Reference](/docs/for-docs/reference/configuration-reference#triggers) for the full schema.
+When Promptless can list your Jira projects, **Which projects?** offers them by name and fills in each project's key. Otherwise, enter the key, the prefix on the project's issue IDs, such as `DOCS` for `DOCS-12`.
+
+Policy rules refer to a trigger by its reference name, shown on the trigger beside **Policies refer to this as**. To change it, select **Rename**.
+
+### Set Jira triggers in YAML
+
+To manage triggers as configuration, select **YAML** on the Configuration page and add Jira triggers to the `triggers` section. Each `trigger_type` names the moment it activates on, and each rule on the **Triggers** tab is one `match` clause. The sections that follow refer to these example triggers:
+
+```yaml
+triggers:
+  jira-new-docs-issue:
+    trigger_type: jira_new_issue
+    match:
+      - project_key: [DOCS]
+  jira-needs-docs-label:
+    trigger_type: jira_label_added
+    match:
+      - new_label: [needs-docs]
+  jira-ready-for-docs:
+    trigger_type: jira_status_change
+    match:
+      - is_done: true
+      - new_status: ["In Review", "Pull Request"]
+```
+
+The trigger map keys, such as `jira-new-docs-issue`, are the reference names, and they're yours to name. The `trigger_type` values, such as `jira_new_issue`, are fixed type identifiers. **Which projects?** is `project_key`, **Which labels?** is `new_label`, **Which statuses?** is `new_status`, and **Any status Jira counts as done** is `is_done: true`. See the [configuration file reference](/docs/for-docs/teach/configuration-reference#triggers) for the full schema.
 
 ### How a configured trigger activates
 
@@ -163,31 +194,33 @@ Each trigger type names the edge an issue crosses: the issue being created, a la
 
 Creating an issue crosses every edge at once, because the issue arrives with its labels and its status. A new `DOCS` issue filed with `needs-docs` matches both `jira-new-docs-issue` and `jira-needs-docs-label`, and Promptless starts one session tagged with both keys.
 
-Within one `match` clause (each `-` item), the fields are ANDed. Separate clauses are ORed. So `jira-ready-for-docs` above activates when an issue reaches any done status, and separately when it reaches `In Review` or `Pull Request`. All Jira fields match case-insensitively.
+Within one rule, an issue must match every field you set. To match on a different combination, select **Add another rule** on the trigger. Promptless runs when any rule matches. So `jira-ready-for-docs` above activates when an issue reaches any done status, and separately when it reaches `In Review` or `Pull Request`. All Jira fields match case-insensitively.
 
-Multi-value matches compare each value on its own. A second listed label activates the trigger even when the issue already holds the first, and a move between two listed statuses activates it again.
+Fields with several values compare each value on its own. A second listed label activates the trigger even when the issue already holds the first, and a move between two listed statuses activates it again.
 
 ### Scoping to projects
 
-`project_key` is required on `jira_new_issue`, which would otherwise activate on every issue created anywhere in the site. It's optional on the other types. Set it unless you mean the whole site: as written, `jira-needs-docs-label` above matches a `needs-docs` label in any project. A `jira_status_change` clause can hold `project_key` alone, which matches any status change within those projects.
+**Which projects?** is required on **A new Jira issue**, which would otherwise activate on every issue created anywhere in the site. It's optional on the other types. Set it unless you mean the whole site: as written, `jira-needs-docs-label` above matches a `needs-docs` label in any project. **A Jira status** can set **Which projects?** alone, which matches any status change within those projects.
 
 ### Labels
 
-A `new_label` that lists a label whose first token is `promptless` never matches, because the built-in label path claims those labels first. Name the label something else, such as `needs-docs`. A label that only contains the word, such as `docs-promptless` or `not-promptless`, isn't reserved.
+A label under **Which labels?** whose first token is `promptless` never matches, because the built-in label path claims those labels first. Name the label something else, such as `needs-docs`. A label that only contains the word, such as `docs-promptless` or `not-promptless`, isn't reserved.
 
 ### Matching done statuses
 
-`new_status` names statuses one by one. Status names differ by project, anyone can rename them, and a done status added later isn't covered. `is_done: true` matches Jira's done status category, which stays stable across projects and renames, so one clause covers every done status your site has.
+**Which statuses?** names statuses one by one. Status names differ by project, anyone can rename them, and a done status added later isn't covered. **Any status Jira counts as done** matches Jira's done status category, which stays stable across projects and renames. One rule then covers every done status your site has.
 
-`is_done` accepts only `true`. To act on statuses outside the done category, name them with `new_status`.
+To act on statuses outside the done category, name them under **Which statuses?**. In YAML, `is_done` accepts only `true`.
 
 <Aside type="note">
-  An issue moved between two done statuses, such as `Shipped` to `Closed`, activates an `is_done: true` trigger again. The move is a second status change into a done status, so it crosses the trigger's edge a second time.
+  With **Any status Jira counts as done** on, an issue moved between two done statuses activates the trigger again. An example is a move from `Shipped` to `Closed`. The move is a second status change into a done status, so it crosses the trigger's edge a second time.
 </Aside>
 
 ### Instructions and output
 
-`instructions` is optional on all three Jira trigger types. It holds standing work that Promptless runs each time the trigger activates. Use it to give a label a standing job: apply the label, and Promptless runs those instructions against the issue. Omit `instructions` to work from the issue alone. A blank value is invalid.
+**Anything Promptless should always do for these issues?** is optional on all three Jira trigger types. It holds standing work that Promptless runs each time the trigger activates. Use it to give a label a standing job: apply the label, and Promptless runs those instructions against the issue. Leave it empty to work from the issue alone.
+
+In YAML, the field is `instructions`. Omit it to work from the issue alone, because a blank value is invalid:
 
 ```yaml
 triggers:
@@ -199,7 +232,7 @@ triggers:
         project_key: [DOCS]
 ```
 
-A Jira trigger's output goes wherever the run's `escalation` and publishing settings send it. That's a docs suggestion and PR, plus the usual Slack or Teams notification. Promptless also comments on the issue when the run produces a suggestion or hits a blocker you can act on. A run with no documentation change posts nothing on the issue. See [Reply on the issue](#reply-on-the-issue).
+A Jira trigger's output goes wherever the run's escalation and publishing policies send it. That's a docs suggestion and PR, plus the usual Slack or Teams notification. Promptless also comments on the issue when the run produces a suggestion or hits a blocker you can act on. A run with no documentation change posts nothing on the issue. See [Reply on the issue](#reply-on-the-issue).
 
 ## Attach a service account for mentions and assignments
 
@@ -234,4 +267,4 @@ Separately, an engineer @mentions the service account on `DOCS-204` to ask for a
 - [Jira Automation trigger](/docs/for-docs/connect/triggers/jira-automation), to start Promptless on a Jira condition these triggers don't cover
 - [Atlassian integration](/docs/for-docs/connect/integrations/atlassian), for OAuth scopes and the service account
 - [Jira context source](/docs/for-docs/connect/context-sources/jira), to let Promptless read issues for background
-- [Configuration Reference](/docs/for-docs/reference/configuration-reference#triggers), for every trigger and policy field
+- [Configuration file reference (promptless.yaml)](/docs/for-docs/teach/configuration-reference#triggers), for every trigger and policy field

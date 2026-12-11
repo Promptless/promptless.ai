@@ -19,5 +19,5 @@ scope-note: >-
 project-subsets:
 - both
 sources:
-- src/content/docs/docs/governance/deploy-the-worker/model-providers.mdx
+- src/content/docs/docs/governance/deploy/model-providers.mdx
 ---

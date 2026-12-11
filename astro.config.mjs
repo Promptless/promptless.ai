@@ -143,7 +143,7 @@ export default defineConfig({
         // runs, so the other order loses the whole group.
         starlightOpenAPI([
           {
-            base: 'docs/for-docs/api',
+            base: 'docs/for-docs/automate/api',
             schema: './public/openapi/api-triggers.yaml',
             sidebar: { label: 'API Reference', collapsed: true },
           },
@@ -157,15 +157,15 @@ export default defineConfig({
             en: [
               { title: 'Quickstart', url: '/docs/for-docs/start-here/quickstart/', description: 'Connect your first integrations and start updating docs.' },
               { title: 'Set up Slack', url: '/docs/for-docs/connect/integrations/slack/', description: 'Connect Slack so conversations can become documentation updates.' },
-              { title: 'Configuration reference', url: '/docs/for-docs/reference/configuration-reference/', description: 'Understand the settings in promptless.yaml.' },
-              { title: 'Promptless for Agent Instructions', url: '/docs/governance/', description: 'Keep the instructions your coding agents use up to date.' },
+              { title: 'Configuration reference', url: '/docs/for-docs/teach/configuration-reference/', description: 'Understand the settings in promptless.yaml.' },
+              { title: 'Promptless Instruction Governance', url: '/docs/governance/', description: 'Keep the instructions your coding agents use up to date.' },
             ],
           },
           ranking: {
             fields: { title: 4, description: 3, heading: 2, body: 1 },
             contentTypes: { docs: 1.15, api: 1.15, blog: 1, marketing: 1 },
           },
-          apiPaths: ['/docs/for-docs/api'],
+          apiPaths: ['/docs/for-docs/automate/api'],
           docsPaths: ['/docs'],
           exclude: [...hiddenSitemapPaths, ...signedInPaths, '/docs/internal/*'],
         }),
