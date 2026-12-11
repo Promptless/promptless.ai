@@ -44,6 +44,7 @@ src/
 +-- data/mcp/           # catalog.json: exported MCP tool, skill, and resource definitions
 +-- lib/                # Shared utilities (route manifest, content ordering)
 |   +-- docs-sidebar.ts # The docs nav, listed explicitly by product and category (ADR adrs/0012)
+|   +-- docs-sidebar-icons.ts # Icon for each top-level docs nav entry, keyed by nav label
 |   +-- static-redirects.mjs # Short-link and dynamic redirects; redirects.json holds the rest
 |   +-- retired-routes.ts # Retired docs URLs that redirect to the docs home page (middleware.ts)
 |   +-- agent-score/    # Agent Score API contract types, metadata, slug rules, report/OG builders, fixtures
