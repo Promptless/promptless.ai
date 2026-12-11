@@ -13,6 +13,8 @@
 
 import routeManifest from '../generated/route-manifest.json' with { type: 'json' };
 import type { RouteManifestEntry } from '../route-manifest';
+import { changelogProductOfRoute } from '../changelog-products';
+import { CUSTOMERS_PAGE } from '../customer-stories';
 
 export interface OgPage {
   /**
@@ -33,6 +35,7 @@ const EYEBROW: Record<string, string> = {
   docs: 'Documentation',
   blog: 'Blog',
   changelog: 'Changelog',
+  customers: 'Case study',
 };
 
 /** Normalize a site path so map lookups are stable: no trailing slash, root stays "/". */
@@ -48,8 +51,8 @@ function routePathToSlug(routePath: string): string {
 }
 
 // Standalone marketing / site pages. These render through StarlightPage but are
-// not in the content-driven route manifest (which covers docs/blog/changelog
-// only), so they are listed explicitly here. Titles/descriptions mirror what
+// not in the content-driven route manifest (which covers docs, blog, changelog
+// and customer stories only), so they are listed explicitly here. Titles/descriptions mirror what
 // each page passes to StarlightPage today.
 const STANDALONE_PAGES: Array<{ routePath: string; title: string; description?: string }> = [
   {
@@ -71,6 +74,11 @@ const STANDALONE_PAGES: Array<{ routePath: string; title: string; description?: 
     routePath: '/agent-score',
     title: 'Agent Score: how well can AI agents read your docs?',
     description: 'Free, open methodology. 28 afdocs checks, a 0 to 100 score, fixes, and history for any docs site.',
+  },
+  {
+    routePath: '/customers',
+    title: CUSTOMERS_PAGE.title,
+    description: CUSTOMERS_PAGE.description,
   },
 ];
 
@@ -99,7 +107,9 @@ function buildPages(): OgPage[] {
   // Blog posts with an explicit socialImage already have a hand-authored card.
   for (const entry of routeManifest as RouteManifestEntry[]) {
     if (entry.hidden || entry.socialImage) continue;
-    add(entry.routePath, entry.title, entry.description, EYEBROW[entry.contentType]);
+    const eyebrow =
+      entry.contentType === 'changelog' ? changelogProductOfRoute(entry.routePath).title : EYEBROW[entry.contentType];
+    add(entry.routePath, entry.title, entry.description, eyebrow);
   }
 
   return entries;
