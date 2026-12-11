@@ -184,6 +184,6 @@ test('the production docs tree indexes both product namespaces', () => {
   const paths = new Set(entries.map((entry) => entry.path));
 
   assert(paths.has('/docs/for-docs/start-here/welcome/'));
-  assert(paths.has('/docs/for-docs/api/') === false, 'OpenAPI pages are injected separately.');
+  assert(paths.has('/docs/for-docs/automate/api/') === false, 'OpenAPI pages are injected separately.');
   assert(paths.has('/docs/governance/'));
 });

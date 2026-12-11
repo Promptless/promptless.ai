@@ -8,7 +8,6 @@ export const prerender = true;
 const NOTE = 'The site index is at https://promptless.ai/llms.txt. Append `.md` to any page URL (or send `Accept: text/markdown`) to get its markdown twin.';
 
 const CATEGORY_LABELS: Record<string, string> = {
-  'customer-stories': 'Customer stories',
   'product-updates': 'Product updates',
   newsletter: 'Newsletter',
   technical: 'Technical',
@@ -29,7 +28,7 @@ export const GET: APIRoute = async ({ site }) => {
     {
       title: 'Promptless blog',
       blurb:
-        'Every post on the Promptless blog with its markdown twin: product updates, technical writing, and customer stories.',
+        'Every post on the Promptless blog with its markdown twin: product updates and technical writing. Case studies are at https://promptless.ai/customers.md.',
       note: NOTE,
       sections,
     },

@@ -27,12 +27,45 @@ collections:
       # its entry.
       - file: ./docs.metadata.yaml
         join: id
+  # --- Term base ---------------------------------------------------------
+  # One page per term (`type: term`), read by `manni term`. for-docs/ and
+  # governance/ render into the glossaries, topics/ holds page subjects and
+  # vendor terms that are checked but never rendered (ADR 0013).
+  - name: terms
+    paths:
+      - "terms/**/*.md"
+  # --- End of term base --------------------------------------------------
+  # Customer case studies at /customers/<slug>, judged by
+  # promptless:case-study:1.0 (see meta.overrides), which dates the figures.
+  # They read like blog posts, so the case-study template requires no
+  # sections and Vale and the description check skip them (Manny Silva,
+  # 2026-12-07). The page-types check (meta.checks) allows only
+  # `type: case-study` here.
+  - name: customers
+    paths:
+      - "src/content/customers/*.mdx"
+    url: https://promptless.ai/customers/
+  # Changelogs: one collection per product, monthly pages at
+  # /changelog/<product>/<month>, judged by promptless:changelog:1.0 (see
+  # meta.overrides).
+  - name: changelog-for-docs
+    paths:
+      - "src/content/changelog/for-docs/*.mdx"
+    url: https://promptless.ai/changelog/for-docs/
+  - name: changelog-pig
+    paths:
+      - "src/content/changelog/pig/*.mdx"
+    url: https://promptless.ai/changelog/pig/
 
 meta:
   # Judge pages by exactly this set, in order, rather than manni's built-in
   # default set (which adds google:okf, passo-uno:seven-action, and the
   # evals, graph, and citations vocabularies).
   defaults: false
+  # Local schemas, each named by its $id: promptless:changelog:1.0 and
+  # promptless:case-study:1.0.
+  register:
+    - ./schemas/meta
   schemas:
     # 1. Starlight's frontmatter contract, built into manni. Requires `title`
     #    and checks the form of every other Starlight field that is present.
@@ -63,6 +96,135 @@ meta:
     #    default) or `signed-in`. Astro's docs schema rejects other values at
     #    build time too (src/content.config.ts).
     - ./schemas/access.schema.json
+    # 5. The Seven-Action `action` values (appraise, develop, explore,
+    #    practice, remember, troubleshoot, understand).
+    - passo-uno:seven-action:1.0
+  # Per-collection schema sets. An override replaces the set above for the
+  # collection it names.
+  overrides:
+    # Term pages follow manni's terminology vocabulary, not the docs schemas.
+    - collection: terms
+      schemas:
+        - manni:terminology:1.2.0
+        - manni:terminology-strict:1.2.0
+    # Changelog months aren't Starlight docs pages. promptless:changelog:1.0
+    # requires `type: changelog` and a one-sentence `description`. The
+    # 160-character limit on docs page descriptions doesn't apply to them.
+    # Astro's changelog schema (src/content.config.ts) checks the other fields.
+    - collection: changelog-for-docs
+      schemas:
+        - promptless:changelog:1.0
+    - collection: changelog-pig
+      schemas:
+        - promptless:changelog:1.0
+    # Case studies aren't Starlight docs pages. promptless:case-study:1.0
+    # requires the customer and the publication date, and claims carry no
+    # dates. Astro's customers schema (src/content.config.ts) checks the card
+    # fields.
+    - collection: customers
+      schemas:
+        - promptless:case-study:1.0
+
+  # Corpus checks: SQL over every page's metadata (`manni meta query`), run
+  # by `manni meta validate`. Each row a query returns is a finding on the
+  # page in its `path` column, and any finding fails validation. They hold
+  # the rules no schema here states (ADR 0014). Try one alone with
+  # `npx manni meta query --check "<its query>"`.
+  checks:
+    # Every page has a type its collection allows: how-to, concept,
+    # reference, landing or troubleshooting on a docs page, changelog on a
+    # changelog month, case-study on a customer story, term on a term page.
+    # Each allowed type routes to one structure template (lint: below), and
+    # `manni lint structure` already fails a type that no template serves.
+    # This check also stops the types only manni's built-in templates serve,
+    # such as tutorial.
+    - name: page-types
+      query: |
+        SELECT _path AS path, lineFor(_path, 'type') AS line, 'type' AS key,
+          'type is "' || coalesce(type, '') || '". Use one of: ' || allowed || '.' AS message
+        FROM (
+          SELECT _path, type, 'how-to, concept, reference, landing, troubleshooting' AS allowed,
+            type IN ('how-to', 'concept', 'reference', 'landing', 'troubleshooting') AS ok
+          FROM site
+          UNION ALL SELECT _path, type, 'changelog', type = 'changelog' FROM "changelog-for-docs"
+          UNION ALL SELECT _path, type, 'changelog', type = 'changelog' FROM "changelog-pig"
+          UNION ALL SELECT _path, type, 'case-study', type = 'case-study' FROM customers
+          UNION ALL SELECT _path, type, 'term', type = 'term' FROM terms
+        )
+        WHERE ok IS NOT 1
+    # A page that lint.overrides routes to a path variant carries the
+    # variant's base type. An override outranks the page's own `type`, so
+    # without this a concept saved in the integrations folder would be linted
+    # as a how-to and nobody would notice. The paths repeat the
+    # lint.overrides globs below: change both together. (SQLite's GLOB `*`
+    # also matches `/`, so each folder glob leaves out subfolders.) The
+    # changelog-legacy months need no row: page-types already holds every
+    # changelog month to `type: changelog`.
+    - name: variant-types
+      query: |
+        SELECT _path AS path, lineFor(_path, 'type') AS line, 'type' AS key,
+          'lint.overrides lints this page with a ' || want || ' variant template by its path, so its type must be ' || want || ', not "' || coalesce(type, '') || '".' AS message
+        FROM (
+          SELECT _path, type, CASE
+            WHEN _path IN (
+                'src/content/docs/docs/for-docs/start-here/quickstart.mdx',
+                'src/content/docs/docs/for-docs/start-here/open-source-quickstart.mdx',
+                'src/content/docs/docs/governance/hub/set-up.mdx')
+              OR (_path GLOB 'src/content/docs/docs/for-docs/connect/integrations/*.mdx'
+                AND _path NOT GLOB 'src/content/docs/docs/for-docs/connect/integrations/*/*')
+              OR (_path GLOB 'src/content/docs/docs/for-docs/connect/context-sources/*.mdx'
+                AND _path NOT GLOB 'src/content/docs/docs/for-docs/connect/context-sources/*/*')
+              THEN 'how-to'
+            WHEN (_path GLOB 'src/content/docs/docs/for-docs/start-here/security/*.mdx'
+                AND _path NOT GLOB 'src/content/docs/docs/for-docs/start-here/security/*/*'
+                AND _path NOT IN (
+                  'src/content/docs/docs/for-docs/start-here/security/single-sign-on.mdx',
+                  'src/content/docs/docs/for-docs/start-here/security/source-control-access.mdx'))
+              OR _path = 'src/content/docs/docs/governance/start-here/trust-and-data-model.mdx'
+              THEN 'reference'
+            WHEN _path IN (
+                'src/content/docs/docs/for-docs/start-here/run-a-pilot.mdx',
+                'src/content/docs/docs/for-docs/start-here/supported-platforms.mdx',
+                'src/content/docs/docs/for-docs/start-here/why-promptless.mdx',
+                'src/content/docs/docs/for-docs/start-here/plans-and-page-counts.mdx',
+                'src/content/docs/docs/for-docs/improve/choose-a-platform.mdx',
+                'src/content/docs/docs/for-docs/starport/whats-included.mdx',
+                'src/content/docs/docs/for-docs/self-hosting/overview.mdx')
+              THEN 'concept'
+          END AS want
+          FROM site
+        )
+        WHERE want IS NOT NULL AND type IS NOT want
+    # Style rule B4.1: a description is one sentence that doesn't repeat the
+    # title, and on a docs page it's 160 characters or fewer. Changelog
+    # months keep one plain sentence with no length limit. Case studies are
+    # held to their own schema (promptless:case-study:1.0), not this rule. A sentence ends
+    # at `.`, `?` or `!` followed by a space or the end of the text, so an
+    # abbreviation such as "e.g." counts as a sentence end: reword it.
+    - name: description
+      query: |
+        WITH p AS (
+          SELECT _path, trim(title) AS t,
+            trim(replace(replace(replace(description, char(13), ' '), char(10), ' '), char(9), ' ')) AS d
+          FROM docs
+          WHERE (_path GLOB 'src/content/docs/*' OR _path GLOB 'src/content/changelog/*')
+            AND typeof(description) = 'text' AND trim(description) <> ''
+        )
+        SELECT _path AS path, lineFor(_path, 'description') AS line, 'description' AS key,
+          'The description is ' || length(d) || ' characters. Keep it to 160 or fewer.' AS message
+        FROM p WHERE _path GLOB 'src/content/docs/*' AND length(d) > 160
+        UNION ALL
+        SELECT _path, lineFor(_path, 'description'), 'description',
+          'The description is more than one sentence. Keep it to one.'
+        FROM p
+        WHERE (length(d) - length(replace(d, '. ', ''))) / 2
+          + (length(d) - length(replace(d, '? ', ''))) / 2
+          + (length(d) - length(replace(d, '! ', ''))) / 2
+          + (substr(d, -1) IN ('.', '?', '!')) > 1
+        UNION ALL
+        SELECT _path, lineFor(_path, 'description'), 'description',
+          'The description repeats the title. Say what the page covers instead.'
+        FROM p WHERE lower(rtrim(d, '.')) = lower(t)
 
   # Stewardship fields stamped from evidence instead of typed by hand, so they
   # cannot go stale quietly: `validate` fails when a stamp disagrees with git
@@ -76,22 +238,83 @@ meta:
     sources: [git, codeowners]
 
 lint:
-  # Each page routes to a structure template by its `type:` frontmatter. The
-  # built-in Good Docs Project templates (pinned at v1.6) serve how-to,
-  # tutorial, reference, concept, troubleshooting, release-notes, and readme.
-  # List them with `npx manni lint templates`; check routing with
-  # `npx manni lint structure --explain`. Reference:
-  # https://hawkeyexl.github.io/manni/lint/
-  #
-  # Map the page types manni ships no template for to the closest built-in
-  # shape, so those pages are linted rather than reported as unknown types.
-  types:
-    # Step-by-step task pages, like a how-to.
-    installation-guide: tgdp:how-to:1.6
-    quickstart: tgdp:how-to:1.6
-    # Lookup pages without a task, like a reference.
-    glossary: tgdp:reference:1.6
-    contact-support: tgdp:reference:1.6
+  # Each page routes to a structure template by its `type:` frontmatter.
+  # templates/lint/promptless.yaml claims how-to, concept, reference, landing,
+  # changelog and case-study, and wins over the built-ins of the same name.
+  # `troubleshooting` routes to manni's built-in tgdp:troubleshooting:1.6.
+  # Check routing with `npx manni lint structure --explain`. Reference:
+  # https://hawkeyexl.github.io/manni/lint/ and
+  # adrs/0013-page-types-gates-and-term-base.md.
+  templates:
+    - ./templates/lint/promptless.yaml
+  # Path-scoped variants that keep the sections some page sets must have.
+  # The first matching entry wins, and an override outranks the page's own
+  # `type`. When a page in one of these sets moves, update its glob here and
+  # in the variant-types check (meta.checks above), which fails on an
+  # overridden page whose type isn't the variant's base type. Nothing fails
+  # on a glob that matches no page: a page that moves out of its set is
+  # linted by its own type and quietly loses the variant's sections, so move
+  # the glob with the page.
+  overrides:
+    # Internal test fixtures (src/content/docs/internal/) aren't reader
+    # pages. They render components in whatever shape a test needs, such as
+    # Steps on a reference page, so no page type's template fits them. This
+    # entry takes them out of structure lint: the unlinted template asks for
+    # nothing. (manni's lint section can't exclude a path, and a collection
+    # `exclude` would also drop the pages from meta validate and the term
+    # check.)
+    - files: "src/content/docs/internal/**"
+      template: ./templates/lint/promptless.yaml#unlinted
+    # Quickstarts: the how-to plus the quickstart rules.
+    - files: "src/content/docs/docs/for-docs/start-here/quickstart.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-quickstart
+    - files: "src/content/docs/docs/for-docs/start-here/open-source-quickstart.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-quickstart
+    - files: "src/content/docs/docs/governance/hub/set-up.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-quickstart
+    # Integration and context-source pages: the how-to plus a Permissions
+    # and data access table.
+    - files: "src/content/docs/docs/for-docs/connect/integrations/*.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-integration
+    - files: "src/content/docs/docs/for-docs/connect/context-sources/*.mdx"
+      template: ./templates/lint/promptless.yaml#how-to-integration
+    # Security pages: the reference plus a Security documents paragraph that
+    # names the trust center. Single sign-on is a how-to and source control
+    # access is a concept, so both route by their type. The section overview
+    # (start-here/security.mdx) is a landing and sits outside the folder.
+    - files: "src/content/docs/docs/for-docs/start-here/security/!(single-sign-on|source-control-access).mdx"
+      template: ./templates/lint/promptless.yaml#reference-security
+    - files: "src/content/docs/docs/governance/start-here/trust-and-data-model.mdx"
+      template: ./templates/lint/promptless.yaml#reference-security
+    # Evaluation pages: the concept plus a comparison table, limits and next
+    # steps.
+    - files: "src/content/docs/docs/for-docs/start-here/run-a-pilot.mdx"
+      template: ./templates/lint/promptless.yaml#concept-evaluation
+    - files: "src/content/docs/docs/for-docs/start-here/supported-platforms.mdx"
+      template: ./templates/lint/promptless.yaml#concept-evaluation
+    - files: "src/content/docs/docs/for-docs/start-here/why-promptless.mdx"
+      template: ./templates/lint/promptless.yaml#concept-evaluation
+    - files: "src/content/docs/docs/for-docs/starport/whats-included.mdx"
+      template: ./templates/lint/promptless.yaml#concept-evaluation
+    - files: "src/content/docs/docs/for-docs/self-hosting/overview.mdx"
+      template: ./templates/lint/promptless.yaml#concept-evaluation
+    # Changelog months published before the two-sentence entry rule
+    # (October 2024 to October 2026) keep their wording: the changelog rules
+    # minus the entry pattern. Newer months and every PIG month stay strict.
+    - files: "src/content/changelog/for-docs/{*-2024,*-2025,{january,february,march,april,may,june,july,august,september,october}-2026}.mdx"
+      template: ./templates/lint/promptless.yaml#changelog-legacy
+  structure: {}
+
+term:
+  # `manni term check` reads the `terms` collection and checks every
+  # reference into it from the other collections. Any error fails it, in CI
+  # too (.github/workflows/manni.yml). Render the glossary with
+  # `manni term write` (see AGENTS.md).
+  severity:
+    # A page that tags an alt-label in `concepts:` instead of the preferred
+    # label is a warning by default. Raised to an error so it fails the check
+    # (ADR 0014).
+    alt-label-reference: error
 
 a11y:
   # `manni a11y check` crawls a served build of the whole site (docs, blog,

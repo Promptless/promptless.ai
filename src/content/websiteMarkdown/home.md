@@ -13,7 +13,7 @@ Promptless suggests doc updates when your product changes. You review, edit, and
 
 - [Follows your style guide](https://promptless.ai/docs/for-docs/connect/doc-locations/how-promptless-learns-your-docs.md)
 - [Auto-updates screenshots](https://promptless.ai/docs/for-docs/get-the-most-out/screenshots.md)
-- [Fits into any toolchain](https://promptless.ai/docs/for-docs/reference/integrations.md): GitHub, GitLab, Slack, Jira, Linear, Notion, Confluence, GitBook, ReadMe, Mintlify, and Docusaurus
+- [Fits into any toolchain](https://promptless.ai/docs/for-docs/start-here/supported-platforms.md): GitHub, GitLab, Slack, Jira, Linear, Notion, Confluence, GitBook, ReadMe, Mintlify, and Docusaurus
 
 [Get a demo](https://promptless.ai/meet?content=customer-facing-docs#book) with your work email. Every plan includes a 14-day free trial. Documentation starts at the [Promptless for Docs overview](https://promptless.ai/docs/for-docs/start-here/welcome.md).
 
@@ -53,6 +53,12 @@ Vitess and Helm are popular open-source CNCF projects. Promptless drafts PRs and
 
 - [vitessio/website](https://github.com/vitessio/website/commits/): View commits on GitHub
 - [helm/helm-www](https://github.com/helm/helm-www/commits/main/): View commits on GitHub
+
+### Case studies
+
+Read how teams use Promptless. [See all case studies](https://promptless.ai/customers.md).
+
+- [How Vellum uses Promptless to draft over 50% of its doc updates](https://promptless.ai/customers/vellum.md): Over 50% of Vellum's new doc updates, and 54% of its docs PRs in one month, came from Promptless.
 
 ### How Promptless works
 
