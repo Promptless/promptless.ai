@@ -11,7 +11,9 @@
  * - `command-details`: one `## promptless <command>` section per command, with
  *   its help text, and a `### promptless <command> <subcommand>` section per
  *   subcommand. Other pages link to these anchors, such as
- *   `#promptless-people-find`.
+ *   `#promptless-people-find`. The package's other executables, such as
+ *   `promptless-terms`, follow as `## <executable>` sections with their own
+ *   subcommands.
  *
  * The regions sit on the page itself, not in partials, so the headings are in
  * the page's table of contents and `manni lint structure` sees each section's
@@ -27,13 +29,19 @@ import { fileURLToPath } from 'node:url';
 
 type Subcommand = { name: string; summary: string; help: string };
 type Command = Subcommand & { subcommands: Subcommand[] };
-type Reference = { package: string; version: string; commands: Command[] };
+type Reference = { package: string; version: string; commands: Command[]; executables?: Command[] };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REFERENCE = path.join(ROOT, 'src', 'data', 'cli', 'reference.json');
 const PAGE = path.join(ROOT, 'src', 'content', 'docs', 'docs', 'for-docs', 'automate', 'cli.mdx');
 
 const reference: Reference = JSON.parse(readFileSync(REFERENCE, 'utf8'));
+
+/** Each documented program: a `promptless` command, or another executable the package installs. */
+const programs: Array<{ invocation: string; command: Command }> = [
+  ...reference.commands.map((command) => ({ invocation: `promptless ${command.name}`, command })),
+  ...(reference.executables ?? []).map((command) => ({ invocation: command.name, command })),
+];
 
 /** Escape a one-line summary for MDX and end it as a sentence. */
 function sentence(text: string, { inTable = false } = {}): string {
@@ -65,9 +73,9 @@ function table(headers: string[], body: string[][]): string {
 }
 
 function commandsTable(): string {
-  const rows = reference.commands.flatMap((command) => [
-    command,
-    ...command.subcommands.map((sub) => ({ ...sub, name: `${command.name} ${sub.name}` })),
+  const rows = programs.flatMap(({ invocation, command }) => [
+    { ...command, name: invocation },
+    ...command.subcommands.map((sub) => ({ ...sub, name: `${invocation} ${sub.name}` })),
   ]);
   return [
     `\`${reference.package}\` ${reference.version} has these commands.`,
@@ -75,7 +83,7 @@ function commandsTable(): string {
     table(
       ['Command', 'What it does'],
       rows.map((row) => [
-        `[\`promptless ${row.name}\`](#${anchor(`promptless ${row.name}`)})`,
+        `[\`${row.name}\`](#${anchor(row.name)})`,
         sentence(row.summary, { inTable: true }),
       ]),
     ),
@@ -83,17 +91,17 @@ function commandsTable(): string {
 }
 
 function commandDetails(): string {
-  return reference.commands
-    .map((command) =>
+  return programs
+    .map(({ invocation, command }) =>
       [
-        `## \`promptless ${command.name}\``,
+        `## \`${invocation}\``,
         '',
         sentence(command.summary),
         '',
         helpBlock(command.help),
         ...command.subcommands.flatMap((sub) => [
           '',
-          `### \`promptless ${command.name} ${sub.name}\``,
+          `### \`${invocation} ${sub.name}\``,
           '',
           sentence(sub.summary),
           '',
