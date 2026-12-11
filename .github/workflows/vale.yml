@@ -1,9 +1,16 @@
+# Vale prose lint for every page in src/content/docs, and the changelog
+# months' sentence, step and section-opening rules (see .vale.ini).
+#
+# Any error-level alert fails the run: house rules, the PromptlessDocs style
+# and the term vocabulary. There's no list of known failures (ADR 0014).
+# Warnings and suggestions never fail; run `vale` locally to see them.
 name: vale
 
 on:
   pull_request:
     paths:
       - 'src/content/docs/**'
+      - 'src/content/changelog/**'
       - '.vale.ini'
       - 'vale/**'
       - '.github/workflows/vale.yml'
@@ -12,32 +19,30 @@ on:
       - main
     paths:
       - 'src/content/docs/**'
+      - 'src/content/changelog/**'
       - '.vale.ini'
       - 'vale/**'
+
+permissions:
+  contents: read
+
+env:
+  VALE_VERSION: 3.23.0
 
 jobs:
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
-      # The action runs `vale sync` first, which installs vale/Promptless into
-      # the gitignored StylesPath. The whole docs tree is linted and any error
-      # fails the run, so the published package is always clean against the
-      # site that publishes it.
-      - name: Run Vale
-        uses: vale-cli/vale-action@v3
-        with:
-          version: 3.20.0
-          files: src/content/docs
-          fail_on_error: true
-          # Reviewdog's GitHub Check reporter returns a failing status for
-          # warning annotations. CI blocks only on error-level Vale alerts;
-          # warnings remain available from a local Vale run.
-          filter: '.Level == "error"'
-          filter_mode: nofilter
-          reporter: github-check
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # `vale sync` installs vale/Promptless into the gitignored StylesPath.
+      - name: Install Vale
+        run: |
+          curl -fsSL "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" vale
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/vale" sync
+
+      - name: Run Vale on every page
+        run: vale --minAlertLevel=error src/content/docs src/content/changelog

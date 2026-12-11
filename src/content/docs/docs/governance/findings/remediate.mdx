@@ -1,0 +1,188 @@
+---
+title: Remediate findings
+description: Choose where a finding's issue goes, review its remediation pull request, publish the change, and measure what it recovered.
+id: governance-findings-and-remediation-remediate-findings
+slug: docs/governance/findings/remediate
+type: how-to
+action: develop
+tags:
+  - agent-instructions
+  - governance
+  - guide
+keywords:
+  - remediation pull request
+  - fix instruction finding
+  - PIG remediation
+  - PIG Fixes page
+  - finding destination repository
+  - close a finding
+  - instruction hub pull request review
+  - publish remediated plugin
+language: en
+audiences:
+  - aud-agent-governance
+intent: choose a destination repository for a PIG finding, review and merge the remediation pull request in a GitHub Instruction Hub, publish and verify the updated plugin, and close or reopen the finding
+lifecycle: published
+applies-to:
+  - promptless-for-agent-instructions
+  - integration:github
+concepts:
+  - remediation
+  - finding
+  - instruction hub
+  - plugin
+prerequisites:
+  - governance-findings-and-remediation-understand-findings
+next-steps:
+  - governance-deploy-the-worker-observability
+related-pages:
+  - governance-get-started-publish-and-install-plugins
+  - governance-findings
+risks:
+  - privileged
+  - open-world
+sample-questions:
+  - Does PIG open a pull request for every high-confidence finding?
+  - How do I review a remediation pull request against the finding's evidence?
+  - Why did a high-confidence finding not produce a remediation pull request?
+  - Who chooses between remediation options?
+  - How do I confirm users received the fixed instructions after a remediation merges?
+  - How do I close a finding and its GitHub issue?
+sidebar:
+  hidden: false
+  order: 2
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import PigFlow from '../../../../../components/docs/PigFlow.astro';
+
+A remediation is a proposed change to your agent instructions that addresses a finding. When your Instruction Hub owns the cause of a high-confidence finding, your Promptless Instruction Governance (PIG) trace analyzer can prepare one. Its remediation agent opens the change as a pull request against the hub. Your team decides whether to merge it under the repository's review and CI rules.
+
+To act on a finding, you choose where its issue goes, review the remediation pull request, publish the change, and measure what it recovered. Once the problem is fixed, you close the finding. For Acme, a missing product-version check might need a small change to the documentation skill. An expired deployment credential belongs to an infrastructure owner, so it stays out of the skill.
+
+<PigFlow variant="remediation" />
+
+## Before you start
+
+You need:
+
+- A high-confidence [finding](/docs/governance/findings/understand) that's open.
+- A connected GitHub Instruction Hub. Remediation works only with GitHub repositories. Publishing plugins from GitLab is a separate toolchain capability.
+- **Create Repo Issues** and **Propose Remediations** turned on in [PIG Settings](/docs/governance/deploy/install-with-helm#7-select-instruction-repositories) for the finding's destination repository.
+- Working model access for the analyzer, and the repository connection Promptless needs to issue remediation credentials.
+- An organization administrator, if the finding needs a destination repository.
+- Someone authorized to review proposed changes in the hub.
+
+## Choose a destination repository
+
+Promptless opens a finding's GitHub issue, and any remediation, in the finding's destination repository. It picks the destination automatically when the finding's sources resolve to one selected repository with Create Repo Issues turned on. Otherwise an organization administrator chooses it once, while the finding is open:
+
+<Steps>
+  1. On the [Findings](https://app.gopromptless.ai/pig/findings) page of the Promptless dashboard, locate the finding.
+
+  2. Select **Instruction sources and fix destination**.
+
+  3. Select a repository from the list. The list shows only repositories that have Create Repo Issues turned on.
+
+  4. Select **Use repository**.
+</Steps>
+
+Promptless then creates the finding's GitHub issue in that repository. Remediation can start once the issue is synchronized.
+
+## Review a remediation pull request
+
+The analyzer considers a finding for remediation when it creates the finding with high confidence or promotes it to high confidence. Severity doesn't affect which findings get a remediation. A finding gets at most one recorded remediation, and Promptless records it only after it checks a ready pull request against your hub repository.
+
+### How the remediation agent chooses a response
+
+The remediation agent reads the finding and its evidence, then inspects the relevant hub files in an isolated checkout. It determines whether the hub can address the supported cause.
+
+| Outcome                                                                       | What happens next                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A narrow hub bug has one clear correction                                     | The agent prepares the focused change, checks it, and opens a pull request.                                                                                                                                                                  |
+| The hub can address the problem in more than one reasonable way               | The agent proposes options, such as a change to policy or capability, and recommends one. Promptless reviews the choice. After 12 hours without a choice, the agent builds the recommended option. Any hub change arrives as a pull request. |
+| A tool, permission, credential, or instruction outside the hub owns the cause | The agent writes the external input and its owner into the finding notes. No pull request opens.                                                                                                                                             |
+| The cause remains uncertain                                                   | The outcome explains the missing evidence. The finding and the hub stay unchanged, and no pull request opens.                                                                                                                                |
+
+When the agent asks for a choice, the question goes to Promptless's internal Slack workspace. It carries the finding's title and issue link, each option and its tradeoff, and the recommendation. The pull request description records which option the agent built. [PIG trust and data model](/docs/governance/start-here/trust-and-data-model#where-data-goes) lists this data flow.
+
+The agent receives a repository-scoped GitHub token for the remediation task and uses the configured model. Isolation separates the checkout and the task's execution. The task still uses model credentials and can read session evidence.
+
+### Review the pull request
+
+For a hub change, the agent works on a dedicated branch and runs relevant checks. It then opens a ready pull request against `main` in the finding's destination repository. The pull request description closes the finding's GitHub issue when it merges. Promptless records the pull request against the finding, and the **Fixes** page lists it.
+
+Review the pull request in this order:
+
+<Steps>
+  1. **Match the change to the finding.** Confirm the proposed behavior addresses the observed failure and stays within the hub's ownership.
+
+  2. **Check the scope.** Prefer a focused correction, simplification, or removal over an unrelated expansion of instructions.
+
+  3. **Exercise a representative task.** For Acme's documentation example, try both the affected product version and a version that worked correctly.
+
+  4. **Review validation results.** Require the hub's validation and build checks, plus any repository-specific CI or evaluation you maintain.
+
+  5. **Approve and merge through your normal controls.** CODEOWNERS, required reviews, and branch protection remain yours to configure.
+</Steps>
+
+A recorded pull request proves that a proposal exists. It doesn't prove that the change fixes every affected session. PIG has no automatic behavior evaluation and doesn't merge a remediation for you. Your team's review and checks decide whether it merges.
+
+## Publish and verify adoption
+
+Merging the remediation pull request closes the finding's GitHub issue, and the finding closes with it. If later sessions show that the problem remains, [reopen the finding](#close-or-reopen-a-finding).
+
+After merge, use the hub's [publish workflow](/docs/governance/hub/plugins) to release the updated plugin artifacts. A merged source change and a published release are separate checkpoints. Confirm that the release completed before you ask users to update.
+
+Refresh the plugin through the supported agent's installation or update flow. Confirm the expected plugin version on a pilot host, then run a new representative session. For enrolled hosts, check collection and subsequent analysis as well.
+
+Adoption across the team depends on hosts refreshing their installed plugins. A successful release doesn't mean every machine has the change. Preserve the finding and release links so reviewers can relate later evidence to the version users actually ran.
+
+## Measure what a remediation recovered
+
+The PIG area of the Promptless dashboard has pages that follow each remediation from pull request to measured result:
+
+- [Fixes](https://app.gopromptless.ai/pig/remediations) lists every remediation and its pull request, whatever its status.
+- [Impact](https://app.gopromptless.ai/pig/impact) lists each remediation whose pull request has merged, newest first. Each row shows the pull request, the Instruction Hub, and when it merged. Select a remediation's title to open it on the **Fixes** page.
+
+PIG compares the 30 days before a remediation merged with the 30 days after. Each remediation shows one of these impact statuses:
+
+| Status                      | Meaning                                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Awaiting merge**          | The pull request hasn't merged. Measurement starts when it merges.                                                         |
+| **Collecting after data**   | The 30-day window after the merge is still open.                                                                           |
+| **More data needed**        | Both windows have closed, but one of them has no analyzed sessions.                                                        |
+| **30-day comparison ready** | Both windows have closed with analyzed sessions. The remediation shows the agent time and tokens it recovered per session. |
+
+The windows group sessions by when the analyzer observed them. Sessions from hosts that haven't installed the updated plugin yet count toward the post-merge window, so slow adoption lowers the measured recovery.
+
+## Close or reopen a finding
+
+Close a finding once its problem is fixed or you decide it needs no action. Any member of your organization can close or reopen a finding:
+
+<Steps>
+  1. On the [Findings](https://app.gopromptless.ai/pig/findings) page of the Promptless dashboard, locate the finding.
+
+  2. Select **Close finding**. On a closed finding, select **Reopen finding** instead.
+</Steps>
+
+The finding shows **Closed** or **Open**. When the finding has a GitHub issue, Promptless closes or reopens the issue to match. Closing or reopening the issue in GitHub changes the finding the same way. A closed finding stays on the **Findings** page. The analyzer compares new evidence only with open findings, so reopen a finding if its problem returns.
+
+## Troubleshooting
+
+| Situation                                              | Next action                                                                                                                                                                                                                 |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The finding is high confidence but has no pull request | Read its notes. The cause may belong to an external owner, or the evidence may not show who owns it. Also confirm that the finding is open, has a GitHub issue, and has Propose Remediations turned on for its destination. |
+| A remediation takes up to 12 hours to appear           | The agent asked for a choice between options, and Promptless reviews it first. After 12 hours without a choice, the agent builds the recommended option.                                                                    |
+| Repository access fails                                | Ask the operator to check the hosted repository connection and remediation credential path. The analyzer's clone token is a separate credential.                                                                            |
+| CI rejects the proposal                                | Review the failure and update the branch through the normal repository workflow. Keep required checks in place.                                                                                                             |
+| The source change merged but users see old behavior    | Confirm publication, the installed plugin version, and whether a conflicting local instruction still applies.                                                                                                               |
+| The problem recurs after update                        | Compare new evidence with the release and installed version. If the problem remains, reopen the finding so new evidence updates it.                                                                                         |
+| A finding and its GitHub issue show different states   | Close or reopen the finding in the dashboard, and its issue changes to match. Promptless also rechecks the issue of any finding unchanged for 30 days.                                                                      |
+| Closing or reopening a finding shows an error          | Promptless changes the finding only after it updates the GitHub issue. Ask the operator to check the repository connection, then try again.                                                                                 |
+
+## See also
+
+- [Understand findings](/docs/governance/findings/understand), to read a finding's evidence and decide who owns it
+- [Publish and install plugins](/docs/governance/hub/plugins), to release the merged change and refresh installed plugins
+- [Analyzer observability and troubleshooting](/docs/governance/deploy/observability), to monitor continued analysis

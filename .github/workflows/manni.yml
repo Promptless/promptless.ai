@@ -1,12 +1,17 @@
-# Two manni jobs, both configured in manni.config.yaml:
+# manni jobs, configured in manni.config.yaml. Each runs on the whole site
+# and fails on any error. There's no list of known failures (ADR 0014).
 #
-# - validate: frontmatter validation. Blocks merge when a docs page's metadata
+# - validate: frontmatter validation. Blocks merge when a page's metadata
 #   violates any schema in manni.config.yaml (Starlight contract, the six manni
-#   vocabularies with their strict overlays, TGDP page types), or when a
-#   stewardship stamp (created, owner) disagrees with git or CODEOWNERS. See adrs/0005-adopt-manni-vocabularies.md.
+#   vocabularies with their strict overlays, TGDP page types and Seven-Action),
+#   when a stewardship stamp (created, owner) disagrees with git or
+#   CODEOWNERS, or when a corpus check in `meta.checks` returns a row (page
+#   types, path-variant types, one-sentence descriptions). See
+#   adrs/0005-adopt-manni-vocabularies.md and adrs/0014-plain-docs-checks.md.
 # - structure: document-structure lint by page `type:` (`manni lint
-#   structure`). Advisory for now: most existing pages predate the templates,
-#   so findings are reported as annotations but don't fail the check.
+#   structure`). See adrs/0013-page-types-gates-and-term-base.md.
+# - terms: the term base and every page's references into it, plus the
+#   generated glossary partials and Terms Vale style.
 #
 # Lives in its own workflow (not check.yml) because manni requires Node >= 24
 # while the rest of the toolchain runs Node 22.
@@ -17,8 +22,13 @@ on:
     paths:
       - "src/content/docs/**/*.md"
       - "src/content/docs/**/*.mdx"
+      - "src/content/changelog/**/*.mdx"
+      - "src/content/customers/**/*.mdx"
       - "manni.config.yaml"
       - "docs.metadata.yaml"
+      - "templates/**"
+      - "schemas/**"
+      - "terms/**"
       - ".github/CODEOWNERS"
       - "package.json"
       - "package-lock.json"
@@ -63,10 +73,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Full history so a pull request can be diffed against its base branch.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
-          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -76,28 +84,42 @@ jobs:
 
       - run: npm ci --no-audit --no-fund
 
-      # On a pull request, lint only the docs pages it adds or changes, so the
-      # inline annotations land on pages the author is editing. GitHub shows
-      # at most 10 error annotations per step, so a full-site run would
-      # bury them. `continue-on-error` keeps the check advisory until the
-      # existing pages pass; remove it to make structure findings block merge.
-      - name: Lint structure of changed pages
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mapfile -t pages < <(git diff --name-only --diff-filter=ACMR "$BASE_SHA"...HEAD -- \
-            'src/content/docs/**/*.md' 'src/content/docs/**/*.mdx')
-          if [ "${#pages[@]}" -eq 0 ]; then
-            echo "No docs pages changed."
-            exit 0
-          fi
-          npx manni lint structure --format github -- "${pages[@]}"
+      # Every page in the collections in manni.config.yaml, routed by its
+      # `type:` or a lint.overrides glob.
+      - name: Lint structure
+        run: npx manni lint structure --format github
 
-      # On main, lint every page in the `site` collection and print the full
-      # report, which tracks the remaining structure backlog.
-      - name: Lint structure of all pages
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        run: npx manni lint structure
+  # Term base: `manni term check` reads terms/ and every page's references
+  # into it. Any error fails, including a page that tags an alt-label in
+  # `concepts:` (raised to an error in manni.config.yaml). The glossary
+  # partials and the Terms Vale style must match a fresh `manni term write`
+  # render.
+  terms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Check terms
+        run: npx manni term check --format github
+
+      # The glossary partials and the Terms Vale style are generated from
+      # terms/. Regenerate them with the commands in AGENTS.md when a term
+      # changes.
+      - name: Check the glossary is current
+        run: npx manni term write terms/for-docs -f markdown -o src/partials/glossary/for-docs.md --check
+
+      - name: Check the PIG terms partial is current
+        run: npx manni term write terms/governance -f markdown -o src/partials/glossary/governance.md --check
+
+      - name: Check the Terms Vale style is current
+        run: npx manni term write terms/for-docs terms/governance -f vale -o vale/Promptless/styles/ --check
