@@ -1,0 +1,245 @@
+---
+title: Connect context sources to self-hosted Promptless for Docs
+description: Enroll a self-hosted Promptless for Docs installation for OAuth context sources, turn on API key tools, and connect each source from the dashboard.
+id: for-docs-self-hosting-connect-context-sources
+slug: docs/for-docs/self-hosting/connect-context-sources
+type: how-to
+action: develop
+tags:
+  - self-hosting
+  - deployment
+keywords:
+  - self-hosted context sources
+  - self-hosted Jira and Confluence
+  - OAuth enrollment
+  - oauthRelay
+  - docs-oauth-relay Secret
+  - tokenConnectors
+  - webhookBaseUrl
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: enroll a self-hosted Promptless for Docs installation for OAuth context sources, turn on the tools that connect with an API key, and connect each one from the dashboard
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+  - cloud:aws
+concepts:
+  - self-hosting
+  - context source
+prerequisites:
+  - for-docs-self-hosting-deploy
+next-steps:
+  - for-docs-self-hosting-upgrades
+related-pages:
+  - for-docs-self-hosting-configuration-reference
+  - for-docs-self-hosting-troubleshoot
+  - for-docs-connect-context-sources
+  - for-docs-reference-integrations-atlassian
+risks:
+  - privileged
+  - open-world
+sample-questions:
+  - Which context sources can I connect to self-hosted Promptless for Docs?
+  - How do I connect Jira and Confluence to a self-hosted installation?
+  - What does Promptless need from us to enroll OAuth context sources?
+  - Why doesn't Linear appear on my self-hosted Integrations page?
+sidebar:
+  label: Connect context sources
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+A self-hosted Promptless for Docs installation can read many of the same tools as cloud-hosted Promptless. You connect them in two ways:
+
+- **Jira and Confluence, Linear, Notion, Google Drive, and ClickUp** connect through OAuth apps that Promptless registers and owns. Your organization doesn't register its own. Promptless enrolls your installation with its OAuth connection service. The service completes each consent and returns the grant to your installation.
+- **Slite, Pylon, LaunchDarkly, Statsig, and docs analytics tools** connect with an API key or token that someone enters in your dashboard. The analytics tools are PostHog, Fluid Topics, GitBook, and Mintlify.
+
+Either way, the runtime stores the credential in your installation's database, and the runtime and agent Jobs read each tool directly from your cluster. The dashboard shows a tool's card only after you turn it on in the chart.
+
+## Before you begin
+
+Do these before you turn on a context source:
+
+- Complete [Deploy self-hosted Promptless for Docs](/docs/for-docs/self-hosting/deploy), including [the dashboard](/docs/for-docs/self-hosting/deploy#turn-on-the-dashboard) and [agent jobs](/docs/for-docs/self-hosting/deploy#turn-on-agent-jobs). The chart doesn't render context sources without both.
+- For ClickUp, LaunchDarkly, or Jira triggers, [publish and test the webhook hostname](/docs/for-docs/self-hosting/deploy#publish-and-test-the-webhook-hostname). These tools send events to it.
+- Have someone with access to each tool ready to approve its consent or create its API key. To find the access an OAuth source needs, follow its link in [Enroll the installation for OAuth sources](#enroll-the-installation-for-oauth-sources). For a tool that uses an API key, follow its link in [Turn on tools that use an API key](#turn-on-tools-that-use-an-api-key).
+- Run the commands from the extracted `promptless-docs-<version>` directory, with `KUBECONFIG` pointing at the cluster.
+- Set `NAMESPACE`, `DASHBOARD_ORIGIN`, `WEBHOOK_ORIGIN`, and `STATE_DIR` as in [Choose names for the installation](/docs/for-docs/self-hosting/prepare-aws#choose-names-for-the-installation).
+
+## Enroll the installation for OAuth sources
+
+Promptless enrolls each OAuth source separately, for one account, site, or workspace. A consent for any other account, site, or workspace, or from another dashboard, fails. Send Promptless the identifier for each source you want:
+
+| Source              | What Promptless enrolls                                | How to connect it in cloud-hosted Promptless                                       |
+| ------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Jira and Confluence | Your Atlassian Cloud site's UUID                       | [Atlassian integration](/docs/for-docs/connect/integrations/atlassian)             |
+| Linear              | Your Linear organization ID                            | [Linear integration](/docs/for-docs/connect/integrations/linear)                   |
+| Notion              | Your Notion workspace ID                               | [Notion context source](/docs/for-docs/connect/context-sources/notion)             |
+| Google Drive        | The ID of the Google account that approves the consent | [Google Drive context source](/docs/for-docs/connect/context-sources/google-drive) |
+| ClickUp             | The ID of every ClickUp workspace that you authorize   | [ClickUp integration](/docs/for-docs/connect/integrations/clickup)                 |
+
+<Steps>
+  1. Send Promptless your exact dashboard origin, the value of `DASHBOARD_ORIGIN`, and the identifiers from the table.
+
+  2. Get the origin of the Promptless OAuth connection service and your installation's enrollment token from Promptless.
+
+  3. Deliver the enrollment token through your secret manager to the `docs-oauth-relay` Secret, under the key `RUNTIME_OAUTH_RELAY_TOKEN`. Without a secret manager, write the token to a file named `RUNTIME_OAUTH_RELAY_TOKEN` in a private directory, such as `"$STATE_DIR/secrets/docs-oauth-relay"`, and create the Secret from it:
+
+     ```bash
+     kubectl create secret generic docs-oauth-relay --namespace "$NAMESPACE" --from-file="$STATE_DIR/secrets/docs-oauth-relay"
+     rm -r "$STATE_DIR/secrets/docs-oauth-relay"
+     ```
+</Steps>
+
+To enroll another source later, or after you move the dashboard or change the Atlassian site, ask Promptless to update the enrollment. For Google Drive, enroll a dedicated account and share only the files and shared drives you want Promptless to read. The grant covers everything that account can read.
+
+## Turn on OAuth sources in the chart
+
+For each source you turn on, the API hostname serves its connect, disconnect, and refresh routes, and the dashboard shows its card. The chart also installs the CronJobs that renew the grants. With ClickUp on, the webhook listener accepts ClickUp's signed task events on `POST /integrations/clickup/events`.
+
+<Steps>
+  1. Add the values to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     oauthRelay:
+       # The connection service origin from Promptless, with no path or trailing slash.
+       url: <connection-service-origin>
+     atlassian:
+       enabled: true
+       # The enrolled site UUID, in lowercase.
+       cloudId: <atlassian-site-uuid>
+     context:
+       linear:
+         enabled: true
+       notion:
+         enabled: true
+       google:
+         enabled: true
+       clickup:
+         enabled: true
+     # Only for ClickUp: the webhook hostname's origin, with no path or trailing slash.
+     webhookBaseUrl: https://hooks.docs.example.com
+     ```
+
+     Leave out the sources you don't use. Keep `browser.enabled: true` and `jobs.enabled: true`, or the chart fails to render. ClickUp needs `webhookBaseUrl`, set to the value of `WEBHOOK_ORIGIN`. The webhook hostname must differ from the connection service's hostname. If your Secret has another name, also set `oauthRelay.existingSecret`.
+
+  2. If you limit egress, allow the runtime, the CronJobs, and agent Jobs to reach the connection service and each source's API. For the hosts, see [Outbound destinations](/docs/for-docs/self-hosting/configuration-reference#outbound-destinations).
+
+  3. Upgrade the release:
+
+     ```bash
+     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
+       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     ```
+
+  4. Wait until the runtime is ready:
+
+     ```bash
+     kubectl rollout status deployment/docs --namespace "$NAMESPACE" --timeout=10m
+     ```
+</Steps>
+
+## Connect an OAuth source
+
+You connect a source in your dashboard much as in cloud-hosted Promptless. Where the pages linked in [Enroll the installation for OAuth sources](#enroll-the-installation-for-oauth-sources) point to the cloud-hosted Promptless dashboard, use your own dashboard hostname instead.
+
+<Steps>
+  1. In the dashboard, open `/integrations` from an address in `browser.operatorCidrs`.
+
+  2. On the source's card, select **Connect** and the source's name, such as **Connect Linear**. For Atlassian, choose **Jira**, **Confluence**, or both, and select **Continue to Atlassian**.
+
+  3. Sign in to the source with the account, site, or workspace that Promptless enrolled, and approve the consent. For ClickUp, authorize every enrolled workspace. The browser then returns to your dashboard.
+
+  4. Request a docs update that needs the source, such as one that names a Jira issue or a Notion page you know. Check that the result uses it as a source.
+</Steps>
+
+The CronJobs renew each grant before it expires. If a card asks you to reconnect, such as after a revoked grant or a Notion grant that Notion stops accepting, connect the source again.
+
+The Jira or Confluence grant sets what Promptless can read, which is what the approving account can see in that site. The **Jira** and **Confluence** entries on the **Context sources** tab of the Configuration page record project keys and space keys. The **Linear** entry records team keys.
+
+To start work from ClickUp status changes, add a trigger. See [ClickUp trigger](/docs/for-docs/connect/triggers/clickup).
+
+## Turn on Jira triggers
+
+Optional. Jira and Confluence reads work without Jira triggers. A Jira trigger needs Jira to deliver issue events to your webhook hostname. Promptless hasn't finished qualifying that delivery for self-hosted installations, so test it on a disposable Jira project before you rely on it.
+
+<Steps>
+  1. In `customer-values.yaml`, set `atlassian.jiraWebhooks: true`, and set `webhookBaseUrl` to the value of `WEBHOOK_ORIGIN`.
+
+  2. Upgrade the release as in [Turn on OAuth sources in the chart](#turn-on-oauth-sources-in-the-chart).
+
+  3. Connect Atlassian, or connect it again, with **Jira** selected. The runtime registers a webhook in Jira and checks it every 30 minutes.
+
+  4. Add a Jira trigger. See [Jira trigger](/docs/for-docs/connect/triggers/jira).
+
+  5. Change an issue that the trigger matches, and check that Promptless starts work.
+</Steps>
+
+If Jira doesn't deliver events, set `atlassian.jiraWebhooks: false` and upgrade the release. Reads keep working.
+
+## Turn on tools that use an API key
+
+Each tool has an ID that you list in the chart's `tokenConnectors` value. For each tool you list, the API hostname serves its connect, disconnect, and refresh routes, and the dashboard shows its card. With `launchdarkly` listed, the webhook listener also accepts LaunchDarkly's signed deliveries on `POST /triggers/launchdarkly/webhook/<connection-id>`.
+
+| Tool         | ID                   | What Promptless reads                                                                       | How to connect it in cloud-hosted Promptless                                                |
+| ------------ | -------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Slite        | `slite`              | Notes, as a context source                                                                  | [Slite context source](/docs/for-docs/connect/context-sources/slite)                        |
+| Pylon        | `pylon`              | Support issues, to find documentation gaps                                                  | [Connect Pylon](/docs/for-docs/improve/pylon#connect-pylon)                                 |
+| LaunchDarkly | `launchdarkly`       | Feature flag changes, which can start work. In beta.                                        | [LaunchDarkly integration](/docs/for-docs/connect/integrations/launchdarkly)                |
+| Statsig      | `statsig`            | Feature gates, experiments and dynamic configs, to tell whether a change reached your users | [Statsig integration](/docs/for-docs/connect/integrations/statsig)                          |
+| PostHog      | `posthog`            | Page views and search queries on your docs                                                  | [Connect PostHog](/docs/for-docs/starport/connections#connect-posthog)                      |
+| Fluid Topics | `fluid_topics`       | Reader analytics, such as searches and page views, to find documentation gaps               | [Connect Fluid Topics](/docs/for-docs/improve/docs-platform-analytics#connect-fluid-topics) |
+| GitBook      | `gitbook_analytics`  | Reader analytics, such as searches and page views, to find documentation gaps               | [Connect GitBook](/docs/for-docs/improve/docs-platform-analytics#connect-gitbook)           |
+| Mintlify     | `mintlify_analytics` | Reader analytics, such as searches and page views, to find documentation gaps               | [Connect Mintlify](/docs/for-docs/improve/docs-platform-analytics#connect-mintlify)         |
+
+<Steps>
+  1. Add the values to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     # The IDs of the tools to turn on.
+     tokenConnectors: [slite, pylon, launchdarkly]
+     # Only for LaunchDarkly: the webhook hostname's origin, with no path or trailing slash.
+     webhookBaseUrl: https://hooks.docs.example.com
+     ```
+
+     Keep `browser.enabled: true` and `jobs.enabled: true`, or the chart fails to render. LaunchDarkly needs `webhookBaseUrl`, set to the value of `WEBHOOK_ORIGIN`.
+
+  2. If you limit egress, allow the runtime and agent Jobs to reach each tool's API. For the hosts, see [Outbound destinations](/docs/for-docs/self-hosting/configuration-reference#outbound-destinations).
+
+  3. Upgrade the release and wait until the runtime is ready, as in [Turn on OAuth sources in the chart](#turn-on-oauth-sources-in-the-chart).
+</Steps>
+
+## Connect a tool that uses an API key
+
+<Steps>
+  1. In the dashboard, open `/integrations`.
+
+  2. On the tool's card, select **Connect** and the tool's name, such as **Connect Slite**. Enter the key or token as the tool's page describes.
+
+  3. Check that the card shows the connection.
+
+  4. Request a docs update that needs the tool, such as one that names a Slite note or a Pylon issue you know. Check that the result uses it as a source.
+</Steps>
+
+When you connect LaunchDarkly, Promptless creates a webhook in LaunchDarkly that sends flag changes to `webhookBaseUrl`. To start work from those changes, add a trigger. See [LaunchDarkly trigger](/docs/for-docs/connect/triggers/launchdarkly).
+
+## Turn off a context source
+
+<Steps>
+  1. On the card on `/integrations`, select **Disconnect** and the tool's name, such as **Disconnect Slite**, and confirm with **Delete**. Promptless stops using the credential, and for LaunchDarkly, tries to remove its webhook.
+
+  2. Revoke the access at the tool. For an OAuth source, remove the Promptless app's grant in the tool's administration settings. For an API key tool, delete the key or token.
+
+  3. Turn the source off in `customer-values.yaml`, and upgrade the release.
+</Steps>
+
+Turn a source off in the chart only after you disconnect it. Turning it off closes its routes and hides its card, along with its **Disconnect** button. For Atlassian, also disconnect before you change `atlassian.cloudId`.
+
+## See also
+
+- [Self-hosted Promptless for Docs configuration reference](/docs/for-docs/self-hosting/configuration-reference), for the values, the `docs-oauth-relay` Secret, the CronJobs, and the endpoints and destinations each source adds
+- [Troubleshoot self-hosted Promptless for Docs](/docs/for-docs/self-hosting/troubleshoot), when the chart doesn't render or a card doesn't appear
+- [Context sources overview](/docs/for-docs/connect/context-sources), for how Promptless uses context sources
