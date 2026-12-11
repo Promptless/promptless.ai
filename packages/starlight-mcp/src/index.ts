@@ -30,6 +30,12 @@ export interface StarlightMcpOptions {
    * MDX partials the page embeds. Receives the body and the page's absolute path.
    */
   transformContent?: (content: string, file: string) => string;
+  /**
+   * Whether a route path is signed-in beyond its own frontmatter, such as a
+   * translation of a page another language marks `access: signed-in`. Pass the
+   * site's gated-path classifier so the index hides exactly what the site gates.
+   */
+  isSignedInPath?: (path: string) => boolean;
 }
 
 const PLUGIN_VERSION = '0.1.0';
@@ -79,6 +85,7 @@ export default function starlightMcp(options: StarlightMcpOptions = {}): Starlig
             locales: normalizeLocales(cfg),
             packageDir: options.packageDir ?? 'packages/starlight-mcp',
             transformContent: options.transformContent,
+            isSignedInPath: options.isSignedInPath,
           }),
         );
         logger.info(`MCP server route registered at "${options.endpoint ?? '/mcp'}".`);

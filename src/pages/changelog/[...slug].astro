@@ -1,22 +1,36 @@
 ---
 import { getCollection, render } from 'astro:content';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { changelogMonthOf, changelogProductOf } from '@lib/changelog-products';
 
 export async function getStaticPaths() {
   const entries = (await getCollection('changelog', ({ data }) => !data.hidden)).sort(
     (a, b) => b.data.date.getTime() - a.data.date.getTime()
   );
-  return entries.map((entry, i) => ({
-    params: { slug: entry.id },
-    props: {
-      entry,
-      newer: entries[i - 1] ?? null,
-      older: entries[i + 1] ?? null,
-    },
-  }));
+  return entries.map((entry) => {
+    const product = changelogProductOf(entry.id);
+    // Older and newer months chain within one product's changelog.
+    const sameProduct = entries.filter((other) => changelogProductOf(other.id).id === product.id);
+    const i = sameProduct.indexOf(entry);
+    // The same month in the other products' changelogs, linked from this one.
+    const month = changelogMonthOf(entry.id);
+    const counterparts = entries
+      .filter((other) => other !== entry && changelogMonthOf(other.id) === month)
+      .map((other) => ({ entry: other, product: changelogProductOf(other.id) }));
+    return {
+      params: { slug: entry.id },
+      props: {
+        entry,
+        product,
+        counterparts,
+        newer: sameProduct[i - 1] ?? null,
+        older: sameProduct[i + 1] ?? null,
+      },
+    };
+  });
 }
 
-const { entry, newer, older } = Astro.props;
+const { entry, product, counterparts, newer, older } = Astro.props;
 const { Content, headings } = await render(entry);
 ---
 
@@ -31,8 +45,14 @@ const { Content, headings } = await render(entry);
   }}
 >
   <p data-search-exclude class="collection-back-link">
-    <a href="/changelog">← Back to Changelog</a>
+    <a href={product.href}>← Back to the {product.title}</a>
   </p>
+  {counterparts.map((counterpart) => (
+    <p data-search-exclude class="pl-changelog-counterpart">
+      {counterpart.product.label} changes from {entry.data.title} are in the{' '}
+      <a href={`/changelog/${counterpart.entry.id}`}>{counterpart.product.title}</a>.
+    </p>
+  ))}
   <Content />
   <div class="pl-changelog-chain">
     <div>

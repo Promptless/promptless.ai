@@ -6,6 +6,7 @@ import { routeEntries } from '@lib/content-order';
 import { inlineMdxPartials } from '@lib/mdx-partials';
 import type { RouteManifestEntry } from '@lib/route-manifest';
 import { resolveMarkdownLinks } from '@lib/markdown-links';
+import { changelogMonthOf, changelogProductOfRoute } from '@lib/changelog-products';
 
 function stripMdxImports(body: string): string {
   return body
@@ -148,6 +149,10 @@ function normalizeMdxForMarkdown(body: string): string {
 
 function contentPathFromRoute(route: RouteManifestEntry): string {
   if (route.contentType === 'docs') {
+    // The manifest records each page's source file. A docs page's URL doesn't
+    // always match its path: a landing lives in index.mdx, and the MCP tools
+    // reference keeps its file under reference/ (ADR adrs/0012).
+    if (route.sourcePath) return path.join(process.cwd(), route.sourcePath);
     return path.join(
       process.cwd(),
       'src',
@@ -163,6 +168,15 @@ function contentPathFromRoute(route: RouteManifestEntry): string {
       'content',
       'blog',
       `${route.routePath.replace(/^\/blog\//, '')}.mdx`,
+    );
+  }
+  if (route.contentType === 'customers') {
+    return path.join(
+      process.cwd(),
+      'src',
+      'content',
+      'customers',
+      `${route.routePath.replace(/^\/customers\//, '')}.mdx`,
     );
   }
   return path.join(
@@ -216,7 +230,17 @@ export const GET: APIRoute = async ({ props, site }) => {
     }
 
     if (entry.contentType === 'changelog') {
-      const allChangelog = routeEntries.filter((e) => e.contentType === 'changelog' && !e.hidden);
+      // Older and newer months chain within one product's changelog, and the
+      // same month in another product's changelog is linked (src/lib/changelog-products.ts).
+      const product = changelogProductOfRoute(entry.routePath);
+      const visibleChangelog = routeEntries.filter((e) => e.contentType === 'changelog' && !e.hidden);
+      for (const counterpart of visibleChangelog) {
+        if (counterpart.routePath === entry.routePath) continue;
+        if (changelogMonthOf(counterpart.routePath) !== changelogMonthOf(entry.routePath)) continue;
+        const other = changelogProductOfRoute(counterpart.routePath);
+        lines.push('', `${other.label} changes from ${entry.title} are in the [${other.title}](${counterpart.routePath}).`);
+      }
+      const allChangelog = visibleChangelog.filter((e) => changelogProductOfRoute(e.routePath).id === product.id);
       const idx = allChangelog.findIndex((e) => e.routePath === entry.routePath);
       const newer = idx > 0 ? allChangelog[idx - 1] : null;
       const older = idx >= 0 && idx < allChangelog.length - 1 ? allChangelog[idx + 1] : null;
@@ -239,7 +263,7 @@ export const GET: APIRoute = async ({ props, site }) => {
       'You may be looking for:',
       '',
       '- [Promptless for Docs](/docs/for-docs/start-here/welcome)',
-      '- [Promptless for Agent Instructions](/docs/governance)',
+      '- [Promptless Instruction Governance](/docs/governance)',
       '- [Blog](/blog)',
       '- [Changelog](/changelog)',
       '- [Full content index](/llms.txt)',

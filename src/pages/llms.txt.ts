@@ -7,8 +7,8 @@ import { docsPage, link, llmsIndexResponse, marketingPage, type LlmsSection } fr
 // the fixed-format index the starlight-llms-txt plugin would inject at the same
 // path (see src/lib/starlight-llms-corpora.ts). The signup URL, plan prices, and
 // the agent setup steps are hand-written facts; keep them in step with the
-// quickstart, src/content/website/pricing.mdx, and the MCP triggers page
-// (src/content/docs/docs/for-docs/connect/triggers/mcp.mdx).
+// quickstart, src/content/website/pricing.mdx, and the MCP setup page
+// (src/content/docs/docs/for-docs/automate/mcp.mdx).
 
 export const prerender = true;
 
@@ -48,9 +48,9 @@ async function buildSections(): Promise<LlmsSection[]> {
       heading: 'Set up Promptless from a coding agent',
       intro: AGENT_SETUP,
       links: [
-        docsPage('/docs/for-docs/connect/triggers/mcp', {
+        docsPage('/docs/for-docs/automate/mcp', {
           label: 'MCP setup',
-          description: 'Full connection steps for each editor, agent sign-up and claiming, connecting integrations, and every MCP tool.',
+          description: 'Full connection steps for each coding agent, editor, and chat app, approving the connection, and connecting integrations.',
         }),
       ],
     },
@@ -65,21 +65,21 @@ async function buildSections(): Promise<LlmsSection[]> {
             'Sign up free at https://accounts.gopromptless.ai, install the GitHub App on your docs repo, connect Slack, and configure triggers in promptless.yaml. Every plan includes a 14-day free trial.',
         }),
         docsPage('/docs/for-docs/connect/triggers', { label: 'Triggers' }),
-        docsPage('/docs/for-docs/migrate/choose-a-platform', {
+        docsPage('/docs/for-docs/automate', { label: 'Automate with agents and the API' }),
+        docsPage('/docs/for-docs/improve/choose-a-platform', {
           description:
             'Any Git-backed platform works: Mintlify, Fern, ReadMe, GitBook, Docusaurus, MkDocs, Hugo, Ghost, Nextra, Starlight, Vocs, or a custom site built from a repository.',
         }),
-        docsPage('/docs/for-docs/connect/triggers/mcp', {
+        docsPage('/docs/for-docs/automate/mcp', {
           label: 'MCP setup',
-          description:
-            'Connect Claude Code, Cursor, VS Code, or Codex over MCP with OAuth sign-in, or let a coding agent create an account for a person to claim.',
+          description: 'Connect Claude Code, Codex, Cursor, VS Code, Claude, or ChatGPT over MCP with OAuth sign-in.',
         }),
-        docsPage('/docs/for-docs/reference/mcp-tools', {
+        docsPage('/docs/for-docs/automate/mcp-tools', {
           label: 'MCP tools reference',
           description: 'Arguments, results, annotations, and errors of each Promptless MCP tool.',
         }),
-        docsPage('/docs/governance', { label: 'Agent Instructions documentation' }),
-        docsPage('/docs/governance/agent-setup-guide', {
+        docsPage('/docs/governance', { label: 'Promptless Instruction Governance documentation' }),
+        docsPage('/docs/governance/hub/agent-setup-guide', {
           label: 'Set up PIG with a coding agent',
           description:
             'Instructions a coding agent follows to set up an Instruction Hub, publish and install plugins, and optionally deploy the trace analyzer, enroll hosts, and verify a session.',
@@ -122,7 +122,7 @@ async function buildSections(): Promise<LlmsSection[]> {
     },
     {
       heading: 'Blog',
-      intro: 'Product updates, technical writing, and customer stories.',
+      intro: 'Product updates and technical writing. Case studies are under Customers.',
       links: [
         link('Blog posts index (nested)', '/blog/llms.txt', 'every post with its .md link'),
         link('Blog listing', '/blog', 'the blog page (HTML)'),
@@ -132,19 +132,26 @@ async function buildSections(): Promise<LlmsSection[]> {
       heading: 'Changelog',
       intro: 'Monthly summaries of user-visible changes.',
       links: [
-        link('Changelog index (nested)', '/changelog/llms.txt', 'every entry with its .md link'),
-        link('Changelog listing', '/changelog', 'the changelog page (HTML)'),
+        link('Changelog index (nested)', '/changelog/llms.txt', 'every month of both products with its .md link'),
+        link('Promptless for Docs changelog index (nested)', '/changelog/for-docs/llms.txt', 'every Promptless for Docs month with its .md link'),
+        link('PIG changelog index (nested)', '/changelog/pig/llms.txt', 'every Promptless Instruction Governance (PIG) month with its .md link'),
+        link('Changelog listing', '/changelog', 'the changelog index page (HTML), with one link per product'),
       ],
     },
     {
       heading: 'Customers',
-      intro: 'Stories and public work from teams that use Promptless.',
+      intro: 'Case studies and public work from teams that use Promptless.',
       links: [
-        docsPage('/blog/customer-stories/vellum', { description: 'Customer story' }),
+        link('Case studies', '/customers.md', 'every case study with its .md link'),
+        docsPage('/customers/vellum', {
+          label: 'Vellum case study',
+          description:
+            'Over 50% of new doc updates, and 54% of docs PRs in one month, came from Promptless.',
+        }),
         await marketingPage('/', {
           label: 'Testimonials',
           description:
-            'Runpod, Bazel, Vellum, Latitude.sh, and Prove, on the homepage, with the customer list: Megaport, Mezmo, Vitess, Helm, Aptible, Runpod, Flatfile, Latitude, Mautic, Vellum, Coactive, Rain, Miter, and Basis.',
+            'Runpod, Bazel, Vellum, Latitude.sh, and Prove, on the homepage, next to its customer logos: Megaport, Mezmo, Vitess, Helm, Aptible, Runpod, Flatfile, Latitude, Mautic, Vellum, Coactive, Rain, Miter, and Basis.',
         }),
         link(
           'Promptless pull requests in Vitess',
@@ -177,14 +184,17 @@ async function buildSections(): Promise<LlmsSection[]> {
       heading: 'Security',
       intro: 'Security and data-handling policies.',
       links: [
-        docsPage('/docs/for-docs/security/data-handling-and-classification'),
-        docsPage('/docs/for-docs/security/how-promptless-uses-ai'),
-        docsPage('/docs/for-docs/security/access-and-permissions'),
-        docsPage('/docs/for-docs/security/secrets-and-sensitive-data'),
-        docsPage('/docs/for-docs/security/network-architecture'),
-        docsPage('/docs/for-docs/security/subprocessors'),
-        docsPage('/docs/for-docs/security/privacy-policy'),
-        docsPage('/docs/for-docs/security/single-sign-on'),
+        docsPage('/docs/for-docs/start-here/security'),
+        docsPage('/docs/for-docs/start-here/security/data-handling'),
+        docsPage('/docs/for-docs/start-here/security/how-promptless-uses-ai'),
+        docsPage('/docs/for-docs/start-here/security/secrets-and-sensitive-data'),
+        docsPage('/docs/for-docs/start-here/security/access-and-permissions'),
+        docsPage('/docs/for-docs/start-here/security/source-control-access'),
+        docsPage('/docs/for-docs/start-here/security/network-architecture'),
+        docsPage('/docs/for-docs/start-here/security/single-sign-on'),
+        docsPage('/docs/for-docs/start-here/security/compliance'),
+        docsPage('/docs/for-docs/start-here/security/subprocessors'),
+        docsPage('/docs/for-docs/start-here/security/privacy'),
       ],
     },
     {
