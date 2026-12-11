@@ -11,7 +11,6 @@
  * top-level entry has an icon and every icon has an entry.
  */
 import {
-  BookOpenText,
   Clock3,
   CloudUpload,
   FileDiff,
@@ -40,12 +39,12 @@ export const DOCS_SIDEBAR_ICONS: Readonly<Record<string, string>> = {
   'Run your docs on Starport': Globe, // globe
   'Self-host Promptless for Docs': Server, // server
   'See what changed in Promptless for Docs': Clock3, // clock-3, as on the Changelog tab
-  // Promptless for Agent Instructions
-  'Understand PIG': Lightbulb, // lightbulb
-  'Set up an instruction hub': FolderGit2, // folder-git-2
-  'Deploy trace analysis': CloudUpload, // cloud-upload
-  'Operate PIG': ShieldCheck, // shield-check
-  Reference: BookOpenText, // book-open-text
+  // Promptless Instruction Governance
+  'Promptless Instruction Governance': Home, // house, as on Welcome
+  'Get started with PIG': Lightbulb, // lightbulb
+  'Set up an Instruction Hub': FolderGit2, // folder-git-2
+  'Deploy the PIG trace analyzer': CloudUpload, // cloud-upload
+  'Act on findings': ShieldCheck, // shield-check
   'See what changed in PIG': Clock3, // clock-3
 };
 
