@@ -94,6 +94,501 @@ paths:
         schema:
           type: string
           maxLength: 255
+  /v1/terms:
+    get:
+      tags:
+      - Term base
+      summary: List terms
+      description: Read the organization's term base one page at a time, ordered by label. Each filter
+        you set narrows the page. Pass `next_cursor` from a page as `cursor` to read the next one.
+      operationId: listTerms
+      parameters:
+      - name: review_status
+        in: query
+        required: false
+        schema:
+          enum:
+          - proposed
+          - approved
+          type: string
+        description: Keep only `proposed` or only `approved` entries.
+      - name: label
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description: Keep the entries that hold this text as their label, an alternate label, or a rejected
+          label, ignoring case. Use it to look a term up.
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+        description: Keep the entries whose labels, definition, abstract, term ID, owner, or open question
+          contain this text, ignoring case.
+      - name: needs_decision
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: Keep only entries with an open question.
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        description: '`next_cursor` from the previous page.'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 200
+        description: The most entries the page holds.
+      responses:
+        '200':
+          description: One page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermPageResponse'
+        '400':
+          description: '`cursor` is not a cursor this API returned (`invalid_cursor`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: A filter is not one of its listed values, or `limit` is out of range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
+  /v1/terms/{term_id}:
+    get:
+      tags:
+      - Term base
+      summary: Get a term
+      description: Read one entry of the term base by its term ID. To find an entry by any of its labels,
+        list terms with `label`.
+      operationId: getTerm
+      parameters:
+      - name: term_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The entry's term ID, as `term_id` in a listed entry.
+      responses:
+        '200':
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no entry with this term ID (`term_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - bearerAuth: []
+  /v1/terms/{term_id}/history:
+    get:
+      tags:
+      - Term base
+      summary: Get a term's history
+      description: 'Read every change to one entry, newest first: who made it, when, and each field it
+        set. A deleted entry keeps its history.'
+      operationId: getTermHistory
+      parameters:
+      - name: term_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The entry's term ID, as `term_id` in a listed entry.
+      responses:
+        '200':
+          description: The entry's changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermHistoryResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no entry with this term ID and no history for one (`term_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - bearerAuth: []
+  /v1/term-export:
+    get:
+      tags:
+      - Term base
+      summary: Export the term base
+      description: Download the whole term base as TBX v3, TBX v2, or a CSV table. The CSV has the columns
+        the Promptless dashboard imports, so an exported file imports with no changes.
+      operationId: exportTerms
+      parameters:
+      - name: format
+        in: query
+        required: false
+        schema:
+          enum:
+          - tbx3
+          - tbx2
+          - csv
+          type: string
+          default: tbx3
+        description: '`tbx3`, `tbx2`, or `csv`.'
+      - name: review_status
+        in: query
+        required: false
+        schema:
+          enum:
+          - proposed
+          - approved
+          type: string
+        description: Export only `proposed` or only `approved` entries.
+      responses:
+        '200':
+          description: The term base file.
+          content:
+            application/x-tbx+xml:
+              schema:
+                type: string
+            text/csv:
+              schema:
+                type: string
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: '`format` or `review_status` is not one of its listed values.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store or the TBX v2 converter is temporarily unavailable (`runtime_store_unavailable`
+            or `export_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
+  /v1/term-proposals:
+    post:
+      tags:
+      - Term base
+      summary: Propose terms
+      description: 'Add proposed entries to the term base, and revise entries that are still proposed.
+        Send a JSON array of proposals, or a CSV or TSV table with the columns the dashboard''s import
+        reads. A proposal matches an entry by `term_id`, else by label, ignoring case. A proposal that
+        matches no entry adds one as proposed, and one that matches a proposed entry revises it. A proposal
+        that matches an approved entry is skipped: a person approves and changes approved entries on the
+        Promptless dashboard. Each proposal gets a row, in body order, and the other proposals still write
+        when one is skipped. Set `dry_run=true` to see the rows without writing. The body may be up to
+        5 MB.'
+      operationId: proposeTerms
+      parameters:
+      - name: dry_run
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: Return the rows without writing anything.
+      responses:
+        '200':
+          description: What the write did with each proposal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermProposalsResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: Another write holds the term base, such as an import (`term_base_busy`), or a label
+            or reference the write needs is taken or broken (`label_in_use`, `term_has_open_question`,
+            `invalid_reference`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '413':
+          description: The body is larger than 5 MB (`term_file_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '415':
+          description: The body is not `application/json`, `text/csv`, or `text/tab-separated-values`
+            (`term_file_type_unsupported`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: The body is not a JSON array or a term table, or it proposes no term (`term_file_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                additionalProperties: false
+                description: One proposed term entry. Terms are named by label, and a new entry's term
+                  ID comes from its label.
+                properties:
+                  term_id:
+                    type:
+                    - string
+                    - 'null'
+                    description: An existing entry this proposal revises. Leave it out to match an entry
+                      by label.
+                    title: Term Id
+                  language:
+                    default: en
+                    description: The entry's primary language, as a BCP 47 tag.
+                    title: Language
+                    type: string
+                  label:
+                    description: The term to use.
+                    title: Label
+                    type: string
+                  definition:
+                    type:
+                    - string
+                    - 'null'
+                    description: What the term means.
+                    title: Definition
+                  alt_labels:
+                    description: Other terms writers may also use.
+                    items:
+                      type: string
+                    title: Alt Labels
+                    type: array
+                  hidden_labels:
+                    description: Terms writers should avoid.
+                    items:
+                      type: string
+                    title: Hidden Labels
+                    type: array
+                  scope_note:
+                    type:
+                    - string
+                    - 'null'
+                    description: How and where to use the term.
+                    title: Scope Note
+                  owner:
+                    type:
+                    - string
+                    - 'null'
+                    description: The person who decides this term.
+                    title: Owner
+                  open_question:
+                    type:
+                    - string
+                    - 'null'
+                    description: What must be decided before the entry can be approved.
+                    title: Open Question
+                  rank:
+                    type:
+                    - integer
+                    - 'null'
+                    description: The writers' priority for the entry. Lower is more important.
+                    title: Rank
+                  broader:
+                    description: Labels of broader terms.
+                    items:
+                      type: string
+                    title: Broader
+                    type: array
+                  related_terms:
+                    description: Labels of related terms.
+                    items:
+                      type: string
+                    title: Related Terms
+                    type: array
+                  sources:
+                    description: 'Where the term comes from: each a `title`, and an optional `url` and
+                      `quote`.'
+                    items:
+                      additionalProperties: false
+                      description: One source a file gives for a term, before the entry rules check its
+                        URL and length.
+                      properties:
+                        title:
+                          title: Title
+                          type: string
+                        url:
+                          type:
+                          - string
+                          - 'null'
+                          title: Url
+                        quote:
+                          type:
+                          - string
+                          - 'null'
+                          title: Quote
+                      required:
+                      - title
+                      title: RecordSource
+                      type: object
+                    title: Sources
+                    type: array
+                required:
+                - label
+                title: TermProposal
+                type: object
+          text/csv:
+            schema:
+              type: string
+          text/tab-separated-values:
+            schema:
+              type: string
+  /v1/term-writes/{write_id}/undo:
+    post:
+      tags:
+      - Term base
+      summary: Undo a proposal write
+      description: Reverse a write that `POST /v1/term-proposals` made with the same key, or with a key
+        of the same person. An entry the write added is deleted, and an entry it revised gets back its
+        earlier fields. Only entries that are still proposed and that no later write changed are reversed.
+        Each other entry is kept and says why. When another entry now holds a label that a revised entry
+        would take back, or a reference it would restore is broken, the undo changes nothing and answers
+        409.
+      operationId: undoTermWrite
+      parameters:
+      - name: write_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: '`write_id` from the proposal write''s response.'
+      responses:
+        '200':
+          description: What undoing the write did to each entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermUndoResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: No write with this ID was made by this key's actor (`write_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: Another write holds the term base, such as an import (`term_base_busy`), or a label
+            or reference the write needs is taken or broken (`label_in_use`, `term_has_open_question`,
+            `invalid_reference`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - bearerAuth: []
   /v1/triggers:
     post:
       tags:
@@ -985,7 +1480,6 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
-      description: Validation error body returned when the request fails schema validation.
     PeopleMatchesResponse:
       properties:
         matches:
@@ -1523,6 +2017,431 @@ components:
       title: TaskSuggestionSummary
       description: A per-task summary of a suggestion the task produced. This is a lighter shape than
         the Suggestion lifecycle feed.
+    Term:
+      properties:
+        term_id:
+          type: string
+          title: Term Id
+          description: The entry's ID, unique in the organization.
+          examples:
+          - sign-in
+        language:
+          type: string
+          title: Language
+          description: The entry's primary language, as a BCP 47 tag.
+          examples:
+          - en
+        label:
+          type: string
+          title: Label
+          description: The term to use.
+          examples:
+          - sign in
+        definition:
+          type:
+          - string
+          - 'null'
+          title: Definition
+        abstract:
+          type:
+          - string
+          - 'null'
+          title: Abstract
+          description: A short form of the term, such as an acronym.
+          examples:
+          - SSO
+        alt_labels:
+          items:
+            type: string
+          type: array
+          title: Alt Labels
+          description: Other terms writers may also use.
+          examples:
+          - - log in
+        hidden_labels:
+          items:
+            type: string
+          type: array
+          title: Hidden Labels
+          description: Terms writers should avoid.
+          examples:
+          - - login
+            - signin
+        broader:
+          items:
+            $ref: '#/components/schemas/TermReference'
+          type: array
+          title: Broader
+          description: Broader terms.
+        narrower:
+          items:
+            $ref: '#/components/schemas/TermReference'
+          type: array
+          title: Narrower
+          description: Narrower terms.
+        related_terms:
+          items:
+            $ref: '#/components/schemas/TermReference'
+          type: array
+          title: Related Terms
+          description: Related terms.
+        see:
+          anyOf:
+          - $ref: '#/components/schemas/TermReference'
+          - type: 'null'
+          description: The term to use instead of this one, if any.
+        scope_note:
+          type:
+          - string
+          - 'null'
+          title: Scope Note
+          description: How and where to use the term.
+        review_status:
+          type: string
+          enum:
+          - proposed
+          - approved
+          title: Review Status
+          description: '`approved` entries are in force. `proposed` entries wait for a person to review
+            them on the Promptless dashboard.'
+        owner:
+          type:
+          - string
+          - 'null'
+          title: Owner
+          description: The person who decides this term.
+          examples:
+          - Ada Lovelace
+        open_question:
+          type:
+          - string
+          - 'null'
+          title: Open Question
+          description: What must be decided before the entry can be approved. Null when nothing is open.
+        rank:
+          type:
+          - integer
+          - 'null'
+          title: Rank
+          description: The writers' priority for the entry. Lower is more important.
+        sources:
+          items:
+            $ref: '#/components/schemas/TermSource'
+          type: array
+          title: Sources
+          description: Where the term comes from.
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - term_id
+      - language
+      - label
+      - definition
+      - abstract
+      - alt_labels
+      - hidden_labels
+      - broader
+      - narrower
+      - related_terms
+      - see
+      - scope_note
+      - review_status
+      - owner
+      - open_question
+      - rank
+      - sources
+      - created_at
+      - updated_at
+      title: Term
+      description: One entry in the organization's term base.
+    TermChange:
+      properties:
+        term_id:
+          type: string
+          title: Term Id
+          examples:
+          - sign-in
+        action:
+          type: string
+          enum:
+          - create
+          - update
+          - delete
+          - import
+          title: Action
+        actor_kind:
+          type: string
+          enum:
+          - user
+          - api_key
+          - agent_session
+          title: Actor Kind
+          description: 'Who made the change: a dashboard `user`, an `api_key`, or a Promptless `agent_session`.'
+        actor_id:
+          type: string
+          title: Actor Id
+          description: The user ID, the API key ID, or the agent session's handle.
+          examples:
+          - user_2b5f9c1e
+        changed_at:
+          type: string
+          format: date-time
+          title: Changed At
+        changes:
+          additionalProperties:
+            $ref: '#/components/schemas/TermFieldChange'
+          type: object
+          title: Changes
+          description: Each field the change set, by field name.
+      type: object
+      required:
+      - term_id
+      - action
+      - actor_kind
+      - actor_id
+      - changed_at
+      - changes
+      title: TermChange
+      description: One change to a term entry.
+    TermFieldChange:
+      properties:
+        from:
+          title: From
+          description: The value before the change. Null for a created entry.
+        to:
+          title: To
+          description: The value after the change. Null for a deleted entry.
+      type: object
+      required:
+      - from
+      - to
+      title: TermFieldChange
+      description: One field's value before and after a change, in the field's JSON form.
+    TermHistoryResponse:
+      properties:
+        history:
+          items:
+            $ref: '#/components/schemas/TermChange'
+          type: array
+          title: History
+      type: object
+      required:
+      - history
+      title: TermHistoryResponse
+      description: An entry's changes, newest first. A deleted entry keeps its history.
+    TermPageResponse:
+      properties:
+        terms:
+          items:
+            $ref: '#/components/schemas/Term'
+          type: array
+          title: Terms
+        next_cursor:
+          type:
+          - string
+          - 'null'
+          title: Next Cursor
+          description: Pass as `cursor` to read the next page. Null on the last page.
+        total_count:
+          type:
+          - integer
+          - 'null'
+          title: Total Count
+          description: How many entries pass the filters, on the first page. Null on a page read with
+            `cursor`.
+      type: object
+      required:
+      - terms
+      - next_cursor
+      - total_count
+      title: TermPageResponse
+      description: One page of the term base, ordered by label.
+    TermProposalRow:
+      properties:
+        label:
+          type: string
+          title: Label
+          description: The proposed term, or where the proposal is, such as `Item 3` or `Line 4`, when
+            it has no term.
+          examples:
+          - sign in
+        outcome:
+          type: string
+          enum:
+          - added
+          - updated
+          - unchanged
+          - skipped
+          title: Outcome
+          description: '`added` made a new proposed entry, `updated` revised a proposed entry, `unchanged`
+            matched an entry and changed nothing, and `skipped` wrote nothing for this proposal.'
+        term_id:
+          type:
+          - string
+          - 'null'
+          title: Term Id
+          description: The entry the proposal added, revised, or matched. For a skipped proposal, the
+            approved entry it matched, or null.
+          examples:
+          - sign-in
+        reason:
+          type:
+          - string
+          - 'null'
+          title: Reason
+          description: Why the proposal was skipped. Null unless `outcome` is `skipped`.
+        warnings:
+          items:
+            type: string
+          type: array
+          title: Warnings
+          description: What the write left out of the proposal or changed in it.
+      type: object
+      required:
+      - label
+      - outcome
+      - term_id
+      - reason
+      - warnings
+      title: TermProposalRow
+      description: What a proposal write did with one proposal, in the order the body gave them.
+    TermProposalsResponse:
+      properties:
+        dry_run:
+          type: boolean
+          title: Dry Run
+          description: True when nothing was written.
+        write_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          title: Write Id
+          description: Pass to `POST /v1/term-writes/{write_id}/undo` to reverse this write. Null for
+            a dry run or a write that changed nothing.
+        rows:
+          items:
+            $ref: '#/components/schemas/TermProposalRow'
+          type: array
+          title: Rows
+      type: object
+      required:
+      - dry_run
+      - write_id
+      - rows
+      title: TermProposalsResponse
+      description: What a proposal write did with each proposal.
+    TermReference:
+      properties:
+        term_id:
+          type:
+          - string
+          - 'null'
+          title: Term Id
+          description: The referenced entry's term ID, or null when no entry has the label yet.
+          examples:
+          - sign-in
+        label:
+          type: string
+          title: Label
+          description: The referenced entry's label, or the text the reference names when no entry has
+            it.
+          examples:
+          - sign in
+      type: object
+      required:
+      - term_id
+      - label
+      title: TermReference
+      description: A reference from one term entry to another term.
+    TermResponse:
+      properties:
+        term:
+          $ref: '#/components/schemas/Term'
+      type: object
+      required:
+      - term
+      title: TermResponse
+      description: One term entry.
+    TermSource:
+      properties:
+        title:
+          type: string
+          title: Title
+          examples:
+          - Settings page
+        url:
+          type:
+          - string
+          - 'null'
+          title: Url
+          examples:
+          - https://docs.example.com/settings
+        quote:
+          type:
+          - string
+          - 'null'
+          title: Quote
+          examples:
+          - Sign in to change your settings.
+      type: object
+      required:
+      - title
+      - url
+      - quote
+      title: TermSource
+      description: Where a term comes from.
+    TermUndoEntry:
+      properties:
+        term_id:
+          type: string
+          title: Term Id
+          examples:
+          - sign-in
+        outcome:
+          type: string
+          enum:
+          - undone
+          - kept
+          title: Outcome
+        reason:
+          type:
+          - string
+          - 'null'
+          enum:
+          - changed_since
+          - approved
+          - deleted
+          - null
+          title: Reason
+          description: 'Why the entry was kept: another write changed it after this one, a person approved
+            it, or it no longer exists. Null for an undone entry.'
+      type: object
+      required:
+      - term_id
+      - outcome
+      - reason
+      title: TermUndoEntry
+      description: What undoing a write did to one entry.
+    TermUndoResponse:
+      properties:
+        entries:
+          items:
+            $ref: '#/components/schemas/TermUndoEntry'
+          type: array
+          title: Entries
+      type: object
+      required:
+      - entries
+      title: TermUndoResponse
+      description: What undoing a write did to each entry it touched, ordered by term ID.
     ValidationError:
       properties:
         loc:
@@ -1538,13 +2457,17 @@ components:
         type:
           type: string
           title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
       type: object
       required:
       - loc
       - msg
       - type
       title: ValidationError
-      description: One request validation failure.
   securitySchemes:
     bearerAuth:
       type: http
