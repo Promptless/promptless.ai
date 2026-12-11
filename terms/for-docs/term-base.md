@@ -4,10 +4,12 @@ type: term
 id: term-base
 language: en
 label: term base
-definition: The list of approved terms for your docs, each with its definition and the names to avoid.
+definition: The list of terms your docs use, each with its definition, the forms allowed, and the forms to avoid.
 related-terms:
 - style guide
-scope-note: The dashboard page is Style guide > Terms. No docs page covers it yet (gap G035).
+scope-note: The dashboard page is Style guide > Terms. Each term is proposed or approved, and only approved terms reach Promptless.
 project-subsets:
 - Promptless for Docs
+sources:
+- src/content/docs/docs/for-docs/teach/style-and-conventions.mdx#keep-a-term-base
 ---
