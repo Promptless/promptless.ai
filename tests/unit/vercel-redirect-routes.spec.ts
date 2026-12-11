@@ -31,7 +31,7 @@ test('normalization rewrites every redirect route and leaves other routes alone'
   const routes: VercelRoute[] = [
     { src: '^/docs/getting-started/welcome$', headers: { Location: '/docs/for-docs/start-here/welcome' }, status: 301 },
     { src: '^/docs/audit/doc-detective\\.md$', headers: { Location: '/docs/for-docs/audit/doc-detective.md' }, status: 308 },
-    { src: '^/api(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?$', headers: { Location: '/docs/for-docs/api/$1' }, status: 301 },
+    { src: '^/api(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?$', headers: { Location: '/docs/for-docs/automate/api/$1' }, status: 301 },
     { src: '^/_astro/(.*)$', headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
     { src: '^/.*$', status: 404 },
   ];
@@ -48,7 +48,7 @@ test('normalization rewrites every redirect route and leaves other routes alone'
     ]
   );
   assert.equal(routes[0].headers?.Location, '/docs/for-docs/start-here/welcome');
-  assert.equal(routes[2].headers?.Location, '/docs/for-docs/api/$1/');
+  assert.equal(routes[2].headers?.Location, '/docs/for-docs/automate/api/$1/');
 
   const apiPattern = new RegExp(routes[2].src!);
   assert.equal('/api/operations/submitapitrigger/'.match(apiPattern)?.[1], 'operations/submitapitrigger');
