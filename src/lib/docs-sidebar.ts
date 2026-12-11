@@ -184,7 +184,8 @@ const forDocsTeach = group('Teach Promptless your docs', [
 // automate/mcp-tools (ADR adrs/0012). The Teammate guide is signed-in (ADR
 // adrs/0011), so only signed-in readers see it. `apiReference` is
 // starlight-openapi's placeholder group, filled at render time with the
-// generated API pages under automate/api.
+// generated API pages under automate/api. The CLI reference sits beside the
+// MCP and API groups, since the CLI is neither.
 function forDocsAutomate(apiReference: SidebarItem[]): SidebarItem {
   return group('Automate with agents and the API', [
     { label: 'Overview', slug: 'docs/for-docs/automate' },
@@ -200,6 +201,7 @@ function forDocsAutomate(apiReference: SidebarItem[]): SidebarItem {
       { label: 'Zapier automations', slug: 'docs/for-docs/automate/zapier' },
       ...apiReference,
     ]),
+    { label: 'CLI reference', slug: 'docs/for-docs/automate/cli' },
   ]);
 }
 
