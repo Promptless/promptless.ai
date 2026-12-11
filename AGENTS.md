@@ -42,6 +42,7 @@ src/
 +-- partials/           # MDX partials embedded in docs pages (@partials/*); integrations/ holds connection procedures (ADR adrs/0007); glossary/ is generated from terms/ (ADR 0013)
 |   +-- generated/mcp/  # Generated MCP tools reference partials; don't edit (scripts/mcp-reference/, ADR adrs/0010)
 +-- data/mcp/           # catalog.json: exported MCP tool, skill, and resource definitions
++-- data/cli/           # reference.json: each Promptless CLI command's exported help; rendered into automate/cli.mdx (scripts/cli-reference/, ADR adrs/0015)
 +-- lib/                # Shared utilities (route manifest, content ordering)
 |   +-- docs-sidebar.ts # The docs nav, listed explicitly by product and category (ADR adrs/0012)
 |   +-- docs-sidebar-icons.ts # Icon for each top-level docs nav entry, keyed by nav label
@@ -52,7 +53,7 @@ src/
 packages/
 +-- starlight-mcp/      # Read-only MCP server plugin (/mcp route; ADR 0007), vendored from Starport
 +-- starlight-signed-in/ # Signed-in pages: Clerk gate, build exclusions, leak check (ADR adrs/0011), vendored from Starport; don't edit
-scripts/                # Build/migration scripts; agent-score-mock-api.ts is the local Agent Score API mock; mcp-reference/ generates the MCP tools reference
+scripts/                # Build/migration scripts; agent-score-mock-api.ts is the local Agent Score API mock; mcp-reference/ generates the MCP tools reference; cli-reference/ generates the CLI reference
 tests/smoke/            # Smoke tests
 tests/unit/             # Unit tests (node --import tsx --test tests/unit/*.spec.ts)
 adrs/                   # Architecture Decision Records (MADR format); see adrs/README.md
