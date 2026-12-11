@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import matter from 'gray-matter';
 import { docsSidebarTopics, docsSidebarTopicsOptions, OFF_NAV_PAGES } from '../../src/lib/docs-sidebar';
+import { DOCS_SIDEBAR_ICONS, docsSidebarIconCss } from '../../src/lib/docs-sidebar-icons';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const docsRoot = path.join(repoRoot, 'src/content/docs');
@@ -143,6 +144,21 @@ test('the generated API reference is one group in the Promptless for Docs nav', 
   // Its pages aren't content files, so the topic claims their routes.
   assert.ok(matchesAny('/docs/for-docs/automate/api', docsSidebarTopicsOptions.topics.for_docs));
   assert.ok(matchesAny('/docs/for-docs/automate/api/operations/getaccount', docsSidebarTopicsOptions.topics.for_docs));
+});
+
+test('every top-level nav entry has an icon, and every icon has an entry', () => {
+  const topLevelLabels = topics.flatMap((topic) =>
+    topic.items.map((item) => ('label' in item && typeof item.label === 'string' ? item.label : JSON.stringify(item))),
+  );
+  for (const label of topLevelLabels) {
+    assert.ok(label in DOCS_SIDEBAR_ICONS, `top-level nav entry ${label} has no icon in src/lib/docs-sidebar-icons.ts`);
+  }
+  for (const label of Object.keys(DOCS_SIDEBAR_ICONS)) {
+    assert.ok(topLevelLabels.includes(label), `src/lib/docs-sidebar-icons.ts has an icon for ${label}, which isn't a top-level nav entry`);
+  }
+  const css = docsSidebarIconCss(['Welcome', 'Not a nav entry']);
+  assert.match(css, /li:nth-child\(1\) > a\[href\]::before/);
+  assert.doesNotMatch(css, /nth-child\(2\)/, 'an entry without an icon gets no icon rule');
 });
 
 test('pages outside the nav still belong to a topic or are excluded from topics', () => {
