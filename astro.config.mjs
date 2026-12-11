@@ -11,9 +11,13 @@ import vercel from '@astrojs/vercel';
 import starlightMcp from './packages/starlight-mcp/src/index.ts';
 import { inlineMdxPartials } from './src/lib/mdx-partials.ts';
 import starlightSearch, { searchIncludeFiles } from './packages/starlight-search/src/index.ts';
+import starlightSignedIn, { createPathClassifier } from './packages/starlight-signed-in/src/index.ts';
+import { signedInPaths } from './signed-in-paths.ts';
 import rehypeAppLinksNewTab from './src/lib/rehype-app-links-new-tab.ts';
-import { DOCS_PRODUCTS } from './src/lib/docs-products.ts';
+import { docsSidebarTopics, docsSidebarTopicsOptions } from './src/lib/docs-sidebar.ts';
+import { remarkDefinitionList, defListHastHandlers } from 'remark-definition-list';
 
+import { STATIC_REDIRECTS } from './src/lib/static-redirects.mjs';
 import redirectsManifest from './src/lib/generated/redirects.json' with { type: 'json' };
 import routeManifest from './src/lib/generated/route-manifest.json' with { type: 'json' };
 import {
@@ -29,6 +33,29 @@ const hiddenSitemapPaths = new Set([
   ...getHiddenDocsPaths(new URL('./src/content/docs/', import.meta.url)),
   ...getHiddenWebsitePaths(new URL('./src/content/website/', import.meta.url)),
 ]);
+const isSitemapPath = createSitemapPathFilter(hiddenSitemapPaths);
+
+// ---------------------------------------------------------------------------
+// Signed-in pages (packages/starlight-signed-in, ADR 0011). `access: signed-in`
+// in frontmatter restricts a docs page to visitors signed in to Promptless:
+// middleware.ts gates it at the edge, the build leaves it out of navigation,
+// search, the sitemap, llms*.txt, Markdown twins, and OG cards, and the MCP
+// index hides it from anonymous callers. signed-in-paths.ts is the generated
+// list all of them use.
+// ---------------------------------------------------------------------------
+const classifySignedInPath = createPathClassifier(signedInPaths);
+
+// Hidden docs pages (`sidebar.hidden: true`) are served at their URL but stay
+// out of every retrieval index, through the same exclusion points as
+// signed-in pages (ADR adrs/0012). Search, the sitemap, `.md` twins, and both
+// llms.txt indexes already skip them. This adds the docs MCP index, and
+// src/lib/starlight-llms-corpora.ts adds llms-full.txt and llms-small.txt.
+// Both lists come from page frontmatter.
+const classifyHiddenDocsPath = createPathClassifier([
+  ...getHiddenDocsPaths(new URL('./src/content/docs/', import.meta.url)),
+]);
+/** Whether a path is a signed-in or hidden docs page, which no retrieval index lists. */
+const isUnindexedPath = (path) => classifySignedInPath(path) !== 'public' || classifyHiddenDocsPath(path) !== 'public';
 
 // ---------------------------------------------------------------------------
 // MCP server (packages/starlight-mcp, ported from the Starport template). The
@@ -53,45 +80,11 @@ const agentScoreIncludeFiles = [
   'public/assets/logo_darkbg.svg',
 ];
 
-// Each redirect source here and in redirects.json also matches with one
-// trailing slash, because scripts/normalize-vercel-redirects.ts relaxes the
-// Vercel adapter's exact-match regexes after build. List only the no-slash form.
+// Static redirects (src/lib/static-redirects.mjs) merged with the
+// hand-maintained redirects.json. Each source also matches with one trailing
+// slash (scripts/normalize-vercel-redirects.ts), so list only the no-slash form.
 const redirects = {
-  '/home': '/',
-  '/docs': '/docs/for-docs/start-here/welcome',
-  '/page': '/',
-  '/lavacon/book': '/lavacon#book',
-  '/campaign/lavacon-2026': '/lavacon',
-  // The DoGBench field guide's QR codes encode these short links, so the codes stay small enough to scan in print.
-  // The book prints each full destination beside its code.
-  '/dogbench/code': 'https://github.com/Promptless/dogbench',
-  '/dogbench/data': 'https://huggingface.co/datasets/promptless-research/dogbench-dev',
-  '/dogbench/submit': 'https://github.com/Promptless/dogbench/blob/main/docs/leaderboard-submission.md',
-  '/wtd': '/',
-  '/wtd-portland-2026': '/',
-  '/wtd-portland-2026.ics': '/',
-  '/hn': '/',
-  '/site': '/#demo',
-  '/site/demo': '/#demo',
-  '/video-demo': '/#demo',
-  '/blog/customer-stories-vellum': '/blog/customer-stories/vellum',
-  '/use-cases': '/',
-  '/faq': '/docs/for-docs/reference/faq',
-  // The dynamic source/destination pair is supported by Astro. The Vercel
-  // adapter's generated regex is made trailing-slash-tolerant after build so
-  // the previously published /api/.../ URLs remain one-hop redirects too.
-  // See scripts/normalize-vercel-redirects.ts.
-  '/api': '/docs/for-docs/api/',
-  '/api/[...slug]': '/docs/for-docs/api/[...slug]',
-  '/api-reference': '/docs/for-docs/api/',
-  '/oss': '/docs/for-docs/start-here/open-source-quickstart',
-  '/media-kit': '/docs/media-kit',
-  '/brand': '/docs/media-kit',
-  '/referrals': '/docs/for-docs/referral-program',
-  '/referral-program': '/docs/for-docs/referral-program',
-  '/docs/referral-program': '/docs/for-docs/referral-program',
-  '/blog/all': '/blog',
-  '/changelog/all': '/changelog',
+  ...STATIC_REDIRECTS,
   ...Object.fromEntries(redirectEntries),
 };
 
@@ -113,7 +106,12 @@ export default defineConfig({
   },
   // Links to the Promptless app (app.gopromptless.ai) open in a new tab so
   // readers don't lose their place in the docs. See src/lib/rehype-app-links-new-tab.ts.
+  // Definition lists (`Term` then `:   Definition`) render as <dl>. The
+  // glossary partial that `manni term write` generates from terms/ is one
+  // (ADR 0013).
   markdown: {
+    remarkPlugins: [remarkDefinitionList],
+    remarkRehype: { handlers: defListHastHandlers },
     rehypePlugins: [rehypeAppLinksNewTab],
   },
   integrations: [
@@ -124,7 +122,7 @@ export default defineConfig({
       },
     }),
     sitemap({
-      filter: createSitemapPathFilter(hiddenSitemapPaths),
+      filter: (page) => isSitemapPath(page) && !isUnindexedPath(new URL(page).pathname),
     }),
     starlight({
       title: 'Promptless Documentation',
@@ -138,31 +136,39 @@ export default defineConfig({
       favicon: '/favicon.ico',
       customCss: ['./src/styles/custom.css', './src/styles/site.css'],
       plugins: [
+        // The generated API reference. Register it before starlightSignedIn():
+        // both add `post` route middleware, which runs in plugin order.
+        // starlight-openapi fills its API Reference placeholder group there,
+        // and the signed-in filter drops sidebar groups that are empty when it
+        // runs, so the other order loses the whole group.
+        starlightOpenAPI([
+          {
+            base: 'docs/for-docs/automate/api',
+            schema: './public/openapi/api-triggers.yaml',
+            sidebar: { label: 'API Reference', collapsed: true },
+          },
+        ]),
+        // Signed-in pages: keep signed-in-paths.ts in sync with frontmatter and
+        // leave gated pages out of navigation, search, llms*.txt, and twins.
+        starlightSignedIn(),
         starlightSearch({
           assistant: ASSISTANT_ENABLED,
           starterLinks: {
             en: [
               { title: 'Quickstart', url: '/docs/for-docs/start-here/quickstart/', description: 'Connect your first integrations and start updating docs.' },
-              { title: 'Set up Slack', url: '/docs/for-docs/reference/integrations/slack/', description: 'Connect Slack so conversations can become documentation updates.' },
-              { title: 'Configuration reference', url: '/docs/for-docs/reference/configuration-reference/', description: 'Understand the settings in promptless.yaml.' },
-              { title: 'Promptless for Agent Instructions', url: '/docs/governance/', description: 'Keep the instructions your coding agents use up to date.' },
+              { title: 'Set up Slack', url: '/docs/for-docs/connect/integrations/slack/', description: 'Connect Slack so conversations can become documentation updates.' },
+              { title: 'Configuration reference', url: '/docs/for-docs/teach/configuration-reference/', description: 'Understand the settings in promptless.yaml.' },
+              { title: 'Promptless Instruction Governance', url: '/docs/governance/', description: 'Keep the instructions your coding agents use up to date.' },
             ],
           },
           ranking: {
             fields: { title: 4, description: 3, heading: 2, body: 1 },
             contentTypes: { docs: 1.15, api: 1.15, blog: 1, marketing: 1 },
           },
-          apiPaths: ['/docs/for-docs/api'],
+          apiPaths: ['/docs/for-docs/automate/api'],
           docsPaths: ['/docs'],
-          exclude: [...hiddenSitemapPaths, '/report/*', '/docs/internal/*', '/docs/marketing-images/*'],
+          exclude: [...hiddenSitemapPaths, ...signedInPaths, '/docs/internal/*'],
         }),
-        starlightOpenAPI([
-          {
-            base: 'docs/for-docs/api',
-            schema: './public/openapi/api-triggers.yaml',
-            sidebar: { label: 'API Reference', collapsed: true },
-          },
-        ]),
         // /llms-full.txt and /llms-small.txt are generated from the Starlight docs
         // tree at build time by `starlight-llms-txt` (Starport Phase 6, ADR 0004
         // §4), so the site stays fully static. The /llms.txt entrypoint is the
@@ -172,249 +178,23 @@ export default defineConfig({
         // free-tools.md.ts) are unrelated to the /llms*.txt routes.
         starlightLlmsCorpora({
           projectName: 'Promptless',
+          // Drop each heading's anchor link from llms-full.txt and
+          // llms-small.txt. Its screen-reader text ("Section titled …")
+          // repeated on every heading is noise to an agent (ADR 0013).
+          customSelectors: { all: ['.sl-anchor-link'] },
         }),
-        // Product-specific, folder-autogenerated docs nav (ADR 0002). The two
-        // product topics wrap Starlight's native `autogenerate`, with each
-        // group's `label` set explicitly to reproduce the exact current nav
-        // labels/order (autogenerate would otherwise use the raw folder segment,
-        // e.g. "context-sources"). Section index pages that sit beside a
-        // like-named directory (Triggers, Context sources, Integrations) are
-        // listed explicitly so they stay the first item in their group, matching
-        // the previous Promptless for Docs output. A group's first page is
-        // labeled "Overview" in the nav rather than repeating the group label;
-        // the page keeps its own title (for example, Connect > Triggers > Overview
-        // opens the page titled "Triggers"). The Sidebar override renders a
-        // compact product switcher from the plugin's route data above each topic's
-        // own sidebar. Promptless for Agent Instructions starts with one overview.
-        starlightSidebarTopics(
-          [
-            {
-              id: DOCS_PRODUCTS[0].id,
-              label: DOCS_PRODUCTS[0].label,
-              link: DOCS_PRODUCTS[0].href,
-              items: [
-                { label: 'Start Here', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/start-here', collapsed: true } }] },
-                {
-                  label: 'Connect',
-                  collapsed: true,
-                  items: [
-                    {
-                      label: 'Triggers',
-                      collapsed: true,
-                      items: [
-                        { label: 'Overview', slug: 'docs/for-docs/connect/triggers' },
-                        { autogenerate: { directory: 'docs/for-docs/connect/triggers', collapsed: true } },
-                      ],
-                    },
-                    {
-                      label: 'Context sources',
-                      collapsed: true,
-                      items: [
-                        { label: 'Overview', slug: 'docs/for-docs/connect/context-sources' },
-                        { autogenerate: { directory: 'docs/for-docs/connect/context-sources', collapsed: true } },
-                      ],
-                    },
-                    { label: 'Doc locations', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/connect/doc-locations', collapsed: true } }] },
-                    { label: 'Source control', slug: 'docs/for-docs/connect/source-control' },
-                    { label: 'Connection health', slug: 'docs/for-docs/connect/connection-health' },
-                  ],
-                },
-                { label: 'Tune', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/tune', collapsed: true } }] },
-                { label: 'Work the queue', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/work-the-queue', collapsed: true } }] },
-                {
-                  label: 'Get the most out of it',
-                  collapsed: true,
-                  // Enumerated (not a blanket autogenerate) because this group
-                  // contains a subdirectory — teach-promptless-a-custom-task/.
-                  // Starlight's autogenerate labels a nested directory with its
-                  // raw folder segment (no index-page frontmatter override
-                  // exists for subgroup labels), so a blanket autogenerate here
-                  // rendered the group label as "teach-promptless-a-custom-task".
-                  // Same explicit-subgroup pattern as Connect and Reference above.
-                  items: [
-                    { label: 'Keep screenshots current', slug: 'docs/for-docs/get-the-most-out/screenshots' },
-                    { label: 'Pay down docs debt', slug: 'docs/for-docs/get-the-most-out/pay-down-docs-debt' },
-                    { label: 'Fluid Topics doc gaps', slug: 'docs/for-docs/get-the-most-out/fluid-topics-analytics' },
-                    { label: 'Localized docs', slug: 'docs/for-docs/get-the-most-out/localization' },
-                    { label: 'Changelogs & release notes', slug: 'docs/for-docs/get-the-most-out/release-notes' },
-                    { label: 'Passive channel listening', slug: 'docs/for-docs/get-the-most-out/passive-channel-listening' },
-                    { label: 'Build an agent knowledge base', slug: 'docs/for-docs/get-the-most-out/agent-knowledge-base' },
-                    {
-                      label: 'Teach a custom task',
-                      collapsed: true,
-                      items: [
-                        { label: 'Overview', slug: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task' },
-                        { autogenerate: { directory: 'docs/for-docs/get-the-most-out/teach-promptless-a-custom-task', collapsed: true } },
-                      ],
-                    },
-                    { label: 'Shape how Promptless communicates', slug: 'docs/for-docs/get-the-most-out/communication' },
-                    { label: 'Ask to update config', slug: 'docs/for-docs/get-the-most-out/ask-promptless-to-update-config' },
-                    { label: 'Zapier recipes', slug: 'docs/for-docs/get-the-most-out/zapier-recipes' },
-                  ],
-                },
-                { label: 'Scale', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/scale', collapsed: true } }] },
-                { label: 'Audit', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/audit', collapsed: true } }] },
-                { label: 'Migrate', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/migrate', collapsed: true } }] },
-                { label: 'Security', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/security', collapsed: true } }] },
-                { label: 'Measure impact', collapsed: true, items: [{ autogenerate: { directory: 'docs/for-docs/measure', collapsed: true } }] },
-                {
-                  label: 'Reference',
-                  collapsed: true,
-                  items: [
-                    // The integration pages (docs/for-docs/reference/integrations/**)
-                    // are intentionally left out of the nav. Their connection
-                    // procedures live in src/partials/integrations/ and are embedded
-                    // in the trigger, context-source, and doc-location pages that
-                    // need them. The pages stay published, searchable, and linkable.
-                    { label: 'Configuration reference', slug: 'docs/for-docs/reference/configuration-reference' },
-                    { label: 'Frequently asked questions', slug: 'docs/for-docs/reference/faq' },
-                    { label: 'Account management', slug: 'docs/for-docs/reference/account-management' },
-                    { label: 'MCP tools', slug: 'docs/for-docs/reference/mcp-tools' },
-                    { label: 'Getting support', slug: 'docs/for-docs/reference/getting-help' },
-                  ],
-                },
-                ...openAPISidebarGroups,
-                // Starport: the managed docs-as-code platform. Sits after the
-                // API Reference group (which ...openAPISidebarGroups spreads in).
-                // Blanket autogenerate over the flat starport/ directory, ordered
-                // by each page's sidebar.order (index.mdx first). Label set
-                // explicitly so the group renders as "Starport", not the raw
-                // folder segment.
-                // Group-level `badge` renders next to the "Starport" category
-                // label (distinct from per-page sidebar.badge). Matches the
-                // `New` badge on the Agent Instructions topic (docs-products.ts).
-                { label: 'Starport', collapsed: true, badge: { text: 'New', variant: 'note' }, items: [{ autogenerate: { directory: 'docs/for-docs/starport', collapsed: true } }] },
-              ],
-            },
-            {
-              id: DOCS_PRODUCTS[1].id,
-              label: DOCS_PRODUCTS[1].label,
-              link: DOCS_PRODUCTS[1].href,
-              ...(DOCS_PRODUCTS[1].badge
-                ? { badge: { text: DOCS_PRODUCTS[1].badge, variant: 'note' } }
-                : {}),
-              items: [
-                {
-                  label: 'Understand PIG',
-                  collapsed: true,
-                  items: [
-                    { label: 'Overview', slug: 'docs/governance' },
-                    { autogenerate: { directory: 'docs/governance/start-here', collapsed: true } },
-                  ],
-                },
-                {
-                  label: 'Set up an instruction hub',
-                  collapsed: true,
-                  items: [
-                    { autogenerate: { directory: 'docs/governance/get-started', collapsed: true } },
-                    // Agent-facing companion to the setup guides, listed after them so it stays secondary.
-                    { label: 'Set up with a coding agent', slug: 'docs/governance/agent-setup-guide' },
-                  ],
-                },
-                {
-                  label: 'Deploy trace analysis',
-                  collapsed: true,
-                  // Group deployment tasks separately from infrastructure and operations.
-                  items: [
-                    { label: 'Overview', slug: 'docs/governance/deploy-the-worker/plan-your-deployment' },
-                    {
-                      label: 'Install',
-                      collapsed: true,
-                      items: [
-                        { label: 'Kubernetes with Helm', slug: 'docs/governance/deploy-the-worker/deploy-the-analyzer-worker' },
-                        { label: 'AWS with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-aws' },
-                        { label: 'Azure with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-azure' },
-                        { label: 'Google Cloud with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-gcp' },
-                      ],
-                    },
-                    {
-                      label: 'Infrastructure',
-                      collapsed: true,
-                      items: [
-                        { label: 'Compute and sizing', slug: 'docs/governance/deploy-the-worker/compute-and-sizing' },
-                        { label: 'PostgreSQL', slug: 'docs/governance/deploy-the-worker/postgresql' },
-                        { label: 'Object storage', slug: 'docs/governance/deploy-the-worker/object-storage' },
-                        { label: 'Networking and identity', slug: 'docs/governance/deploy-the-worker/networking-and-identity' },
-                        { label: 'Model providers', slug: 'docs/governance/deploy-the-worker/model-providers' },
-                      ],
-                    },
-                    {
-                      label: 'Operate',
-                      collapsed: true,
-                      items: [
-                        { label: 'Verify your deployment', slug: 'docs/governance/deploy-the-worker/verify-your-deployment' },
-                        { label: 'Updates and recovery', slug: 'docs/governance/deploy-the-worker/manage-updates-and-recovery' },
-                        { label: 'Observability', slug: 'docs/governance/deploy-the-worker/observability' },
-                        { label: 'GitOps ownership', slug: 'docs/governance/deploy-the-worker/gitops-ownership' },
-                      ],
-                    },
-                    {
-                      label: 'Reference',
-                      collapsed: true,
-                      items: [
-                        { label: 'Deployment configuration', slug: 'docs/governance/deploy-the-worker/configuration-reference' },
-                        { label: 'Manual Helm installation', slug: 'docs/governance/deploy-the-worker/manual-helm' },
-                        { label: 'Manual Helm reference', slug: 'docs/governance/deploy-the-worker/manual-helm-reference' },
-                      ],
-                    },
-                  ],
-                },
-                { label: 'Operate PIG', collapsed: true, items: [{ autogenerate: { directory: 'docs/governance/findings-and-remediation', collapsed: true } }] },
-                { label: 'Reference', collapsed: true, items: [{ autogenerate: { directory: 'docs/governance/reference', collapsed: true } }] },
-              ],
-            },
-          ],
-          {
-            // Generated OpenAPI pages and hidden self-hosting pages belong to
-            // Promptless for Docs even though autogenerate cannot discover them.
-            // The referral program page stays out of the nav (sidebar.hidden)
-            // but renders with the Promptless for Docs sidebar.
-            topics: {
-              for_docs: [
-                '/docs/for-docs/referral-program',
-                '/docs/for-docs/api',
-                '/docs/for-docs/api/**/*',
-                '/docs/for-docs/security/self-hosting',
-                '/docs/for-docs/security/self-hosting/**/*',
-                // Out of the nav (ADR adrs/0007) but still in the Promptless for Docs topic.
-                '/docs/for-docs/reference/integrations',
-                '/docs/for-docs/reference/integrations/**/*',
-              ],
-            },
-            // The non-docs surface (marketing homepage, pricing, blog, changelog,
-            // etc.) has no home in a docs topic and is carried as-is (ADR 0002).
-            // Exclude those Starlight-rendered pages so they keep their current,
-            // sidebar-less rendering. Redirect stubs are static HTML and never
-            // hit this middleware.
-            exclude: [
-              '/',
-              '/pricing',
-              '/meet',
-              '/jobs',
-              '/privacy',
-              '/terms',
-              '/demo',
-              '/free-tools',
-              '/free-tools/**/*',
-              '/agent-score',
-              '/agent-score/**/*',
-              '/docs/internal/**/*',
-              '/docs/marketing-images',
-              '/docs/media-kit',
-              '/use-cases',
-              '/use-cases/**/*',
-              '/blog',
-              '/blog/**/*',
-              '/changelog',
-              '/changelog/**/*',
-            ],
-          },
-        ),
+        // The docs nav: two product topics, each listing its pages explicitly
+        // by category (ADR adrs/0012). Edit src/lib/docs-sidebar.ts to change
+        // it. The Sidebar override renders a compact product switcher from the
+        // plugin's route data above each topic's own sidebar.
+        starlightSidebarTopics(docsSidebarTopics(openAPISidebarGroups), docsSidebarTopicsOptions),
         // Read-only MCP server at /mcp (see packages/starlight-mcp): `search` +
         // `get_page` tools and an llms.txt resource over Streamable HTTP. Omitted
         // when MCP_ENABLED=false so the build needs no SSR adapter.
         ...(MCP_ENABLED ? [starlightMcp({
           serverName: 'Promptless Documentation',
+          // Anonymous callers never get a signed-in or hidden page.
+          isSignedInPath: isUnindexedPath,
           // Inline embedded src/partials/ procedures so get_page returns them.
           transformContent: (content, file) =>
             inlineMdxPartials(content, { fromFile: file, root: fileURLToPath(new URL('.', import.meta.url)) }),
@@ -437,7 +217,7 @@ export default defineConfig({
       routeMiddleware: './src/starlightRouteData.ts',
       titleDelimiter: '|',
       markdown: {
-        processedDirs: ['./src/content/blog', './src/content/changelog', './src/content/website'],
+        processedDirs: ['./src/content/blog', './src/content/changelog', './src/content/customers', './src/content/website'],
       },
       editLink: {
         baseUrl: 'https://github.com/Promptless/promptless.ai/tree/main',
