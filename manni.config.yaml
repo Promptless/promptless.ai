@@ -38,8 +38,9 @@ collections:
   # Customer case studies at /customers/<slug>, judged by
   # promptless:case-study:1.0 (see meta.overrides), which dates the figures.
   # They read like blog posts, so the case-study template requires no
-  # sections and the docs style, Vale and term checks skip them (Manny Silva,
-  # 2026-12-07). gate_check.py allows only `type: case-study` here.
+  # sections and Vale and the description check skip them (Manny Silva,
+  # 2026-12-07). The page-types check (meta.checks) allows only
+  # `type: case-study` here.
   - name: customers
     paths:
       - "src/content/customers/*.mdx"
@@ -124,6 +125,107 @@ meta:
       schemas:
         - promptless:case-study:1.0
 
+  # Corpus checks: SQL over every page's metadata (`manni meta query`), run
+  # by `manni meta validate`. Each row a query returns is a finding on the
+  # page in its `path` column, and any finding fails validation. They hold
+  # the rules no schema here states (ADR 0014). Try one alone with
+  # `npx manni meta query --check "<its query>"`.
+  checks:
+    # Every page has a type its collection allows: how-to, concept,
+    # reference, landing or troubleshooting on a docs page, changelog on a
+    # changelog month, case-study on a customer story, term on a term page.
+    # Each allowed type routes to one structure template (lint: below), and
+    # `manni lint structure` already fails a type that no template serves.
+    # This check also stops the types only manni's built-in templates serve,
+    # such as tutorial.
+    - name: page-types
+      query: |
+        SELECT _path AS path, lineFor(_path, 'type') AS line, 'type' AS key,
+          'type is "' || coalesce(type, '') || '". Use one of: ' || allowed || '.' AS message
+        FROM (
+          SELECT _path, type, 'how-to, concept, reference, landing, troubleshooting' AS allowed,
+            type IN ('how-to', 'concept', 'reference', 'landing', 'troubleshooting') AS ok
+          FROM site
+          UNION ALL SELECT _path, type, 'changelog', type = 'changelog' FROM "changelog-for-docs"
+          UNION ALL SELECT _path, type, 'changelog', type = 'changelog' FROM "changelog-pig"
+          UNION ALL SELECT _path, type, 'case-study', type = 'case-study' FROM customers
+          UNION ALL SELECT _path, type, 'term', type = 'term' FROM terms
+        )
+        WHERE ok IS NOT 1
+    # A page that lint.overrides routes to a path variant carries the
+    # variant's base type. An override outranks the page's own `type`, so
+    # without this a concept saved in the integrations folder would be linted
+    # as a how-to and nobody would notice. The paths repeat the
+    # lint.overrides globs below: change both together. (SQLite's GLOB `*`
+    # also matches `/`, so each folder glob leaves out subfolders.) The
+    # changelog-legacy months need no row: page-types already holds every
+    # changelog month to `type: changelog`.
+    - name: variant-types
+      query: |
+        SELECT _path AS path, lineFor(_path, 'type') AS line, 'type' AS key,
+          'lint.overrides lints this page with a ' || want || ' variant template by its path, so its type must be ' || want || ', not "' || coalesce(type, '') || '".' AS message
+        FROM (
+          SELECT _path, type, CASE
+            WHEN _path IN (
+                'src/content/docs/docs/for-docs/start-here/quickstart.mdx',
+                'src/content/docs/docs/for-docs/start-here/open-source-quickstart.mdx',
+                'src/content/docs/docs/governance/hub/set-up.mdx')
+              OR (_path GLOB 'src/content/docs/docs/for-docs/connect/integrations/*.mdx'
+                AND _path NOT GLOB 'src/content/docs/docs/for-docs/connect/integrations/*/*')
+              OR (_path GLOB 'src/content/docs/docs/for-docs/connect/context-sources/*.mdx'
+                AND _path NOT GLOB 'src/content/docs/docs/for-docs/connect/context-sources/*/*')
+              THEN 'how-to'
+            WHEN (_path GLOB 'src/content/docs/docs/for-docs/start-here/security/*.mdx'
+                AND _path NOT GLOB 'src/content/docs/docs/for-docs/start-here/security/*/*'
+                AND _path NOT IN (
+                  'src/content/docs/docs/for-docs/start-here/security/single-sign-on.mdx',
+                  'src/content/docs/docs/for-docs/start-here/security/source-control-access.mdx'))
+              OR _path = 'src/content/docs/docs/governance/start-here/trust-and-data-model.mdx'
+              THEN 'reference'
+            WHEN _path IN (
+                'src/content/docs/docs/for-docs/start-here/run-a-pilot.mdx',
+                'src/content/docs/docs/for-docs/start-here/supported-platforms.mdx',
+                'src/content/docs/docs/for-docs/start-here/why-promptless.mdx',
+                'src/content/docs/docs/for-docs/start-here/plans-and-page-counts.mdx',
+                'src/content/docs/docs/for-docs/improve/choose-a-platform.mdx',
+                'src/content/docs/docs/for-docs/starport/whats-included.mdx',
+                'src/content/docs/docs/for-docs/self-hosting/overview.mdx')
+              THEN 'concept'
+          END AS want
+          FROM site
+        )
+        WHERE want IS NOT NULL AND type IS NOT want
+    # Style rule B4.1: a description is one sentence that doesn't repeat the
+    # title, and on a docs page it's 160 characters or fewer. Changelog
+    # months keep one plain sentence with no length limit. Case studies are
+    # held to their own schema (promptless:case-study:1.0), not this rule. A sentence ends
+    # at `.`, `?` or `!` followed by a space or the end of the text, so an
+    # abbreviation such as "e.g." counts as a sentence end: reword it.
+    - name: description
+      query: |
+        WITH p AS (
+          SELECT _path, trim(title) AS t,
+            trim(replace(replace(replace(description, char(13), ' '), char(10), ' '), char(9), ' ')) AS d
+          FROM docs
+          WHERE (_path GLOB 'src/content/docs/*' OR _path GLOB 'src/content/changelog/*')
+            AND typeof(description) = 'text' AND trim(description) <> ''
+        )
+        SELECT _path AS path, lineFor(_path, 'description') AS line, 'description' AS key,
+          'The description is ' || length(d) || ' characters. Keep it to 160 or fewer.' AS message
+        FROM p WHERE _path GLOB 'src/content/docs/*' AND length(d) > 160
+        UNION ALL
+        SELECT _path, lineFor(_path, 'description'), 'description',
+          'The description is more than one sentence. Keep it to one.'
+        FROM p
+        WHERE (length(d) - length(replace(d, '. ', ''))) / 2
+          + (length(d) - length(replace(d, '? ', ''))) / 2
+          + (length(d) - length(replace(d, '! ', ''))) / 2
+          + (substr(d, -1) IN ('.', '?', '!')) > 1
+        UNION ALL
+        SELECT _path, lineFor(_path, 'description'), 'description',
+          'The description repeats the title. Say what the page covers instead.'
+        FROM p WHERE lower(rtrim(d, '.')) = lower(t)
+
   # Stewardship fields stamped from evidence instead of typed by hand, so they
   # cannot go stale quietly: `validate` fails when a stamp disagrees with git
   # or CODEOWNERS. Run `npx manni meta derive` to restamp. CI needs full git
@@ -147,16 +249,28 @@ lint:
     - ./templates/lint/promptless.yaml
   # Path-scoped variants that keep the sections some page sets must have.
   # The first matching entry wins, and an override outranks the page's own
-  # `type`. When a page in one of these sets moves, update its glob here:
-  # scripts/docs-quality/gate_check.py fails on a glob that matches no page
-  # and on an overridden page whose type isn't the variant's base type.
+  # `type`. When a page in one of these sets moves, update its glob here and
+  # in the variant-types check (meta.checks above), which fails on an
+  # overridden page whose type isn't the variant's base type. Nothing fails
+  # on a glob that matches no page: a page that moves out of its set is
+  # linted by its own type and quietly loses the variant's sections, so move
+  # the glob with the page.
   overrides:
+    # Internal test fixtures (src/content/docs/internal/) aren't reader
+    # pages. They render components in whatever shape a test needs, such as
+    # Steps on a reference page, so no page type's template fits them. This
+    # entry takes them out of structure lint: the unlinted template asks for
+    # nothing. (manni's lint section can't exclude a path, and a collection
+    # `exclude` would also drop the pages from meta validate and the term
+    # check.)
+    - files: "src/content/docs/internal/**"
+      template: ./templates/lint/promptless.yaml#unlinted
     # Quickstarts: the how-to plus the quickstart rules.
     - files: "src/content/docs/docs/for-docs/start-here/quickstart.mdx"
       template: ./templates/lint/promptless.yaml#how-to-quickstart
     - files: "src/content/docs/docs/for-docs/start-here/open-source-quickstart.mdx"
       template: ./templates/lint/promptless.yaml#how-to-quickstart
-    - files: "src/content/docs/docs/governance/get-started/set-up-your-instruction-hub.mdx"
+    - files: "src/content/docs/docs/governance/hub/set-up.mdx"
       template: ./templates/lint/promptless.yaml#how-to-quickstart
     # Integration and context-source pages: the how-to plus a Permissions
     # and data access table.
@@ -193,13 +307,14 @@ lint:
 
 term:
   # `manni term check` reads the `terms` collection and checks every
-  # reference into it from the other collections. In CI,
-  # scripts/docs-quality/ratchet.py runs it (`--checks terms`): any error
-  # blocks, and so does a page that tags an alt-label in `concepts:` instead
-  # of the preferred label (manni reports that as a warning), unless the
-  # page's line in scripts/docs-quality/backlog.yaml lists `terms`. The
-  # backlog is keyed by page `id`, so it survives page moves (ADR 0013).
-  # Render the glossary with `manni term write` (see AGENTS.md).
+  # reference into it from the other collections. Any error fails it, in CI
+  # too (.github/workflows/manni.yml). Render the glossary with
+  # `manni term write` (see AGENTS.md).
+  severity:
+    # A page that tags an alt-label in `concepts:` instead of the preferred
+    # label is a warning by default. Raised to an error so it fails the check
+    # (ADR 0014).
+    alt-label-reference: error
 
 a11y:
   # `manni a11y check` crawls a served build of the whole site (docs, blog,

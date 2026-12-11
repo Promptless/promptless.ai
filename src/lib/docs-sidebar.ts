@@ -300,74 +300,83 @@ function forDocsItems(apiReference: SidebarItem[]): SidebarItem[] {
 }
 
 // ---------------------------------------------------------------------------
-// Promptless for Agent Instructions
+// Promptless Instruction Governance
 // ---------------------------------------------------------------------------
 
-const agentInstructionsUnderstand = group('Understand PIG', [
-  { label: 'Overview', slug: 'docs/governance' },
-  { slug: 'docs/governance/start-here/how-it-works' },
-  { slug: 'docs/governance/start-here/key-concepts' },
-  { slug: 'docs/governance/start-here/trust-and-data-model' },
+// The product home. The PIG topic link opens it, so it sits above the
+// categories rather than inside one (it keeps its URL).
+const agentInstructionsHome: SidebarItem = { label: 'Promptless Instruction Governance', slug: 'docs/governance' };
+
+const agentInstructionsGetStarted = group('Get started with PIG', [
+  { label: 'Overview', slug: 'docs/governance/start-here' },
+  group('Learn how PIG works', [
+    { slug: 'docs/governance/start-here/how-it-works' },
+    { slug: 'docs/governance/start-here/key-concepts' },
+    { slug: 'docs/governance/start-here/trust-and-data-model' },
+    { slug: 'docs/governance/start-here/supported-agents' },
+  ]),
 ]);
 
-const agentInstructionsSetUp = group('Set up an instruction hub', [
-  { slug: 'docs/governance/get-started/set-up-your-instruction-hub' },
-  { slug: 'docs/governance/get-started/migrate-existing-instructions' },
-  { slug: 'docs/governance/get-started/publish-and-install-plugins' },
-  { slug: 'docs/governance/get-started/enroll-your-hosts' },
-  { slug: 'docs/governance/get-started/capture-cloud-agent-traces' },
-  // Agent-facing companion to the setup guides, listed after them so it stays secondary.
-  { label: 'Set up with a coding agent', slug: 'docs/governance/agent-setup-guide' },
+const agentInstructionsSetUp = group('Set up an Instruction Hub', [
+  { label: 'Overview', slug: 'docs/governance/hub' },
+  group('Publish instructions', [
+    { slug: 'docs/governance/hub/set-up' },
+    { slug: 'docs/governance/hub/migrate-instructions' },
+    { slug: 'docs/governance/hub/plugins' },
+    { slug: 'docs/governance/hub/agent-setup-guide' },
+    { slug: 'docs/governance/hub/pig-cli' },
+  ]),
+  group('Capture traces', [
+    { slug: 'docs/governance/hub/enroll-hosts' },
+    { slug: 'docs/governance/hub/cloud-agent-traces' },
+    { slug: 'docs/governance/hub/trace-object' },
+  ]),
 ]);
 
-const agentInstructionsDeploy = group('Deploy trace analysis', [
-  { label: 'Overview', slug: 'docs/governance/deploy-the-worker/plan-your-deployment' },
+const agentInstructionsDeploy = group('Deploy the PIG trace analyzer', [
+  { label: 'Overview', slug: 'docs/governance/deploy' },
+  group('Plan the deployment', [
+    { slug: 'docs/governance/deploy/compute-and-sizing' },
+    { slug: 'docs/governance/deploy/postgresql' },
+    { slug: 'docs/governance/deploy/object-storage' },
+    { slug: 'docs/governance/deploy/networking-and-identity' },
+    { slug: 'docs/governance/deploy/model-providers' },
+  ]),
   group('Install', [
-    { label: 'Kubernetes with Helm', slug: 'docs/governance/deploy-the-worker/deploy-the-analyzer-worker' },
-    { label: 'AWS with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-aws' },
-    { label: 'Azure with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-azure' },
-    { label: 'Google Cloud with Terraform', slug: 'docs/governance/deploy-the-worker/deploy-on-gcp' },
+    { slug: 'docs/governance/deploy/install-with-helm' },
+    { slug: 'docs/governance/deploy/aws' },
+    { slug: 'docs/governance/deploy/azure' },
+    { slug: 'docs/governance/deploy/google-cloud' },
   ]),
-  group('Infrastructure', [
-    { label: 'Compute and sizing', slug: 'docs/governance/deploy-the-worker/compute-and-sizing' },
-    { label: 'PostgreSQL', slug: 'docs/governance/deploy-the-worker/postgresql' },
-    { label: 'Object storage', slug: 'docs/governance/deploy-the-worker/object-storage' },
-    { label: 'Networking and identity', slug: 'docs/governance/deploy-the-worker/networking-and-identity' },
-    { label: 'Model providers', slug: 'docs/governance/deploy-the-worker/model-providers' },
+  group('Operate the analyzer', [
+    { slug: 'docs/governance/deploy/verify' },
+    { slug: 'docs/governance/deploy/updates-and-recovery' },
+    { slug: 'docs/governance/deploy/observability' },
+    { slug: 'docs/governance/deploy/gitops' },
   ]),
-  group('Operate', [
-    { label: 'Verify your deployment', slug: 'docs/governance/deploy-the-worker/verify-your-deployment' },
-    { label: 'Updates and recovery', slug: 'docs/governance/deploy-the-worker/manage-updates-and-recovery' },
-    { label: 'Observability', slug: 'docs/governance/deploy-the-worker/observability' },
-    { label: 'GitOps ownership', slug: 'docs/governance/deploy-the-worker/gitops-ownership' },
-  ]),
-  group('Reference', [
-    { label: 'Deployment configuration', slug: 'docs/governance/deploy-the-worker/configuration-reference' },
-    { label: 'Manual Helm installation', slug: 'docs/governance/deploy-the-worker/manual-helm' },
-    { label: 'Manual Helm reference', slug: 'docs/governance/deploy-the-worker/manual-helm-reference' },
+  group('Look up deployment settings', [
+    { slug: 'docs/governance/deploy/configuration-reference' },
+    { slug: 'docs/governance/deploy/manual-helm' },
+    { slug: 'docs/governance/deploy/manual-helm-reference' },
   ]),
 ]);
 
-const agentInstructionsOperate = group('Operate PIG', [
-  { slug: 'docs/governance/findings-and-remediation/understand-findings' },
-  { slug: 'docs/governance/findings-and-remediation/remediate-findings' },
-]);
-
-const agentInstructionsReference = group('Reference', [
-  { slug: 'docs/governance/reference/pig-cli-reference' },
-  { slug: 'docs/governance/reference/trace-object-and-sources' },
-  { slug: 'docs/governance/reference/supported-agents' },
-  { slug: 'docs/governance/reference/faq' },
+// The ia-tree has one section, "Act on findings", inside the category of the
+// same name. It's flattened here so the nav doesn't repeat the label.
+const agentInstructionsFindings = group('Act on findings', [
+  { label: 'Overview', slug: 'docs/governance/findings' },
+  { slug: 'docs/governance/findings/understand' },
+  { slug: 'docs/governance/findings/remediate' },
 ]);
 
 const agentInstructionsChangelog: SidebarItem = { label: 'See what changed in PIG', link: '/changelog/pig' };
 
 const agentInstructionsItems: SidebarItem[] = [
-  agentInstructionsUnderstand,
+  agentInstructionsHome,
+  agentInstructionsGetStarted,
   agentInstructionsSetUp,
   agentInstructionsDeploy,
-  agentInstructionsOperate,
-  agentInstructionsReference,
+  agentInstructionsFindings,
   agentInstructionsChangelog,
 ];
 

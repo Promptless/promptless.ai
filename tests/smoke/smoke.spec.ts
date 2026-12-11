@@ -274,7 +274,7 @@ test('llms endpoints remain available', async () => {
   assert.match(llmsFullBody, /<SYSTEM>/i);
   assert.match(llmsFullBody, /Promptless/i);
   assert.match(llmsFullBody, /# Promptless overview/i);
-  assert.match(llmsFullBody, /# Promptless for Agent Instructions/i);
+  assert.match(llmsFullBody, /# Promptless Instruction Governance/i);
   assert.match(llmsFullBody, /\/docs\/for-docs\//i);
 
   const llmsSmall = await fetch(`${preview.baseUrl}/llms-small.txt`);
@@ -315,7 +315,7 @@ test('primary nav keeps canonical routes with free tools tab', async () => {
   assertLink(nav, '/pricing', 'Pricing');
   assert.match(nav, /<summary[^>]*aria-label="Docs: choose a documentation product"[^>]*>/i);
   assertLink(nav, '/docs/for-docs/start-here/welcome', 'Promptless for Docs');
-  assertLink(nav, '/docs/governance', 'Promptless for Agent Instructions');
+  assertLink(nav, '/docs/governance', 'Promptless Instruction Governance');
   assert.match(nav, /class="pl-docs-product-badge">New<\/span>/i);
   assertLink(nav, '/blog', 'Blog');
   assertLink(nav, '/changelog', 'Changelog');
@@ -410,11 +410,11 @@ test('each documentation product gets only its own active topic and product meta
   assert.match(governanceSwitcher, /pl-docs-product-switcher-eyebrow">Product<\/span>/i);
   assert.match(
     governanceSwitcher,
-    /pl-docs-product-switcher-label">\s*for Agent Instructions\s*<\/span>/i
+    /pl-docs-product-switcher-label">\s*Instruction Governance\s*<\/span>/i
   );
   assert.match(
     governanceSwitcher,
-    /pl-docs-product-switcher-option active[\s\S]*?<span>Promptless for Agent Instructions<\/span>/i
+    /pl-docs-product-switcher-option active[\s\S]*?<span>Promptless Instruction Governance<\/span>/i
   );
   assert.doesNotMatch(governanceSwitcher, /Documentation product|pl-docs-product-badge/i);
 
@@ -427,18 +427,18 @@ test('each documentation product gets only its own active topic and product meta
     governanceHtml,
     /href="\/docs\/for-docs\/start-here\/welcome\/" aria-current="page"/i
   );
-  assert.match(governanceHtml, /<h1[^>]*>Promptless for Agent Instructions<\/h1>/i);
+  assert.match(governanceHtml, /<h1[^>]*>Promptless Instruction Governance<\/h1>/i);
   assert.match(
     governanceHtml,
     /Promptless Instruction Governance \(PIG\)/i
   );
   assert.match(governanceHtml, /href="\/docs\/governance\/start-here\/how-it-works"/i);
   for (const journey of [
-    'get-started/set-up-your-instruction-hub',
-    'get-started/migrate-existing-instructions',
-    'deploy-the-worker/plan-your-deployment',
-    'deploy-the-worker/deploy-the-analyzer-worker',
-    'deploy-the-worker/manage-updates-and-recovery',
+    'hub/set-up',
+    'hub/migrate-instructions',
+    'deploy',
+    'deploy/install-with-helm',
+    'deploy/updates-and-recovery',
   ]) {
     assert.ok(governanceHtml.includes(`href="/docs/governance/${journey}"`));
   }
@@ -626,6 +626,25 @@ test('every redirects.json source redirects once, with or without a trailing sla
       })
     );
   }
+});
+
+test('the PIG dashboard link to the analyzer install page reaches it in one hop', async () => {
+  // The dashboard's analyzer registration view links this exact URL, with its
+  // trailing slash. Keep the redirect until the product link changes.
+  const source = '/docs/governance/deploy-the-worker/deploy-the-analyzer-worker/';
+  const destination = '/docs/governance/deploy/install-with-helm';
+  const response = await fetch(`${preview.baseUrl}${source}`, { redirect: 'manual' });
+  let location: string | undefined;
+  if (response.status >= 300 && response.status < 400) {
+    assert.ok([301, 308].includes(response.status), `${source} was not a permanent redirect.`);
+    location = new URL(response.headers.get('location') ?? '', preview.baseUrl).pathname;
+  } else {
+    assert.equal(response.status, 200, `${source} did not redirect.`);
+    location = (await response.text()).match(/Redirecting to:\s*([^\s<"']+)/)?.[1];
+  }
+  assert.equal(location, destination);
+  const target = await fetch(`${preview.baseUrl}${destination}`, { redirect: 'manual' });
+  assert.equal(target.status, 200);
 });
 
 test('/blog/all, /changelog/all, and moved changelog months remain compatibility redirects', async () => {

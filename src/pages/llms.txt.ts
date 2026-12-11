@@ -78,8 +78,8 @@ async function buildSections(): Promise<LlmsSection[]> {
           label: 'MCP tools reference',
           description: 'Arguments, results, annotations, and errors of each Promptless MCP tool.',
         }),
-        docsPage('/docs/governance', { label: 'Agent Instructions documentation' }),
-        docsPage('/docs/governance/agent-setup-guide', {
+        docsPage('/docs/governance', { label: 'Promptless Instruction Governance documentation' }),
+        docsPage('/docs/governance/hub/agent-setup-guide', {
           label: 'Set up PIG with a coding agent',
           description:
             'Instructions a coding agent follows to set up an Instruction Hub, publish and install plugins, and optionally deploy the trace analyzer, enroll hosts, and verify a session.',
