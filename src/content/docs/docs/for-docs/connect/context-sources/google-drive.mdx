@@ -1,9 +1,10 @@
 ---
-title: Google Drive
+title: Google Drive context source
 description: Connect Google Drive as a read-only context source so Promptless reads Docs, Sheets, and Slides for the specs and rationale behind a change.
 id: for-docs-connect-context-sources-google-drive
 slug: docs/for-docs/connect/context-sources/google-drive
 type: how-to
+action: develop
 tags:
   - connect
   - context-sources
@@ -49,45 +50,49 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 <Aside type="tip">
   You can also ask Promptless to set this up in Slack, Microsoft Teams, or the [dashboard](https://app.gopromptless.ai/new-task). For example, "@Promptless scope the Google Drive context source to my Product shared drive."
 
-  See [Ask Promptless to update your configuration](/docs/for-docs/get-the-most-out/ask-promptless-to-update-config).
+  See [Ask Promptless to update your configuration](/docs/for-docs/teach/ask-promptless-to-update-config).
 </Aside>
-
-## Overview
 
 Connect Google Drive as a context source so Promptless reuses the specs, numbers, and rationale your team keeps in Google Docs, Sheets, and Slides. While Promptless drafts a suggestion, it can:
 
 - Search files by name and full text across My Drive and shared drives.
-- Read a file's content: Google Docs as Markdown, Sheets as CSV, and Slides as plain text.
-- Resolve Google Drive and Google Docs URLs that a trigger references. When a linked file isn't accessible to the connected account but is publicly shared, Promptless reads it as a public web page.
+- Read a file's content: Google Docs as Markdown, the first tab of a Sheets file as CSV, and Slides as plain text.
+- Read PDFs, images, and Office files the same way Promptless reads [files attached to a Slack message](/docs/for-docs/connect/triggers/slack-messages#include-images-and-files).
+- Read plain-text files, such as Markdown, JSON, and YAML files.
+- Resolve Google Drive and Google Docs URLs that a trigger references.
 
-Promptless reads only the files the connected Google account can read, and you can narrow that further. See [Connect Google Drive](#connect-google-drive) and [Limit Promptless to specific shared drives or folders](#limit-promptless-to-specific-shared-drives-or-folders).
+Promptless reads only the files the connected Google account can read, including linked files, and you can narrow that further. See [Connect Google Drive](#connect-google-drive) and [Limit Promptless to specific shared drives or folders](#limit-promptless-to-specific-shared-drives-or-folders).
 
 Google Drive access is read-only. Promptless connects with read-only Drive scopes and never creates, updates, or deletes files. It queries Drive in real time when a documentation task needs it, and doesn't store your Drive content. It caches results briefly during a documentation session, then discards them.
 
-### Example
+Promptless reads Drive for context and doesn't publish your docs there. To connect the repository where your docs live, see [GitHub repositories](/docs/for-docs/connect/github-repositories). To ask about keeping your docs somewhere else, contact [help@gopromptless.ai](mailto\:help@gopromptless.ai).
 
-A developer merges a GitHub PR that lowers the default API rate limit from 1,000 to 600 requests per minute. A code comment in the PR links to the "Rate Limiting v2" design doc in Google Docs. Promptless resolves the linked doc and reads the rollout thresholds and the reasoning behind the new limit. Its update to the rate-limit reference page reuses those exact numbers and that rationale.
+<Aside type="note" title="Self-hosted Promptless for Docs">
+  Self-hosted installations connect Google Drive differently. See [Connect context sources to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-context-sources).
+</Aside>
 
 ## Before you start
 
-- An admin role in your Promptless organization, to connect Google Drive and edit the [Configuration page](https://app.gopromptless.ai/configuration).
+To add a Google Drive context source, you need:
+
+- An Admin role in your Promptless organization, to edit the [Configuration page](https://app.gopromptless.ai/configuration).
 
 ## Connect Google Drive
 
 The Google account that authorizes the connection decides what Promptless can read. For least-privilege access, connect through a dedicated Google account that acts as a service account for Promptless. Promptless then reads only what you share with that account.
 
 <Steps>
-  1. Optional. Create a dedicated Google account for Promptless.
+  1. **Optional:** Create a dedicated Google account for Promptless.
 
-  2. Optional. Share with the dedicated account only the shared drives and folders you want Promptless to read.
+  2. **Optional:** Share with the dedicated account only the shared drives and folders you want Promptless to read.
 
   3. On the [Integrations page](https://app.gopromptless.ai/integrations), select **Connect Google Drive**.
 
-  4. In Google, authorize read-only access with the account you want Promptless to use.
+  4. In Google, sign in with the account you want Promptless to use. When Google asks what Promptless can see, check every box, then continue.
 
   5. On the Google Drive card, check that the header names the account you intended, with its email address under its name. If the header shows no account, select **Check access** on the card, or reconnect the integration.
 
-  6. Check that the card lists only the shared drives and folders you expect Promptless to read.
+  6. Check that the card lists the shared drives and folders you expect Promptless to read.
 </Steps>
 
 ## Limit Promptless to specific shared drives or folders
@@ -99,12 +104,12 @@ Promptless can read everything the connected account can access. To point Prompt
 
   2. In **Which Google Drive shared drives should Promptless read?**, add each shared drive.
 
-  3. Optional. In **Specific folders (optional)**, add individual folders.
+  3. **Optional:** In **Specific folders (optional)**, add individual folders. If a folder isn't listed, paste the ID from the end of its Drive URL.
 
   4. Select **Save changes**. For a new source, select **Add context source**.
 </Steps>
 
-In YAML, the scope is the `drive_ids` and `folder_ids` lists on an entry with `source_type: google_drive`. An entry's key uses hyphens, such as `google-drive`:
+To set the scope in YAML instead, use the `drive_ids` and `folder_ids` lists on an entry with `source_type: google_drive`. An entry's key uses hyphens, such as `google-drive`:
 
 ```yaml
 context_sources:
@@ -116,10 +121,41 @@ context_sources:
       - 1BExampleFolderIdXyZ
 ```
 
-An entry with no drive or folder IDs, or no entry, gives Promptless everything the connected account can read. For every context source field, see the [Configuration Reference](/docs/for-docs/reference/configuration-reference#context-sources).
+An entry with no drive or folder IDs, or no entry, gives Promptless everything the connected account can read. For every context source field, see the [configuration file reference](/docs/for-docs/teach/configuration-reference#context-sources).
+
+## Permissions and data access
+
+Promptless asks Google for these scopes:
+
+| Permission                                     | Access | What Promptless uses it for                                                     |
+| ---------------------------------------------- | ------ | ------------------------------------------------------------------------------- |
+| `drive.readonly`                               | Read   | Searches files and reads their content. Promptless needs this scope to connect. |
+| `drive.metadata.readonly`                      | Read   | Reads file and folder details, such as names.                                   |
+| `openid`, `userinfo.email`, `userinfo.profile` | Read   | Identifies the connected Google account, so the card shows its name and email.  |
+
+## Disconnect Google Drive
+
+<Steps>
+  1. On the [Integrations page](https://app.gopromptless.ai/integrations), on the Google Drive card, select **Disconnect Google Drive**.
+
+  2. In the confirmation dialog, select **Delete**.
+</Steps>
+
+Promptless stops using the connection. To revoke the access itself, remove Promptless from the connected Google account's third-party connections.
+
+## Example
+
+A developer merges a GitHub pull request (PR) that lowers the default API rate limit from 1,000 to 600 requests per minute. A code comment in the PR links to the "Rate Limiting v2" design doc in Google Docs. Promptless resolves the linked doc and reads the rollout thresholds and the reasoning behind the new limit. Its update to the rate-limit reference page reuses those exact numbers and that rationale.
+
+## Troubleshoot the connection
+
+| Problem                                                                          | Cause                                                                                             | Fix                                                                                    |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Promptless shows **Google Drive needs a little more access** after you connect.  | You left a box unchecked when Google asked what Promptless can see, so Promptless didn't connect. | Select **Connect Google Drive** again, and check every box before you continue.        |
+| A folder is missing from the card or the **Specific folders (optional)** picker. | The card and picker list up to 1,000 shared drives and the 2,000 most recently modified folders.  | In **Specific folders (optional)**, paste the folder ID from the end of its Drive URL. |
 
 ## See also
 
-- [Notion](/docs/for-docs/connect/context-sources/notion), to read specs your team keeps in Notion pages and databases
+- [Notion context source](/docs/for-docs/connect/context-sources/notion), to read specs your team keeps in Notion pages and databases
 - [Connection health](/docs/for-docs/connect/connection-health), to check and restore a context source that lost access
-- [Context sources](/docs/for-docs/connect/context-sources), to compare every context source Promptless supports
+- [Context sources overview](/docs/for-docs/connect/context-sources), to compare every context source Promptless supports

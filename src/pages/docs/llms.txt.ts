@@ -3,14 +3,12 @@ import { groupRoutes, llmsIndexResponse, routeLink, visibleRoutes, type LlmsSect
 import type { RouteManifestEntry } from '@lib/route-manifest';
 
 // Nested llms.txt index of every documentation page, grouped by sidebar
-// section in nav order. The marketing-images, media-kit, and referral-program
-// pages are site assets, not product documentation, so they stay out.
+// section in nav order. Hidden pages, such as the media kit, stay out, as they
+// do from every retrieval index (ADR adrs/0012).
 
 export const prerender = true;
 
 const NOTE = 'The site index is at https://promptless.ai/llms.txt. Append `.md` to any page URL (or send `Accept: text/markdown`) to get its markdown twin.';
-
-const NON_PRODUCT_DOCS = ['/docs/marketing-images', '/docs/media-kit', '/docs/for-docs/referral-program'];
 
 const AGENT_INSTRUCTIONS_PREFIX = '/docs/governance';
 
@@ -22,10 +20,8 @@ function sectionsFor(entries: RouteManifestEntry[]): LlmsSection[] {
 }
 
 export const GET: APIRoute = async ({ site }) => {
-  const docs = visibleRoutes('docs').filter(
-    (entry) => !NON_PRODUCT_DOCS.some((prefix) => entry.routePath.startsWith(prefix)),
-  );
-  // Promptless for Docs sections first, then Promptless for Agent Instructions.
+  const docs = visibleRoutes('docs');
+  // Promptless for Docs sections first, then Promptless Instruction Governance.
   const forDocs = docs.filter((entry) => !entry.routePath.startsWith(AGENT_INSTRUCTIONS_PREFIX));
   const agentInstructions = docs.filter((entry) => entry.routePath.startsWith(AGENT_INSTRUCTIONS_PREFIX));
   const sections = [...sectionsFor(forDocs), ...sectionsFor(agentInstructions)];
@@ -34,7 +30,7 @@ export const GET: APIRoute = async ({ site }) => {
     {
       title: 'Promptless documentation',
       blurb:
-        'Every page of the Promptless documentation, Promptless for Docs and Promptless for Agent Instructions, with its markdown twin.',
+        'Every page of the Promptless documentation, Promptless for Docs and Promptless Instruction Governance, with its markdown twin.',
       note: NOTE,
       sections,
     },
