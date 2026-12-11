@@ -218,7 +218,7 @@ Promptless delivers each release through an AWS IAM download role that only your
 
   2. Send your Promptless contact your dashboard and API origins, your AWS account ID, and the importer role's ARN. For Clerk, include your Clerk publishable key. For native sign-in, ask for a native sign-in build.
 
-  3. Wait for the release handoff. It contains the download role ARN, its Region, the kit bucket, the release version, and the digests of the runtime and dashboard images.
+  3. Wait for the release handoff. It contains the download role ARN, its Region, the kit bucket, the release version, and the digests of the runtime and dashboard images. It also contains the installation's license file, `license.jwt`.
 
   4. Save this policy as `download-policy.json`, with the download role ARN from the handoff:
 
@@ -247,7 +247,7 @@ The dashboard image works only with the API hostname, the sign-in method, and th
 
 ## Download the kit and mirror the images
 
-The installation runs from copies of the release images in your own Amazon ECR. The kit archive `promptless-docs-<version>.tar.gz` contains the Helm chart, the image references in `images.yaml`, an example values file, and the helper scripts and templates that the installation uses.
+The installation runs from copies of the release images in your own Amazon ECR. The kit archive `promptless-docs-<version>.tar.gz` contains the Helm chart and the image references in `images.yaml`. It also holds the kit's `INSTALL.md` runbook, helper commands in `commands/`, AWS templates in `infrastructure/`, and example files, such as the example values file, in `examples/`.
 
 You need an AWS CLI profile for the importer role and a profile that can push to ECR repositories in your account. The commands call them `<importer-profile>` and `<publisher-profile>`.
 
@@ -338,7 +338,7 @@ Run the remaining AWS setup commands and the commands in the [deployment guide](
 
 ## Create the EKS cluster
 
-The kit's eksctl configuration, `tools/self-hosted-docs/cluster.yaml`, creates a dedicated VPC with one NAT gateway and an EKS control plane. Its public API endpoint accepts only the address you give it. It also creates an IAM OIDC provider for workload identity and two managed node groups on private subnets:
+The kit's eksctl configuration, `infrastructure/cluster.yaml`, creates a dedicated VPC with one NAT gateway and an EKS control plane. Its public API endpoint accepts only the address you give it. It also creates an IAM OIDC provider for workload identity and two managed node groups on private subnets:
 
 | Node group    | Instances                                                          | Runs                                                                      |
 | ------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
@@ -360,7 +360,7 @@ Both node groups turn off IMDSv1 and block pod access to the instance metadata s
      export VPC_CIDR=10.84.0.0/16
      yq '.metadata.name = strenv(CLUSTER_NAME) | .metadata.region = strenv(AWS_REGION) |
          .vpc.cidr = strenv(VPC_CIDR) | .vpc.publicAccessCIDRs = [strenv(OPERATOR_CIDR)]' \
-       tools/self-hosted-docs/cluster.yaml > "$STATE_DIR/cluster.yaml"
+       infrastructure/cluster.yaml > "$STATE_DIR/cluster.yaml"
      ```
 
   3. Create the cluster and write its kubeconfig to a dedicated file:
@@ -565,7 +565,7 @@ A cross-Region inference profile can route each request to any AWS Region it lis
      ```bash
      issuer=$(aws eks describe-cluster --name "$CLUSTER_NAME" --query cluster.identity.oidc.issuer --output text)
      aws cloudformation deploy --stack-name promptless-docs-bedrock \
-       --template-file tools/self-hosted-docs/bedrock-role.yaml --capabilities CAPABILITY_IAM \
+       --template-file infrastructure/bedrock-role.yaml --capabilities CAPABILITY_IAM \
        --parameter-overrides IssuerHostPath="${issuer#https://}" Namespace="$NAMESPACE" Release=docs \
        Profiles="$PROFILE_ARNS" FoundationModels="$MODEL_ARNS"
      ```
@@ -582,7 +582,7 @@ A cross-Region inference profile can route each request to any AWS Region it lis
 
      ```bash
      aws cloudformation deploy --stack-name promptless-docs-storage \
-       --template-file tools/self-hosted-docs/storage.yaml --capabilities CAPABILITY_IAM \
+       --template-file infrastructure/storage.yaml --capabilities CAPABILITY_IAM \
        --parameter-overrides BucketPrefix="$BUCKET_PREFIX" SupervisorRoleName="${role##*/}"
      ```
 </Steps>
@@ -615,7 +615,7 @@ The manifest registers the App with these settings:
   1. Run the helper with your GitHub organization login and an App name. GitHub App names are unique across GitHub.
 
      ```bash
-     python3 tools/self-hosted-docs/register_github_app.py \
+     python3 commands/register_github_app.py \
        --organization <github-organization> --name '<app-name>' \
        --dashboard "$DASHBOARD_ORIGIN" --api "$API_ORIGIN" --hooks "$WEBHOOK_ORIGIN" \
        --output "$STATE_DIR/github-app.json"
@@ -687,12 +687,15 @@ The chart reads its database CA and every credential from these objects in your 
 | Secret `docs-runtime`    | `RUNTIME_LLM_PROVIDER`, `RUNTIME_LLM_MODEL`, `RUNTIME_CLAUDE_CODE_MODEL`, `RUNTIME_SCREENSHOT_MODEL`                                                                                      | The model settings that the runtime starts with before agent jobs are on                                                        |
 | Secret `docs-dashboard`  | `CLERK_SECRET_KEY`                                                                                                                                                                        | The Clerk secret key Only with Clerk sign-in.                                                                                   |
 | Secret `docs-federation` | `config.json`, `credentials.json`                                                                                                                                                         | Only with native sign-in. The files from [Set up native sign-in](#set-up-native-sign-in). You can give the Secret another name. |
+| Secret `docs-license`    | `license.jwt`                                                                                                                                                                             | The license file from the release handoff. The chart always reads a Secret with this name.                                      |
 
 Both connection strings use TLS with full certificate verification against the mounted CA. URL-encode any special characters in the password:
 
 ```text
 postgresql+psycopg://docs_app:<password>@<database-host>:5432/docs?sslmode=verify-full&sslrootcert=/etc/pilot/db/ca.pem
 ```
+
+Without a valid license, the installation is read-only. Users can sign in and read existing tasks and suggestions, but the runtime rejects edits, publishing, and webhook deliveries. To replace the license later, see [Install a renewed license](/docs/for-docs/self-hosting/upgrades#install-a-renewed-license).
 
 For each key, and the optional keys for Git backfill, Slack, and Microsoft Teams, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference).
 
@@ -763,15 +766,22 @@ If you don't use a secret manager, create the objects from local files. Write ea
        --from-file=credentials.json="$STATE_DIR/federation/credentials.json"
      ```
 
-  9. List each Secret's keys without printing values, and compare them with the table:
+  9. Create the license Secret from the `license.jwt` file in the release handoff:
 
      ```bash
-     for secret in docs-migration docs-runtime docs-dashboard; do
-       kubectl get secret "$secret" --namespace "$NAMESPACE" -o json | jq -c '.data | keys'
-     done
+     kubectl create secret generic docs-license --namespace "$NAMESPACE" \
+       --from-file=license.jwt=<license-file>
      ```
 
-  10. Delete the local credential files:
+  10. List each Secret's keys without printing values, and compare them with the table:
+
+      ```bash
+      for secret in docs-migration docs-runtime docs-dashboard docs-license; do
+        kubectl get secret "$secret" --namespace "$NAMESPACE" -o json | jq -c '.data | keys'
+      done
+      ```
+
+  11. Delete the local credential files:
 
       ```bash
       cd "$kit_dir" && rm -r "$STATE_DIR/secrets" "$STATE_DIR/github-app.json"

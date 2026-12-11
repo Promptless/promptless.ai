@@ -21,6 +21,8 @@ keywords:
   - OIDC sign-in
   - agent Job Pending
   - Bedrock AccessDenied
+  - license expired
+  - read-only
 language: en
 audiences:
   - aud-enterprise-docs-team
@@ -48,6 +50,7 @@ sample-questions:
   - Why doesn't a GitLab merge request produce a suggestion in self-hosted Promptless?
   - Why can't I connect the Knowledge Base repository in self-hosted Promptless?
   - Why does SAML or OIDC sign-in fail on self-hosted Promptless?
+  - Why is my self-hosted Promptless installation read-only?
 sidebar:
   label: Troubleshoot
 ---
@@ -62,6 +65,7 @@ The installation sends no vendor telemetry, so you diagnose it from Kubernetes, 
 export NAMESPACE='<namespace>'
 export DOCS_DB_READ_SERVICE='<read-only-service>'
 export ORG_ID='<organization-id>'
+export API_ORIGIN='https://api.example.com'
 export BEDROCK_REGION='<bedrock-region>'
 ```
 
@@ -385,6 +389,34 @@ With native sign-in, a person outside your mapped groups can't sign in. See [Sig
   1. In the Clerk Dashboard for your application, add the person to the organization.
 
   2. Ask them to sign in again and select that organization.
+</Steps>
+
+## Symptom: The dashboard says the installation is read-only, or deliveries return HTTP 403
+
+### Cause: The license is expired, missing, or doesn't verify
+
+The runtime checks the license in the `docs-license` Secret on each request. Without an active license, it returns HTTP 403 for edits, publishing, and webhook deliveries. The response carries the message `This Promptless Docs installation is read-only. Contact your administrator to renew its license.` The dashboard shows a banner with the reason, and `GET /self-hosted/license` on your API hostname returns the status:
+
+| Dashboard banner                               | Status    | Condition                                                                                                                                                                                  |
+| ---------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Your license has expired.`                    | `expired` | The license's expiration date has passed.                                                                                                                                                  |
+| `No license is installed.`                     | `missing` | The `docs-license` Secret or its `license.jwt` key is missing.                                                                                                                             |
+| `The installed license could not be verified.` | `invalid` | The license names a dashboard origin other than `dashboardUrl`, or your runtime image doesn't trust the key that signed it. A file that isn't a Promptless license also shows this status. |
+
+### Solution: Install a valid license
+
+<Steps>
+  1. Check the status from an address in `browser.operatorCidrs`:
+
+     ```bash
+     curl -sS "$API_ORIGIN/self-hosted/license"
+     ```
+
+  2. For `expired` or `missing`, install a current license, as in [Install a renewed license](/docs/for-docs/self-hosting/upgrades#install-a-renewed-license).
+
+  3. For `invalid`, check that `dashboardUrl` in `customer-values.yaml` matches the dashboard origin you gave Promptless. If it matches, ask [Promptless support](/docs/for-docs/start-here/get-support) for a license that your release trusts, and install it as in [Install a renewed license](/docs/for-docs/self-hosting/upgrades#install-a-renewed-license).
+
+  4. In the GitHub App's delivery history, redeliver the deliveries that returned 403.
 </Steps>
 
 ## Symptom: A source PR doesn't produce a suggestion
