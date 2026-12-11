@@ -1,0 +1,55 @@
+name: signed-in-probe
+
+# Vercel's Git integration deploys promptless.ai and reports each deployment to
+# GitHub. For each production deployment, this job requests every signed-in
+# page without a session and fails if any is served, which proves Vercel ran
+# middleware.ts on it (see packages/starlight-signed-in/README.md → Deploy probe).
+#
+# Only production deployments are probed. They're built from main, so the job
+# runs main's code; it never runs a pull request's code with secrets in scope.
+# With the project's Protection Bypass for Automation secret in the
+# VERCEL_AUTOMATION_BYPASS_SECRET repo secret, the job probes the deployment's
+# own URL. Without it, it probes https://promptless.ai, which may still point at
+# the previous deployment when the job runs.
+
+on: deployment_status
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    # Vercel names the environment `Production`, with ` – <project>` appended when
+    # the repository is linked to more than one project.
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      startsWith(github.event.deployment.environment, 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      DEPLOYMENT_URL: ${{ github.event.deployment_status.environment_url }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Probe signed-in pages without a session
+        run: |
+          if [ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]; then
+            url="$DEPLOYMENT_URL"
+          else
+            url=https://promptless.ai
+            echo "::notice::VERCEL_AUTOMATION_BYPASS_SECRET is not set, so the probe checks https://promptless.ai, which may still serve the previous deployment."
+          fi
+          npm run probe:signed-in -- "$url"
