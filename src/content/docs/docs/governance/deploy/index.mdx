@@ -1,0 +1,186 @@
+---
+title: Plan your PIG trace analyzer deployment
+description: Check what the PIG trace analyzer needs in your cloud, choose an installation path, and find the pages for planning, installing, and operating it.
+id: governance-deploy-the-worker-plan-your-deployment
+slug: docs/governance/deploy
+type: landing
+action: explore
+tags:
+  - agent-instructions
+  - governance
+  - deployment
+keywords:
+  - deployment requirements
+  - deploy trace analyzer
+  - installation path
+  - platform support
+  - deployment ownership
+language: en
+audiences:
+  - aud-agent-governance
+intent: check PIG trace analyzer requirements, choose an installation path, and find the pages that plan, install, and operate the analyzer
+lifecycle: published
+applies-to:
+  - promptless-for-agent-instructions
+  - deploy:self-hosted
+  - deploy:kubernetes
+concepts:
+  - trace analyzer
+  - self-hosting
+  - kubernetes
+  - networking and identity
+next-steps:
+  - governance-deploy-the-worker-deploy-on-aws
+  - governance-deploy-the-worker-deploy-the-analyzer-worker
+  - governance-get-started-enroll-your-hosts
+  - governance-deploy-the-worker-verify-your-deployment
+related-pages:
+  - governance-deploy-the-worker-deploy-on-azure
+  - governance-deploy-the-worker-deploy-on-gcp
+  - governance-deploy-the-worker-manual-helm
+  - governance-deploy-the-worker-compute-and-sizing
+  - governance-deploy-the-worker-gitops-ownership
+risks:
+  - privileged
+sample-questions:
+  - What do I need before deploying the PIG trace analyzer?
+  - Which clouds does the PIG trace analyzer support?
+  - Who owns the analyzer's infrastructure after installation?
+  - Can I run Promptless for Docs in my own cloud instead?
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+The Promptless Instruction Governance (PIG) trace analyzer runs in your own cloud and analyzes your agents' sessions with your model provider. Session data stays in your PostgreSQL database and trace bucket. The Promptless dashboard shows the findings, remediations, and analyzer status that the analyzer reports.
+
+Check the requirements on this page, then follow the installation path. After installation, the analyzer and its update controller, the supervisor, follow stable releases automatically. You can pause updates or pin a release.
+
+To run Promptless for Docs in your own cloud instead, see [Self-host Promptless for Docs](/docs/for-docs/self-hosting).
+
+## Check platform support
+
+Stable releases target AWS: an existing Amazon EKS cluster with Amazon RDS for PostgreSQL and Amazon S3. Azure with AKS and Google Cloud with GKE are experimental, so use them for evaluation. Complete [deployment verification](/docs/governance/deploy/verify) before you rely on any installation.
+
+The stable release requires:
+
+| Requirement     | Value                                                                       |
+| --------------- | --------------------------------------------------------------------------- |
+| Kubernetes      | 1.30 or later.                                                              |
+| PostgreSQL      | Major version 15, 16, 17, or 18, in a database dedicated to one deployment. |
+| Object storage  | Exactly one of Amazon S3, Azure Blob Storage, or Google Cloud Storage.      |
+| Database schema | Revision 5.                                                                 |
+| Analyzer model  | OpenAI, Azure OpenAI, or Amazon Bedrock through a Responses API endpoint.   |
+
+Each release states its own requirements in its `release.json` file. [Select and verify a release](/docs/governance/deploy/install-with-helm#1-select-and-verify-a-release) shows how to read them. The [PIG changelog](/changelog/pig) lists each release and what it changed.
+
+## Before you begin
+
+Every installation path needs these:
+
+| Requirement              | What to prepare                                                                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kubernetes               | A cluster running Kubernetes 1.30 or later, `kubectl`, and Helm 3.8 or later. Permission to install namespaces, cluster-scoped RBAC, and the PIG custom resource definition.                    |
+| Compute                  | Capacity for one analyzer pod, the supervisor, and migration Jobs. Start with the [pilot sizing](/docs/governance/deploy/compute-and-sizing).                                                   |
+| PostgreSQL               | A dedicated PostgreSQL 15–18 database, schema-owner credentials, `sslmode=verify-full` TLS with its CA bundle, backups, and private connectivity from the analyzer and its Jobs.                |
+| Trace bucket             | Exactly one private S3 bucket, Azure Blob Storage container, or Google Cloud Storage bucket, with a dedicated prefix.                                                                           |
+| Workload identity        | A cloud identity for ServiceAccount `pig/pig-analyzer` that can read and write objects under that prefix, such as IAM roles for service accounts on EKS.                                        |
+| HTTPS endpoint           | A hostname, DNS record, certificate, and ingress controller reachable from every enrolled host and cloud runner. Claude Tag needs a public endpoint. Proxies must accept 10 MiB request bodies. |
+| Promptless registration  | A Promptless Admin account to [register the analyzer](/docs/governance/deploy/install-with-helm#register-an-analyzer) and a secret manager for its credential.                                  |
+| Instruction repositories | GitHub repositories with a readable `main` branch, selected in PIG Settings and reachable through the connected GitHub App with Contents read access.                                           |
+| Model access             | A [supported Responses API endpoint](/docs/governance/deploy/model-providers), a model available in your account, its authorization, and quota for analysis.                                    |
+
+Choose infrastructure regions that meet your data residency requirements. The model provider can run in a different cloud from your trace bucket.
+
+To have a coding agent check these requirements and recommend a path without changing anything, copy this prompt. To hand the whole setup to an agent instead, see [Set up PIG with a coding agent](/docs/governance/hub/agent-setup-guide).
+
+```text title="Ask your agent: check deployment readiness"
+Check whether we are ready to deploy the PIG trace analyzer, and recommend an
+installation path. Follow
+https://promptless.ai/docs/governance/deploy.md
+and phase 1 of https://promptless.ai/docs/governance/hub/agent-setup-guide.md
+
+Scope: read-only inspection. Do not create, change, or delete anything.
+Inputs (discover these before you ask me):
+- Cloud account and region: [for example, AWS account 123456789012, us-west-2]
+- Kubernetes context: [context name]
+- Instruction repositories: [GitHub repositories the analyzer should read]
+- Model provider: [OpenAI, Azure OpenAI, or AWS Bedrock]
+
+Report each "Before you begin" requirement as ready, missing, or unknown,
+with evidence. Recommend a supported path, say if it is experimental, and
+list the steps that need me or another admin.
+```
+
+## Follow the installation path
+
+Every installation follows the same order:
+
+1. Prepare the requirements in [Before you begin](#before-you-begin).
+2. Provision the database, trace bucket, workload identity, and network access with Terraform, using the [AWS guide](/docs/governance/deploy/aws). The [Azure](/docs/governance/deploy/azure) and [Google Cloud](/docs/governance/deploy/google-cloud) guides are experimental. Skip this when you already have these resources.
+3. [Install the analyzer with Helm](/docs/governance/deploy/install-with-helm). The guide registers the analyzer, verifies the release, bootstraps the supervisor, and creates the `PIGDeployment`.
+4. [Publish your Instruction Hub](/docs/governance/hub/plugins), then [enroll a pilot host](/docs/governance/hub/enroll-hosts).
+5. [Verify one session end to end](/docs/governance/deploy/verify), and hand off operation with [updates and recovery](/docs/governance/deploy/updates-and-recovery).
+
+Each cloud guide creates dedicated PIG infrastructure in your existing network, then continues with the same Helm installation. Choose [manual Helm management](/docs/governance/deploy/manual-helm) instead when your team must schedule and apply every application upgrade itself.
+
+## Assign ownership
+
+| Owner                                            | Maintains                                                                                                                           |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Your platform team, using Terraform              | Cloud databases and their capacity, trace storage, networking, IAM, encryption keys, and backup and retention policies.             |
+| Your Kubernetes configuration and secret manager | Namespaces, analyzer workload identity, desired `PIGDeployment` configuration, secret delivery, and certificates.                   |
+| PIG                                              | Analyzer and supervisor application releases, generated workloads, and database schema migrations within the installed permissions. |
+
+Keep the one-time Helm bootstrap outside Terraform's ongoing reconciliation. After bootstrap, PIG updates its own workloads, and a second controller restoring the original chart would undo those updates. [Manage the analyzer with GitOps](/docs/governance/deploy/gitops) explains the handoff.
+
+A release that needs more infrastructure capacity or access reports a blocked update. Your team reviews and applies the Terraform change. PIG resumes when its live checks and any required [release-specific confirmations](/docs/governance/deploy/updates-and-recovery#confirm-release-prerequisites) pass. PIG doesn't resize cloud databases or change IAM and backup policies.
+
+Before you expand beyond a pilot, measure compute and capacity, and configure coordinated database and object-storage recovery. A ready pod or a successful health check alone doesn't verify trace analysis, so finish every installation by verifying a complete session.
+
+## Plan the deployment
+
+<CardGrid>
+  <LinkCard title="Analyzer compute and sizing" href="/docs/governance/deploy/compute-and-sizing" description="Size the analyzer pod, the supervisor, and migration Jobs for a pilot, then measure for production." />
+
+  <LinkCard title="Analyzer PostgreSQL database" href="/docs/governance/deploy/postgresql" description="Prepare a dedicated database, TLS, credentials, and backups." />
+
+  <LinkCard title="Analyzer object storage" href="/docs/governance/deploy/object-storage" description="Prepare the trace bucket, its prefix, access, and retention." />
+
+  <LinkCard title="Analyzer networking and identity" href="/docs/governance/deploy/networking-and-identity" description="Route collector requests, set proxy limits, and grant workload identity." />
+
+  <LinkCard title="Analyzer model providers" href="/docs/governance/deploy/model-providers" description="Choose an OpenAI, Azure OpenAI, or Amazon Bedrock endpoint for analysis." />
+</CardGrid>
+
+## Choose an installation path
+
+<CardGrid>
+  <LinkCard title="Install the analyzer with Helm" href="/docs/governance/deploy/install-with-helm" description="Register the analyzer and install it on an existing cluster. Every path ends here." />
+
+  <LinkCard title="Deploy the analyzer on AWS" href="/docs/governance/deploy/aws" description="Prepare RDS, S3, and workload identity for an existing EKS cluster with Terraform." />
+
+  <LinkCard title="Deploy the analyzer on Azure (experimental)" href="/docs/governance/deploy/azure" description="Prepare PostgreSQL, Blob Storage, and workload identity for an existing AKS cluster." />
+
+  <LinkCard title="Deploy the analyzer on Google Cloud (experimental)" href="/docs/governance/deploy/google-cloud" description="Prepare Cloud SQL, Cloud Storage, and workload identity for an existing GKE cluster." />
+</CardGrid>
+
+## Operate the analyzer
+
+<CardGrid>
+  <LinkCard title="Verify your analyzer deployment" href="/docs/governance/deploy/verify" description="Check one session from host upload to a succeeded analysis in the Promptless dashboard." />
+
+  <LinkCard title="Manage analyzer updates and recovery" href="/docs/governance/deploy/updates-and-recovery" description="Pause or pin releases, rotate the credential, and recover from a failed update." />
+
+  <LinkCard title="Analyzer observability and troubleshooting" href="/docs/governance/deploy/observability" description="Monitor the analyzer and fix enrollment, upload, analysis, and update problems." />
+
+  <LinkCard title="Manage the analyzer with GitOps" href="/docs/governance/deploy/gitops" description="Give each resource one owner when Flux or another controller manages your cluster." />
+</CardGrid>
+
+## Look up deployment settings
+
+<CardGrid>
+  <LinkCard title="Analyzer deployment configuration" href="/docs/governance/deploy/configuration-reference" description="Every PIGDeployment field and bootstrap chart value." />
+
+  <LinkCard title="Manually manage the analyzer" href="/docs/governance/deploy/manual-helm" description="Install and upgrade the analyzer chart yourself when your team applies every upgrade." />
+
+  <LinkCard title="Manual Helm reference" href="/docs/governance/deploy/manual-helm-reference" description="The analyzer chart's values, Secret keys, and probes." />
+</CardGrid>
