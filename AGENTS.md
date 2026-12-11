@@ -45,6 +45,7 @@ src/
 +-- data/cli/           # reference.json: each Promptless CLI command's exported help; rendered into automate/cli.mdx (scripts/cli-reference/, ADR adrs/0015)
 +-- lib/                # Shared utilities (route manifest, content ordering)
 |   +-- docs-sidebar.ts # The docs nav, listed explicitly by product and category (ADR adrs/0012)
+|   +-- docs-sidebar-icons.ts # Icon for each top-level docs nav entry, keyed by nav label
 |   +-- static-redirects.mjs # Short-link and dynamic redirects; redirects.json holds the rest
 |   +-- retired-routes.ts # Retired docs URLs that redirect to the docs home page (middleware.ts)
 |   +-- agent-score/    # Agent Score API contract types, metadata, slug rules, report/OG builders, fixtures
