@@ -1,0 +1,176 @@
+---
+title: How self-hosted Promptless for Docs works
+description: Review how self-hosted Promptless for Docs runs in your AWS account, what it stores and contacts, what your team operates, and what the release supports.
+id: for-docs-security-self-hosting
+slug: docs/for-docs/self-hosting/overview
+type: concept
+action: appraise
+tags:
+  - self-hosting
+  - security
+keywords:
+  - self-hosting
+  - self-hosted Promptless
+  - customer-hosted deployment
+  - on-premises deployment
+  - air-gapped
+  - data residency
+  - Amazon EKS
+  - Helm chart
+  - Amazon Bedrock
+  - deployment architecture
+  - single sign-on
+  - SAML 2.0
+  - OpenID Connect
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: decide whether to self-host Promptless for Docs by reviewing its architecture, data locations, external connections, operating responsibilities, and release scope
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+concepts:
+  - self-hosting
+  - security
+next-steps:
+  - for-docs-self-hosting-requirements-and-sizing
+  - for-docs-self-hosting-prepare-aws
+related-pages:
+  - for-docs-self-hosting
+  - for-docs-self-hosting-configuration-reference
+  - for-docs-security-network-architecture
+  - for-docs-security-data-handling-and-classification
+risks:
+  - read-only
+sample-questions:
+  - Can Promptless for Docs run in our own AWS account?
+  - Can Promptless be self-hosted on our own infrastructure?
+  - Which services does self-hosted Promptless for Docs contact outside our network?
+  - What does our platform team operate in a self-hosted installation?
+  - Which Promptless for Docs workflows work in a self-hosted installation?
+  - Does Promptless support air-gapped deployments?
+  - Can self-hosted Promptless for Docs use our own SAML or OIDC identity provider?
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Self-hosted Promptless for Docs runs the Promptless agents, review dashboard, and publishing workflow in an Amazon EKS cluster in your AWS account. Your platform team installs a Helm chart that Promptless releases. The installation uses your own GitHub App, your own sign-in, and Amazon Bedrock in your account. Users sign in through a Clerk application by default, or directly through your SAML 2.0 or OpenID Connect (OIDC) identity provider. Repository content, suggestions, and agent logs stay in your PostgreSQL database and S3 buckets. Promptless operates no part of the running installation, except the host that serves the status badges in docs pull request (PR) descriptions.
+
+<Aside type="note" title="Pilots">
+  Self-hosted Promptless for Docs is for full deployments. Promptless recommends running a pilot on cloud-hosted Promptless with a lower-risk set of content. If your pilot must run self-hosted, [contact the Promptless team](mailto\:hello@gopromptless.ai).
+</Aside>
+
+## Use cases
+
+- Your security policy requires repository content and generated documentation to stay in infrastructure your organization controls.
+- Model calls on your code must go to an AI endpoint that your organization approves and pays for.
+
+If neither applies, cloud-hosted Promptless needs no infrastructure from you. To review its controls, see [Network architecture](/docs/for-docs/start-here/security/network-architecture) and [Data handling and classification](/docs/for-docs/start-here/security/data-handling).
+
+## How a self-hosted installation works
+
+The Helm chart installs one runtime Deployment in a namespace you choose. Its pod runs the Promptless API and a proxy that receives GitHub, GitLab, Slack, and Microsoft Teams webhooks. A migration Job applies the database schema on each install and upgrade. When you turn on agent jobs in the chart, the API starts each agent run as a Kubernetes Job on a dedicated node group. CronJobs run scheduled triggers and recover interrupted runs. A separate dashboard Deployment serves the review dashboard to the network addresses you allow.
+
+Work can start from a GitHub or GitLab change, a Slack or Microsoft Teams message, or a schedule. For example, a GitHub pull request that ends in a docs PR moves through the installation like this:
+
+1. Your GitHub App delivers a signed webhook, such as a pull request event, to the public webhook listener.
+2. The runtime verifies the signature, records the trigger in PostgreSQL, and matches it against the triggers in your Knowledge Base repository's `promptless.yaml`.
+3. Agent Jobs read the source change and your docs repository, call Claude models through Amazon Bedrock, and save a suggestion with a branch.
+4. A reviewer signs in to the dashboard, reviews the suggestion, and opens the docs PR, which your GitHub App authors.
+5. Review comments on the docs PR return through the same webhook, and Promptless updates the same branch.
+
+## What stays in your AWS account
+
+The installation stores its data in services you provision and own:
+
+| Data                                                                 | Where it's stored                                       |
+| -------------------------------------------------------------------- | ------------------------------------------------------- |
+| Organizations, triggers, agent runs, suggestions, and review history | Your PostgreSQL database                                |
+| Doc assets, such as images in suggestions                            | Your assets bucket in Amazon S3                         |
+| Files attached to requests                                           | Your attachments bucket in Amazon S3                    |
+| Agent run logs                                                       | Your logs bucket in Amazon S3                           |
+| GitHub App, sign-in, and database credentials that you provision     | Kubernetes Secrets that your secret management provides |
+| Tokens issued when you connect an integration, such as Slack         | Your PostgreSQL database                                |
+
+The services the installation connects to keep their own records. Your Clerk application holds dashboard users, organizations, and sessions. With native sign-in, your identity provider holds users and their groups, and your PostgreSQL database holds dashboard sessions. GitHub, GitLab, Slack, and Microsoft Teams hold the branches, PRs, MRs, comments, and messages that the installation writes there. Agent Jobs keep working copies of repositories on the runner nodes' disks while they run.
+
+The database holds integration tokens, such as the Slack bot token, so turn on storage encryption for the database.
+
+Model calls go to Amazon Bedrock in your AWS account, through a workload role that you create. The role allows only the cross-Region inference profiles that you approve. A cross-Region profile can route a request to any AWS Region it lists, so review those Regions before you approve a profile.
+
+## Services the installation contacts
+
+A running installation contacts these services. They use your organization's accounts, and apps that your organization owns, except the OAuth apps for context sources, which Promptless registers. Promptless operates the status badge host and the OAuth connection service. The chart configures no error reporting or product analytics service, and turns off Datadog tracing.
+
+| Service                                                                           | What the installation uses it for                                                                                                                                                                                                                              | Direction                                                        | Required                                                                                              |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| GitHub.com                                                                        | Reading source, docs, and Knowledge Base repositories, pushing docs branches, and opening and updating docs PRs                                                                                                                                                | Outbound, plus inbound signed webhooks                           | Unless you [install without GitHub.com](/docs/for-docs/self-hosting/deploy#install-without-githubcom) |
+| Your GitHub Enterprise Server                                                     | The same, for repositories on your server, including the Knowledge Base repository if you keep it there                                                                                                                                                        | Outbound, plus inbound signed webhooks                           | Only when you connect GitHub Enterprise Server                                                        |
+| GitLab.com or your self-managed GitLab                                            | The same, for GitLab projects, including the Knowledge Base project if you keep it there. The runtime also installs project webhooks.                                                                                                                          | Outbound, plus inbound webhooks                                  | Only when you connect GitLab                                                                          |
+| Clerk                                                                             | Dashboard sign-in, organizations, and membership checks                                                                                                                                                                                                        | Outbound from the browser and the runtime                        | Yes, unless you use native sign-in                                                                    |
+| Your SAML 2.0 or OIDC identity provider                                           | Dashboard sign-in and group membership, with native sign-in                                                                                                                                                                                                    | Outbound from the browser, and from the runtime for OIDC         | Only with native sign-in                                                                              |
+| Amazon Bedrock and AWS STS                                                        | Model calls for agent runs, with short-lived credentials                                                                                                                                                                                                       | Outbound                                                         | Yes                                                                                                   |
+| Amazon S3                                                                         | Doc assets, attachments, and agent logs                                                                                                                                                                                                                        | Outbound                                                         | Yes                                                                                                   |
+| Slack                                                                             | Requests, replies, and suggestion previews in your workspace                                                                                                                                                                                                   | Outbound, plus inbound signed events                             | Only when you enable Slack                                                                            |
+| Microsoft Entra ID, Microsoft Graph, and the Bot Connector service                | Requests, replies, and suggestion cards in your Teams tenant, and files from the SharePoint sites you grant                                                                                                                                                    | Outbound, plus inbound bot messages                              | Only when you enable Microsoft Teams                                                                  |
+| Jira and Confluence, Linear, Notion, Google Drive, and ClickUp                    | Issues, pages, files, and tasks that agent runs read, ClickUp task events, and with Jira triggers, Jira issue events                                                                                                                                           | Outbound, plus inbound signed ClickUp events and Jira events     | Only for the sources you turn on                                                                      |
+| Promptless OAuth connection service                                               | Completing consent for OAuth context sources, and renewing Jira, Confluence, Google Drive, and Notion grants. For every source except Linear, it handles the provider's tokens in memory to check the enrolled account, site, or workspace, and keeps no copy. | Outbound from the runtime, its renewal CronJobs, and the browser | Only with OAuth context sources                                                                       |
+| Slite, Pylon, LaunchDarkly, Statsig, PostHog, Fluid Topics, GitBook, and Mintlify | Notes, support issues, feature flags, rollouts, and reader analytics that agent runs read, and LaunchDarkly flag changes                                                                                                                                       | Outbound, plus inbound signed LaunchDarkly events                | Only for the tools you turn on                                                                        |
+| Promptless status badges                                                          | Small status images in docs PR descriptions, which Promptless serves                                                                                                                                                                                           | Outbound from the browser and from GitHub                        | Yes                                                                                                   |
+| Promptless release distribution                                                   | Downloading the release kit and images into your registry                                                                                                                                                                                                      | Outbound, from your operator's machine                           | Only to install or upgrade                                                                            |
+
+The badge host receives each image request. The image URL carries no organization or suggestion data.
+
+The chart doesn't limit egress. Agents can fetch web pages while they research a change, so agent Jobs can reach any host your network allows. To limit egress, apply your own network policies or firewall rules. When you need help with a failure, you choose what to share with Promptless support. To find the endpoints to expose and the outbound destinations to allow, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference#inbound-endpoints).
+
+## Who operates what
+
+| Promptless                                                              | Your organization                                                                                                                                                                                                                                                         |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Builds and tests each release of the chart and images, pinned by digest | Provides the AWS account, the EKS cluster, PostgreSQL, S3, DNS, and TLS certificates                                                                                                                                                                                      |
+| Builds your dashboard image for your API address and sign-in method     | Registers and owns the GitHub App, the optional GitHub Enterprise Server App, and the optional GitLab group access token. Also owns the Clerk application or the app registration in your identity provider, the optional Slack app, and the optional Microsoft Teams bot |
+| Writes the database migrations and documents supported upgrades         | Installs and upgrades the release, and runs backups and restores                                                                                                                                                                                                          |
+| Supplies new releases                                                   | Holds every credential, approves the Bedrock models and Regions, and controls who can reach the dashboard                                                                                                                                                                 |
+
+## How you get the release
+
+Promptless delivers each release privately to approved customers. Promptless builds your dashboard image for your API address and sign-in method, so you choose those first. You send Promptless your dashboard and API addresses, your AWS account ID, and the IAM role that imports releases into your account. For Clerk, you also send the Clerk publishable key. For native sign-in, you ask for a native sign-in build. Promptless then creates a download role in its own account that only your importer role can assume. Promptless gets no access to your AWS account.
+
+Your platform team downloads the kit, verifies its checksum, and copies both images into your Amazon ECR. The installation runs and restarts from your own registry, so Promptless can revoke download access without affecting it. To request and import a release, see [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws#request-the-release).
+
+## What the self-hosted release supports
+
+The self-hosted release covers the core docs workflow on GitHub.com, GitHub Enterprise Server, and GitLab:
+
+| Capability                                                                                                                                                                                  | In the self-hosted release                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| GitHub PR triggers, scheduled triggers, and dashboard requests with attachments                                                                                                             | Yes                                            |
+| Git trigger backfill over past changes in a time window you choose                                                                                                                          | Yes                                            |
+| Suggestion review, comments, edits, publishing, and merging, with follow-up from docs PR reviews                                                                                            | Yes                                            |
+| Doc collection analysis, which writes its results to your Knowledge Base repository                                                                                                         | Yes                                            |
+| Slack mentions, passive channel listening, the message shortcut, direct messages, and previews                                                                                              | Yes, when you connect Slack                    |
+| GitHub Enterprise Server repositories, including the Knowledge Base repository                                                                                                              | Yes, when you connect GitHub Enterprise Server |
+| GitLab.com and self-managed GitLab merge request triggers and docs MRs, including a Knowledge Base project in GitLab                                                                        | Yes, when you connect GitLab                   |
+| Microsoft Teams mentions, personal chats, the message action, passive channel listening, and suggestion cards                                                                               | Yes, when you connect Microsoft Teams          |
+| [Context sources: Jira and Confluence, Linear, Notion, Google Drive, ClickUp, and Slite](/docs/for-docs/self-hosting/connect-context-sources)                                               | Yes, when you turn them on                     |
+| [Pylon, LaunchDarkly, Statsig, and docs analytics from PostHog, Fluid Topics, GitBook, and Mintlify](/docs/for-docs/self-hosting/connect-context-sources#turn-on-tools-that-use-an-api-key) | Yes, when you turn them on                     |
+| CCMS publishing, such as Contentful and Heretto                                                                                                                                             | Not in the release yet. Contact Promptless.    |
+| API triggers, the Model Context Protocol (MCP) server, and Zapier                                                                                                                           | Not in the release yet. Contact Promptless.    |
+| Docs evaluations, automatic conflict resolution, deployment previews, and email notifications                                                                                               | Not in the release yet. Contact Promptless.    |
+
+## Limits of the self-hosted release
+
+The self-hosted release has these limits:
+
+- The release runs on Amazon EKS in your AWS account. It needs outbound access to Amazon Bedrock and your Git host. With Clerk sign-in, the default, it also needs Clerk.
+- Dashboard users sign in through Clerk, or through one SAML 2.0 or OIDC identity provider with native sign-in. For another cloud or model provider, [contact Promptless](/docs/for-docs/start-here/get-support) about availability.
+- Promptless supports air-gapped deployments, so [contact Promptless](/docs/for-docs/start-here/get-support) to plan one.
+- The chart fixes the Claude models that the installation calls through Amazon Bedrock, so it doesn't run custom or fine-tuned models.
+
+## Next steps
+
+- [Self-hosted Promptless for Docs requirements and sizing](/docs/for-docs/self-hosting/requirements-and-sizing), to check what your platform team provides
+- [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws), to request a release and provision your account
+- [Contact the Promptless team](mailto\:hello@gopromptless.ai), to plan a self-hosted deployment
