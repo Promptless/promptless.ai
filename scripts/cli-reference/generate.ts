@@ -56,6 +56,14 @@ function helpBlock(help: string): string {
 
 const anchor = (words: string) => words.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+/** A Markdown table padded the way `npm run lint:md:fix` formats one, so the check stays stable. */
+function table(headers: string[], body: string[][]): string {
+  const all = [headers, ...body];
+  const widths = headers.map((_header, column) => Math.max(3, ...all.map((row) => [...row[column]].length)));
+  const line = (row: string[]) => `| ${row.map((cell, column) => cell + ' '.repeat(widths[column] - [...cell].length)).join(' | ')} |`;
+  return [line(headers), `| ${widths.map((width) => '-'.repeat(width)).join(' | ')} |`, ...body.map(line)].join('\n');
+}
+
 function commandsTable(): string {
   const rows = reference.commands.flatMap((command) => [
     command,
@@ -64,10 +72,12 @@ function commandsTable(): string {
   return [
     `\`${reference.package}\` ${reference.version} has these commands.`,
     '',
-    '| Command | What it does |',
-    '| --- | --- |',
-    ...rows.map(
-      (row) => `| [\`promptless ${row.name}\`](#${anchor(`promptless ${row.name}`)}) | ${sentence(row.summary, { inTable: true })} |`,
+    table(
+      ['Command', 'What it does'],
+      rows.map((row) => [
+        `[\`promptless ${row.name}\`](#${anchor(`promptless ${row.name}`)})`,
+        sentence(row.summary, { inTable: true }),
+      ]),
     ),
   ].join('\n');
 }
