@@ -44,6 +44,7 @@ src/
 +-- data/mcp/           # catalog.json: exported MCP tool, skill, and resource definitions
 +-- lib/                # Shared utilities (route manifest, content ordering)
 |   +-- docs-sidebar.ts # The docs nav, listed explicitly by product and category (ADR adrs/0012)
+|   +-- docs-sidebar-icons.ts # Icon for each top-level docs nav entry, keyed by nav label
 |   +-- static-redirects.mjs # Short-link and dynamic redirects; redirects.json holds the rest
 |   +-- retired-routes.ts # Retired docs URLs that redirect to the docs home page (middleware.ts)
 |   +-- agent-score/    # Agent Score API contract types, metadata, slug rules, report/OG builders, fixtures
@@ -62,8 +63,8 @@ signed-in-paths.ts      # Generated list of signed-in routes; commit it when it 
 schemas/                # Local manni frontmatter schemas (access.schema.json; meta/ holds promptless-changelog and -case-study)
 templates/lint/         # manni structure templates by page type (ADR 0013)
 terms/                  # Term base: one page per term; for-docs/ renders the glossary (ADR 0013)
-.doc-detective/tests/   # Doc Detective specs: dashboard specs here, docs specs in docs/ (see "Doc Detective")
-.doc-detective.local.json # Doc Detective config that runs the docs specs against a local preview
+.doc-detective/tests/   # Doc Detective specs: dashboard specs here, no-login specs in docs/ (see "Doc Detective")
+.doc-detective.local.json # Doc Detective config that runs the no-login specs locally
 vercel.json             # Vercel deploy config, generated redirects
 CUSTOMIZE.md            # Starport "where to change what" map (branding, content, capabilities)
 .starport-template.json # Starport template version marker (managed migrations) — do not delete
@@ -347,16 +348,18 @@ There's no list of known failures: fix the page, or change the rule
 
 ## Doc Detective
 
-Doc Detective specs check that the docs' procedures still match the site and
-the product. There are two kinds. Docs specs, in `.doc-detective/tests/docs/`,
-check published pages without signing in: headings, steps, links and
-commands. They use origin-relative URLs, so they run against a local preview
-or https://promptless.ai. Dashboard specs, at the top level of
-`.doc-detective/tests/`, check the labels and controls a procedure names on
-app.gopromptless.ai. They start with `"before": "login.spec.json"`, so they
-need the test login in `.doc-detective/.env` (gitignored). To run the docs
-specs locally, run `npm run build`, then `npm run preview` in one terminal and
-`npx doc-detective@5 run --config .doc-detective.local.json` in another.
+Doc Detective tests perform the docs' procedures for real, step for step,
+against the product and the systems a procedure uses. Don't add tests that
+check the docs site itself, such as a page's headings, step counts, quoted
+text or links: they pass while the procedure is broken. There are two kinds
+of spec. Specs in `.doc-detective/tests/docs/` perform the public parts of
+procedures, such as release downloads, installs and unauthenticated API
+requests, need no login, and run on every pull request
+(`doc-detective-docs.yml`). Dashboard specs, at the top level of
+`.doc-detective/tests/`, start with `"before": "login.spec.json"`, so they
+need the test login in `.doc-detective/.env` (gitignored). To run the
+no-login specs locally, run
+`npx doc-detective@5 run --config .doc-detective.local.json`.
 
 ## Diagrams
 
