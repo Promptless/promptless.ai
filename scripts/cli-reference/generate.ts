@@ -62,7 +62,7 @@ function commandsTable(): string {
     ...command.subcommands.map((sub) => ({ ...sub, name: `${command.name} ${sub.name}` })),
   ]);
   return [
-    `These are the commands in \`${reference.package}\` ${reference.version}.`,
+    `\`${reference.package}\` ${reference.version} has these commands.`,
     '',
     '| Command | What it does |',
     '| --- | --- |',
