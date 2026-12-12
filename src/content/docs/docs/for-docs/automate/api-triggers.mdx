@@ -15,6 +15,8 @@ keywords:
   - Idempotency-Key
   - suggestions feed
   - task status API
+  - term base API
+  - GET /v1/people/find
   - CI/CD documentation updates
 language: en
 audiences:
@@ -56,6 +58,7 @@ An API trigger lets your CI/CD pipeline, automation tools, or any system that ca
 - Connect ticketing, project management, or internal tools to Promptless.
 - Build automations, such as [Zapier automations](/docs/for-docs/automate/zapier) or a [Jira Automation flow](/docs/for-docs/connect/triggers/jira-automation).
 - Poll for the suggestions and finished tasks Promptless produces, so another system can act on them.
+- Read your [term base](/docs/for-docs/teach/style-and-conventions#read-and-propose-terms-through-the-api) and propose terms for your team to approve.
 
 An API request runs through the same pipeline as every other trigger. Promptless checks your API key and request, routes the request to your configured doc collections, and works from your instructions and connected context sources. When the docs need an update, it creates suggestions that follow your [publishing policies](/docs/for-docs/review/release-timing#control-when-a-suggestion-publishes).
 
@@ -197,7 +200,7 @@ Each operation in the [Promptless API reference](/docs/for-docs/automate/api/) l
 
 ## Read suggestions, finished tasks, and account data
 
-The `/v1` API also exposes read endpoints for polling integrations. They cover a connection check, the list of your doc collections, a suggestion lifecycle feed, and a finished-task feed. All take the same bearer token and return JSON. Each returns `401` when the key is missing, invalid, or revoked, and `503` when the read store is temporarily unavailable.
+The `/v1` API also exposes read endpoints. They cover a connection check, the list of your doc collections, and a lookup in your people directory. A suggestion lifecycle feed and a finished-task feed serve polling integrations. All take the same bearer token and return JSON. Each returns `401` when the key is missing, invalid, or revoked, and `503` when the read store is temporarily unavailable.
 
 ### Account
 
@@ -382,6 +385,50 @@ Poll this feed the way you poll the [Suggestions](#suggestions) feed, ordered by
 - A task whose `finished_at` equals `since` comes back again. Deduplicate by `trigger_event_id` and `finished_at` together. A reopened task that finishes again keeps its `trigger_event_id` but carries a new `finished_at`, so deduplicating on the pair keeps its latest outcome instead of discarding it.
 - Page through a large result set with `limit` and `offset`. A response with fewer than `limit` tasks means you have reached the end of the current set.
 - A task finishing mid-poll moves rows to a higher offset, so a walk by `offset` returns it on a later page.
+
+### People
+
+```http
+GET /v1/people/find
+```
+
+Finds the people in your organization's [people directory](/docs/for-docs/connect/people) who hold one account, with every other account the directory links to each of them. Use it to find, for example, the Slack member behind a GitHub login. Any of your organization's API keys works.
+
+Pass both query parameters. `system` is the system the account is in, such as `slack`, `github`, `jira`, or `email`. `id` is the account in that system, such as a Slack member ID or a GitHub login. To look someone up by full name, set `system=name`. A GitHub or GitLab login matches regardless of case or a leading `@`, and a name matches regardless of case.
+
+```bash
+curl "https://api.gopromptless.ai/v1/people/find?system=slack&id=U0123ABCD" \
+  -H "Authorization: Bearer sk-pl-your-api-key"
+```
+
+```json
+{
+  "matches": [
+    {
+      "person_id": "7c1f0e9a-2b3d-4e5f-8a9b-0c1d2e3f4a5b",
+      "display_name": "Ada Lovelace",
+      "accounts": [
+        {
+          "system": "slack",
+          "id": "U0123ABCD",
+          "shown_as": "ada",
+          "confirmed": true,
+          "active": true
+        },
+        {
+          "system": "jira",
+          "id": "5b10ac8d82e05b22cc7d4ef5",
+          "shown_as": "Ada Lovelace",
+          "confirmed": false,
+          "active": true
+        }
+      ]
+    }
+  ]
+}
+```
+
+Each account says whether it's verified (`confirmed`) and still active (`active`). A login or a name can match more than one person. When nobody holds the account, `matches` is empty. A missing or unknown `system`, or an `id` that isn't an account of that system, such as a Jira account given by name, returns `422`.
 
 ## Follow a task and send it a message
 

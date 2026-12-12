@@ -1,6 +1,6 @@
 ---
 title: Use Promptless from your coding agent or chat app
-description: Connect Claude Code, Codex, Cursor, Claude, or ChatGPT to Promptless over Model Context Protocol (MCP) to start and follow documentation tasks.
+description: Delegate docs work to Promptless from Claude Code or ChatGPT, and it writes with your style guide, terminology, and content strategy, which ad hoc prompts lack.
 id: for-docs-connect-triggers-mcp
 slug: docs/for-docs/automate/mcp
 type: how-to
@@ -51,6 +51,7 @@ sample-questions:
   - How do I add Promptless as a custom connector in Claude?
   - How do I install Promptless from the ChatGPT plugin directory?
   - Which server URL do I use for a chat app?
+  - How can a coding agent create a Promptless organization for me to claim?
   - How do I revoke my Promptless MCP connection?
 sidebar:
   label: MCP setup
@@ -78,7 +79,7 @@ To start tasks from CI, a script, or Zapier with an API key, use [API triggers](
 To connect a client, you need:
 
 - An MCP client that supports HTTP transport and OAuth sign-in. Claude needs a plan that supports custom connectors, and ChatGPT needs an account that can install plugins, as [Connect Claude](#connect-claude) and [Connect ChatGPT](#connect-chatgpt) describe.
-- An active membership in a Promptless organization. Any member can connect, whatever their [organization role](/docs/for-docs/start-here/security/access-and-permissions). If you don't have an organization yet, you create one when you approve the connection.
+- An active membership in a Promptless organization. Any member can connect, whatever their [organization role](/docs/for-docs/start-here/security/access-and-permissions). If you don't have an organization yet, you create one when you approve the connection. A coding agent can also [create one for you to claim](#sign-up-from-a-coding-agent).
 - A doc collection, to start documentation tasks. A chat app can connect your docs repository while you approve the connection, as [Set up your docs from a chat app](#set-up-your-docs-from-a-chat-app) describes.
 
 ## Connect a coding agent or editor
@@ -350,6 +351,42 @@ For screenshot work, see [Maintain docs screenshots with your coding agent](/doc
 
 Promptless also offers skills, step-by-step guidance for workflows that chain several tools, such as backlog triage or screenshot checks. Skills reach your client over the draft MCP Skills extension (SEP-2640), which many clients don't support yet. A client without it calls the same tools directly.
 
+## Sign up from a coding agent
+
+A coding agent such as Claude Code or Codex can sign up for Promptless and connect before anyone signs in. Sign-up creates a new organization, and the agent hands it to you with a claim link. Until someone claims the organization, the agent can check setup and [connect integrations](#connect-integrations-from-your-client), but it can't start tasks or use other tools. To work in an organization that already exists, connect with OAuth instead.
+
+<Steps>
+  1. Have the agent create the organization with [`POST /agent-signups`](/docs/for-docs/automate/api/operations/createagentsignup/), which needs no API key:
+
+     ```bash
+     curl -X POST https://api.gopromptless.ai/agent-signups \
+       -H "Content-Type: application/json" \
+       -d '{"organization_name": "Acme Docs"}'
+     ```
+
+     The response holds an `access_token` and a `claim_url`, and Promptless doesn't show them again. Save both, and keep the token secret.
+
+  2. Connect the agent with the token. In Claude Code, run:
+
+     ```bash
+     claude mcp add --transport http promptless https://api.gopromptless.ai/mcp \
+       --header "Authorization: Bearer <access_token>"
+     ```
+
+     In Codex, set the `PROMPTLESS_ACCESS_TOKEN` environment variable to the token, and then run:
+
+     ```bash
+     codex mcp add promptless --url https://api.gopromptless.ai/mcp \
+       --bearer-token-env-var PROMPTLESS_ACCESS_TOKEN
+     ```
+
+  3. Within 72 hours, open the `claim_url`, and sign in to Promptless or sign up. Promptless deletes an organization that nobody claims in that time.
+
+  4. Select **Claim account**. You become the organization's Admin, the dashboard opens the setup wizard, and the agent's access token stops working.
+
+  5. In the agent, remove the `promptless` server, and then connect it with OAuth, as [Connect a coding agent or editor](#connect-a-coding-agent-or-editor) describes. The new connection acts as you.
+</Steps>
+
 ## Connect integrations from your client
 
 Promptless needs integrations, such as GitHub and Slack, to watch for changes and publish suggestions. A person approves each integration in a browser, so your client creates a link for that person with the [`connect_integration`](/docs/for-docs/automate/mcp-tools#connect_integration) tool.
@@ -366,7 +403,7 @@ Promptless needs integrations, such as GitHub and Slack, to watch for changes an
   5. Ask your client to check the connection. It calls [`get_account_status`](/docs/for-docs/automate/mcp-tools#get_account_status), which lists the connected integrations.
 </Steps>
 
-The person who opens the link must be a member of your Promptless organization.
+The person who opens the link must be a member of your Promptless organization. If nobody has claimed an organization that a coding agent created, the first person who continues from a connect link claims it. That person becomes the organization's Admin.
 
 ## Answer a clarifying question
 
@@ -400,6 +437,7 @@ Promptless also revokes the connection when you lose active membership in the or
 - **Promptless tools don't run in a conversation**: In Claude, turn on Promptless from **+** > **Connectors**. In ChatGPT, select Promptless with `@` in the message. If your workspace limits plugin actions, ask a workspace owner or administrator to allow write actions for Promptless.
 - **A tool you expect is missing**: Your client loads the tool list when it connects. Reconnect the `promptless` server or start a new conversation.
 - **A connect link says that it's incomplete or has expired**: Ask your client for a new link, and open all of it. A link works for 24 hours.
+- **An agent's sign-up access token stops working**: Someone claimed the organization, or nobody claimed it within 72 hours and Promptless deleted it. After a claim, connect the agent with OAuth, as [Connect a coding agent or editor](#connect-a-coding-agent-or-editor) describes. If the organization was deleted, have the agent create a new one.
 
 For an error a tool returns, such as `task_finished` or `stale_head`, see [Tool errors](/docs/for-docs/automate/mcp-tools#tool-errors). To report a problem from a conversation, ask your client to message Promptless support with the [`message_promptless_support`](/docs/for-docs/automate/mcp-tools#message_promptless_support) tool. For other problems, email [help@gopromptless.ai](mailto\:help@gopromptless.ai).
 
