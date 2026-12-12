@@ -232,6 +232,71 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - bearerAuth: []
+    patch:
+      tags:
+      - Term base
+      summary: Revise a proposed term
+      description: 'Set fields on one entry that is still proposed. A field you leave out is unchanged.
+        A list you send replaces the entry''s whole list, so send the items to keep: an empty list removes
+        every item. `null` clears a text, the owner, or the rank. Use this to remove a label, a broader
+        or related term, or a source, which a proposal cannot do. An approved entry answers 409: a person
+        changes approved entries on the Promptless dashboard.'
+      operationId: reviseTerm
+      parameters:
+      - name: term_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The entry's term ID, as `term_id` in a listed entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TermRevision'
+      responses:
+        '200':
+          description: The entry after the revision, and each field the revision changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermRevisionResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no entry with this term ID (`term_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: The entry is approved (`term_approved`), another write holds the term base (`term_base_busy`),
+            or a label or reference the revision sets is taken or broken (`label_in_use`, `term_has_open_question`,
+            `invalid_reference`, `term_rule_has_no_effect`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: 'The body is not a revision: it sets no field, names an unknown field, or gives
+            a field a value it cannot hold.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
   /v1/terms/{term_id}/history:
     get:
       tags:
@@ -345,14 +410,16 @@ paths:
       tags:
       - Term base
       summary: Propose terms
-      description: 'Add proposed entries to the term base, and revise entries that are still proposed.
+      description: 'Add proposed entries to the term base, and add to entries that are still proposed.
         Send a JSON array of proposals, or a CSV or TSV table with the columns the dashboard''s import
         reads. A proposal matches an entry by `term_id`, else by label, ignoring case. A proposal that
-        matches no entry adds one as proposed, and one that matches a proposed entry revises it. A proposal
-        that matches an approved entry is skipped: a person approves and changes approved entries on the
-        Promptless dashboard. Each proposal gets a row, in body order, and the other proposals still write
-        when one is skipped. Set `dry_run=true` to see the rows without writing. The body may be up to
-        5 MB.'
+        matches no entry adds one as proposed. One that matches a proposed entry changes its label and
+        texts and adds the labels, broader and related terms, and sources the entry lacks. It removes
+        nothing: to remove one of those or clear a text, revise the entry with `PATCH /v1/terms/{term_id}`.
+        A proposal that matches an approved entry is skipped: a person approves and changes approved entries
+        on the Promptless dashboard. Each proposal gets a row, in body order, and the other proposals
+        still write when one is skipped. Set `dry_run=true` to see the rows without writing. The body
+        may be up to 5 MB.'
       operationId: proposeTerms
       parameters:
       - name: dry_run
@@ -532,13 +599,13 @@ paths:
     post:
       tags:
       - Term base
-      summary: Undo a proposal write
-      description: Reverse a write that `POST /v1/term-proposals` made with the same key, or with a key
-        of the same person. An entry the write added is deleted, and an entry it revised gets back its
-        earlier fields. Only entries that are still proposed and that no later write changed are reversed.
-        Each other entry is kept and says why. When another entry now holds a label that a revised entry
-        would take back, or a reference it would restore is broken, the undo changes nothing and answers
-        409.
+      summary: Undo a proposal write or a revision
+      description: Reverse a write that `POST /v1/term-proposals` or `PATCH /v1/terms/{term_id}` made
+        with the same key, or with a key of the same person. An entry the write added is deleted, and
+        an entry it revised gets back its earlier fields. Only entries that are still proposed and that
+        no later write changed are reversed. Each other entry is kept and says why. When another entry
+        now holds a label that a revised entry would take back, or a reference it would restore is broken,
+        the undo changes nothing and answers 409.
       operationId: undoTermWrite
       parameters:
       - name: write_id
@@ -547,7 +614,7 @@ paths:
         schema:
           type: string
           format: uuid
-        description: '`write_id` from the proposal write''s response.'
+        description: '`write_id` from the proposal write''s or the revision''s response.'
       responses:
         '200':
           description: What undoing the write did to each entry.
@@ -2126,7 +2193,7 @@ components:
           description: The writers' priority for the entry. Lower is more important.
         sources:
           items:
-            $ref: '#/components/schemas/TermSource'
+            $ref: '#/components/schemas/TermSource-Output'
           type: array
           title: Sources
           description: Where the term comes from.
@@ -2280,7 +2347,7 @@ components:
           - unchanged
           - skipped
           title: Outcome
-          description: '`added` made a new proposed entry, `updated` revised a proposed entry, `unchanged`
+          description: '`added` made a new proposed entry, `updated` changed a proposed entry, `unchanged`
             matched an entry and changed nothing, and `skipped` wrote nothing for this proposal.'
         term_id:
           type:
@@ -2370,7 +2437,148 @@ components:
       - term
       title: TermResponse
       description: One term entry.
-    TermSource:
+    TermRevision:
+      properties:
+        label:
+          type:
+          - string
+          - 'null'
+          title: Label
+          description: The term to use.
+        definition:
+          type:
+          - string
+          - 'null'
+          title: Definition
+          description: What the term means. `null` clears it.
+        alt_labels:
+          items:
+            type: string
+          type:
+          - array
+          - 'null'
+          maxItems: 100
+          title: Alt Labels
+          description: Other terms writers may also use. Replaces the entry's list.
+        hidden_labels:
+          items:
+            type: string
+          type:
+          - array
+          - 'null'
+          maxItems: 100
+          title: Hidden Labels
+          description: Terms writers should avoid. Replaces the entry's list.
+        scope_note:
+          type:
+          - string
+          - 'null'
+          title: Scope Note
+          description: How and where to use the term. `null` clears it.
+        owner:
+          type:
+          - string
+          - 'null'
+          title: Owner
+          description: The person who decides this term. `null` clears it.
+        open_question:
+          type:
+          - string
+          - 'null'
+          title: Open Question
+          description: What must be decided before the entry can be approved. `null` clears it.
+        rank:
+          type:
+          - integer
+          - 'null'
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Rank
+          description: The writers' priority for the entry. Lower is more important. `null` clears it.
+        broader:
+          items:
+            type: string
+          type:
+          - array
+          - 'null'
+          maxItems: 100
+          title: Broader
+          description: Labels of broader terms. Replaces the entry's list.
+        related_terms:
+          items:
+            type: string
+          type:
+          - array
+          - 'null'
+          maxItems: 100
+          title: Related Terms
+          description: Labels of related terms. Replaces the entry's list.
+        sources:
+          items:
+            $ref: '#/components/schemas/TermSource-Input'
+          type:
+          - array
+          - 'null'
+          maxItems: 20
+          title: Sources
+          description: 'Where the term comes from: each a `title`, and an optional `url` and `quote`.
+            Replaces the entry''s list.'
+      additionalProperties: false
+      type: object
+      title: TermRevision
+      description: |-
+        The fields to set on one proposed entry. A field left out is unchanged.
+
+        A list replaces the entry's whole list, so an empty list removes every item, and ``null``
+        clears a text, the owner, or the rank.
+    TermRevisionResponse:
+      properties:
+        term:
+          $ref: '#/components/schemas/Term'
+        changes:
+          additionalProperties:
+            $ref: '#/components/schemas/TermFieldChange'
+          type: object
+          title: Changes
+          description: Each field the revision changed, by field name. Empty when the entry already had
+            every value.
+        write_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          title: Write Id
+          description: Pass to `POST /v1/term-writes/{write_id}/undo` to reverse this revision. Null for
+            a revision that changed nothing.
+      type: object
+      required:
+      - term
+      - changes
+      - write_id
+      title: TermRevisionResponse
+      description: A proposed entry after a revision, and what the revision changed.
+    TermSource-Input:
+      properties:
+        title:
+          type: string
+          title: Title
+        url:
+          type:
+          - string
+          - 'null'
+          title: Url
+        quote:
+          type:
+          - string
+          - 'null'
+          title: Quote
+      additionalProperties: false
+      type: object
+      required:
+      - title
+      title: TermSource
+      description: 'Where a term comes from: a one-line ``title``, and an optional web ``url`` and ``quote``.'
+    TermSource-Output:
       properties:
         title:
           type: string
