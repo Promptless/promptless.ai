@@ -16,6 +16,7 @@ keywords:
   - maintenance window
   - rollback
   - rotate secrets
+  - license renewal
   - backup
   - restore PostgreSQL
   - S3 Versioning
@@ -47,13 +48,14 @@ sample-questions:
   - Can I upgrade a self-hosted installation without downtime?
   - How do I roll back a failed self-hosted upgrade?
   - What do I back up in a self-hosted installation?
+  - How do I renew the license of a self-hosted installation?
 sidebar:
   label: Upgrade and recover
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-You upgrade self-hosted Promptless for Docs by installing the chart and images from a new release kit over your existing Helm release. Each install and upgrade runs a migration Job that brings the PostgreSQL schema to the heads in the new runtime image. When the target image has the same heads as your database, the runtime rolls over with no downtime. When the heads differ, you pause intake and stop all work before the migration runs. The migration Job only upgrades the schema, so a rollback restores the matching database backup and release together. Between upgrades, you rotate Secrets and back up the installation. After a restore, you reconcile the provider writes made since the backup.
+You upgrade self-hosted Promptless for Docs by installing the chart and images from a new release kit over your existing Helm release. Each install and upgrade runs a migration Job that brings the PostgreSQL schema to the heads in the new runtime image. When the target image has the same heads as your database, the runtime rolls over with no downtime. When the heads differ, you pause intake and stop all work before the migration runs. The migration Job only upgrades the schema, so a rollback restores the matching database backup and release together. Between upgrades, you rotate Secrets, renew the license, and back up the installation. After a restore, you reconcile the provider writes made since the backup.
 
 ## Before you begin
 
@@ -63,6 +65,7 @@ Do these before each upgrade:
 - Copy `customer-values.yaml` from your current installation into the new kit directory. The image import in the new kit directory creates its `mirror-images.yaml`. Keep the previous kit directory for a rollback.
 - Set `retainClassicIngress` to a boolean in `customer-values.yaml`. The chart fails to render an upgrade when this value isn't a boolean. Use `false` when your installation started on Application Load Balancers.
 - Run the database grants from [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws) again before each upgrade.
+- Check that the release namespace has the `docs-license` Secret with a current license. Release 0.5.0 and later read it, and an installation without a valid license is read-only after the upgrade. When you upgrade from an earlier release, ask Promptless for the license file, and create the Secret as in [Create the namespace objects](/docs/for-docs/self-hosting/prepare-aws#create-the-namespace-objects).
 - Install `kubectl`, `helm`, `jq`, `yq` v4, crane, `shasum`, the PostgreSQL client tools (`psql`, `pg_dump`, and `pg_restore`), `docker`, `openssl`, Python 3.10 or later, and the AWS CLI on the operator's machine.
 - Have a libpq service entry with read-only access to the Docs database, and registry credentials that can pull the target runtime image.
 
@@ -71,6 +74,7 @@ Set these shell variables, and keep the release name `docs`, which every command
 ```bash
 export NAMESPACE='<namespace>'
 export WEBHOOK_ORIGIN='https://hooks.example.com'
+export API_ORIGIN='https://api.example.com'
 export DOCS_DB_READ_SERVICE='<read-only-service>'
 export TARGET_RUNTIME_IMAGE=$(yq -r '.runtimeImage' mirror-images.yaml)
 state="$PWD/upgrade-state"
@@ -189,7 +193,7 @@ A signed probe runs during the upgrade. It sends a synthetic GitHub event once p
      set -o pipefail
      kubectl -n "$NAMESPACE" get secret docs-runtime \
        -o 'jsonpath={.data.RUNTIME_GITHUB_APP_WEBHOOK_SECRET}' | openssl base64 -d -A | \
-       python3 tools/self-hosted-docs/check_webhook.py "$WEBHOOK_ORIGIN" --monitor-seconds 600
+       python3 commands/check_webhook.py "$WEBHOOK_ORIGIN" --monitor-seconds 600
      ```
 
   2. In a second terminal, run the Helm upgrade:
@@ -260,6 +264,34 @@ Agent Jobs that are already running keep the Teams client secret they started wi
 
 For which workload reads each Secret, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference#kubernetes-secrets-and-config-maps).
 
+## Install a renewed license
+
+Promptless signs each installation's license for its dashboard origin, with an expiration date. When the license expires, or when the `docs-license` Secret is missing or holds a file that doesn't verify, the installation is read-only. Users can still sign in and read existing tasks, suggestions, diffs, and comments, and the dashboard shows why the installation is read-only. The runtime rejects edits, publishing, API calls, and new webhook deliveries, and scheduled triggers and the daily doc collection sync pause. Agent runs that already started can finish. A Git trigger backfill that started before the license expired submits its remaining pull requests, but a new backfill needs an active license.
+
+Renew the license before it expires. If your dashboard origin changes, ask Promptless for a new license. The runtime reads the license from the mounted Secret, so renewal needs no restart.
+
+<Steps>
+  1. Ask [Promptless support](/docs/for-docs/start-here/get-support) for a renewed license file, `license.jwt`.
+
+  2. Replace the license in the `docs-license` Secret:
+
+     ```bash
+     kubectl create secret generic docs-license --namespace "$NAMESPACE" \
+       --from-file=license.jwt=<license-file> --dry-run=client -o yaml | \
+       kubectl apply --namespace "$NAMESPACE" -f -
+     ```
+
+  3. From an address in `browser.operatorCidrs`, check the license status:
+
+     ```bash
+     curl -sS "$API_ORIGIN/self-hosted/license"
+     ```
+
+     After Kubernetes updates the mounted Secret, the response is `{"status":"active"}`, and the installation accepts new work again.
+</Steps>
+
+GitHub and Slack retry a rejected delivery only on their own schedules. After you renew an expired license, redeliver the GitHub deliveries that failed while the installation was read-only from the App's delivery history. Check for Slack requests sent during that time, and send them again.
+
 ## Back up the installation
 
 A restore needs the database, objects, Secrets, and release from the same point in time. A backup holds repository content and provider credentials. Store it encrypted in a system your organization controls, and restrict access to the people who run recoveries.
@@ -300,7 +332,7 @@ Before you start, have:
 
      ```bash
      umask 077
-     inventory=tools/self-hosted-docs/recovery-inventory.sql
+     inventory=guides/recovery-inventory.sql
      psql "service=$SOURCE_SERVICE" -XqAt -v ON_ERROR_STOP=1 -v org_id="$ORG_ID" -f "$inventory" > source.inventory
      psql "service=$ISOLATED_EMPTY_TARGET" -XqAt -v ON_ERROR_STOP=1 -v org_id="$ORG_ID" -f "$inventory" > restored.inventory
      diff -u source.inventory restored.inventory
