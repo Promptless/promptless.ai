@@ -149,65 +149,68 @@ Choose these values first:
 <Steps>
   1. Register Promptless with your identity provider. Use your dashboard hostname in place of `docs.example.com`.
 
-     - For OIDC, create a confidential client with the redirect URL `https://docs.example.com/auth/federation/oidc/callback`. Your issuer must publish an OIDC discovery document and asymmetric signing keys. Send each user's groups in a claim.
+     - For OIDC, create a confidential client with the redirect URL `https://docs.example.com/auth/federation/oidc/callback`. Your issuer must publish an OIDC discovery document and asymmetric signing keys. The client authenticates with `client_secret_basic`, or with `client_secret_post` when your issuer offers only that method. Send each user's groups as a list of strings in a claim of the ID token or the UserInfo response.
      - For SAML, add a service provider with the entity ID `https://docs.example.com/auth/federation/saml/metadata` and the assertion consumer service URL `https://docs.example.com/auth/federation/saml/callback`, with the HTTP-POST binding. Use a persistent NameID, sign assertions, and send each user's groups in an attribute. After you deploy the dashboard, the entity ID URL also serves the service provider metadata.
 
-  2. Save the sign-in configuration as `config.json` in a new `$STATE_DIR/federation` directory. Set `dashboard_origin` to your dashboard origin, with no path. For OIDC:
+  2. Write the `sso` block for `customer-values.yaml`. Native sign-in needs the browser listener, so you add the block when you [turn on the dashboard](/docs/for-docs/self-hosting/deploy#turn-on-the-dashboard). `existingSecret` names the Secret that holds the sign-in credentials, and the chart builds the sign-in URLs from `dashboardUrl`. For OIDC:
 
-     ```json title="config.json"
-     {
-       "dashboard_origin": "https://docs.example.com",
-       "organization_id": "org_Example",
-       "organization_name": "Example Docs",
-       "session_minutes": 60,
-       "groups": {
-         "admin": ["docs-admins"],
-         "editor": ["docs-writers"],
-         "collaborator": ["docs-reviewers"]
-       },
-       "provider": {
-         "protocol": "oidc",
-         "issuer": "https://login.example.com",
-         "client_id": "promptless",
-         "groups_claim": "groups",
-         "scopes": "openid profile email groups"
-       }
-     }
+     ```yaml
+     sso:
+       provider: oidc
+       existingSecret: sso-credentials
+       organizationId: org_Example
+       organizationName: Example Docs
+       sessionMinutes: 60
+       groups:
+         admin: [docs-admins]
+         editor: [docs-writers]
+         collaborator: [docs-reviewers]
+       oidc:
+         issuer: https://login.example.com
+         clientId: promptless
+         groupsClaim: groups
+         scopes: openid profile email groups
      ```
 
-     Request the scopes that make your identity provider send the groups claim. Promptless uses an email address only when the token also carries `email_verified: true`.
+     Request the scopes that make your identity provider send the groups claim. When the ID token has no groups claim, the runtime reads the claim from your issuer's UserInfo endpoint. It also fills a missing name or email address from there. Promptless uses an email address only when the same token or response carries `email_verified: true`.
 
-     For SAML, replace the `provider` object. Give your identity provider's entity ID, sign-in URL, and signing certificate, and the names of its group, email, and display name attributes:
+     For SAML, set `provider: saml`, and replace the `oidc` block with a `saml` block. Give your identity provider's entity ID, sign-in URL, and signing certificate, and the names of its group, email, and display name attributes:
 
-     ```json
-     {
-       "protocol": "saml",
-       "entity_id": "https://login.example.com/saml",
-       "login_url": "https://login.example.com/saml/sso",
-       "signing_certificates": ["<identity-provider-certificate-pem>"],
-       "groups_claim": "groups",
-       "email_attribute": "email",
-       "display_name_attribute": "displayName"
-     }
+     ```yaml
+     sso:
+       provider: saml
+       # existingSecret, organizationId, organizationName, sessionMinutes, and groups as for OIDC
+       saml:
+         entityId: https://login.example.com/saml
+         loginUrl: https://login.example.com/saml/sso
+         signingCertificates:
+           - |
+             <identity-provider-certificate-pem>
+         groupsClaim: groups
+         emailAttribute: email
+         displayNameAttribute: displayName
      ```
 
-     Map an email attribute only when your directory controls its value.
+     Keep any tenant or application parameters in `loginUrl`, such as the `idpid` parameter of a Google Workspace URL. Promptless adds the SAML request, relay state, and signature parameters itself. Map an email attribute only when your directory controls its value.
 
-  3. Generate a signing key into `credentials.json` in the same directory:
+  3. Generate a signing key in a new `$STATE_DIR/federation` directory:
 
      ```bash
-     openssl rand -hex 32 | jq -Rn '{signing_key: input}' > "$STATE_DIR/federation/credentials.json"
+     mkdir -p "$STATE_DIR/federation"
+     openssl rand -hex 32 > "$STATE_DIR/federation/signing_key"
      ```
 
-  4. Add your other credentials to `credentials.json` from your secret manager:
+  4. From your secret manager, write your other credentials to files in the same directory:
 
-     - For OIDC, add the client secret from your identity provider as `client_secret`.
-     - For SAML, add nothing unless your identity provider requires signed requests. In that case, add the service provider's PEM private key as `sp_private_key`, and its certificate as `sp_certificate` in the `provider` object of `config.json`.
+     - For OIDC, write the client secret from your identity provider to `client_secret`.
+     - For SAML, add nothing unless your identity provider requires signed requests. In that case, write the service provider's PEM private key to `sp_private_key`, and set its certificate as `spCertificate` in the `saml` block.
 </Steps>
 
 You create the Secret from these files with the [namespace objects](#create-the-namespace-objects), and turn on native sign-in when you deploy the dashboard.
 
-A change in your identity provider, such as removing someone from a group, applies at that person's next sign-in. To remove access sooner, remove the group from `config.json`. A change to `config.json` applies to the next request after Kubernetes updates the mounted Secret. To rotate your identity provider's signing certificate, list both certificates in `signing_certificates` before the new one signs, and remove the old one after the switch.
+The chart puts the `sso` values in a ConfigMap, and only the runtime container mounts the credentials. Anyone who can change that ConfigMap controls which identity provider and groups get access. Allow only your release administrators to write ConfigMaps in the namespace.
+
+A change in your identity provider, such as removing someone from a group, applies at that person's next sign-in. To remove access sooner, remove the group from `sso.groups` and upgrade the release. The runtime uses the new groups on the next request after Kubernetes updates the mounted ConfigMap. To rotate your identity provider's signing certificate, list both certificates in `sso.saml.signingCertificates` before the new one signs, and remove the old one after the switch. To change the identity provider or its credentials, create a new Secret, and change `sso.existingSecret` and the provider settings in the same upgrade. Keep the old Secret for as long as you might roll back.
 
 ## Request the release
 
@@ -686,7 +689,7 @@ The chart reads its database CA and every credential from these objects in your 
 | Secret `docs-runtime`    | `RUNTIME_DOC_ASSET_BUCKET`, `RUNTIME_TRIGGER_ATTACHMENT_BUCKET`, `RUNTIME_AGENT_LOGS_S3_BUCKET`, `RUNTIME_DOC_ASSET_REGION`, `RUNTIME_BEDROCK_REGION`                                     | The three bucket names, the buckets' Region, and the Bedrock invocation Region                                                  |
 | Secret `docs-runtime`    | `RUNTIME_LLM_PROVIDER`, `RUNTIME_LLM_MODEL`, `RUNTIME_CLAUDE_CODE_MODEL`, `RUNTIME_SCREENSHOT_MODEL`                                                                                      | The model settings that the runtime starts with before agent jobs are on                                                        |
 | Secret `docs-dashboard`  | `CLERK_SECRET_KEY`                                                                                                                                                                        | The Clerk secret key Only with Clerk sign-in.                                                                                   |
-| Secret `docs-federation` | `config.json`, `credentials.json`                                                                                                                                                         | Only with native sign-in. The files from [Set up native sign-in](#set-up-native-sign-in). You can give the Secret another name. |
+| Secret `sso-credentials` | `signing_key`, and `client_secret` for OIDC or `sp_private_key` for SAML signed requests                                                                                                  | Only with native sign-in. The files from [Set up native sign-in](#set-up-native-sign-in). Set its name in `sso.existingSecret`. |
 | Secret `docs-license`    | `license.jwt`                                                                                                                                                                             | The license file from the release handoff. The chart always reads a Secret with this name.                                      |
 
 Both connection strings use TLS with full certificate verification against the mounted CA. URL-encode any special characters in the password:
@@ -761,9 +764,7 @@ If you don't use a secret manager, create the objects from local files. Write ea
   8. For native sign-in, create the sign-in Secret from the files you prepared:
 
      ```bash
-     kubectl create secret generic docs-federation --namespace "$NAMESPACE" \
-       --from-file=config.json="$STATE_DIR/federation/config.json" \
-       --from-file=credentials.json="$STATE_DIR/federation/credentials.json"
+     kubectl create secret generic sso-credentials --namespace "$NAMESPACE" --from-file="$STATE_DIR/federation"
      ```
 
   9. Create the license Secret from the `license.jwt` file in the release handoff:

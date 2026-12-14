@@ -112,7 +112,7 @@ The chart checks its values before it creates any resource. Helm reports an `exe
 | `set browser.certificateArn`                                                               | Set `browser.certificateArn` to the ACM certificate that covers the dashboard and API hostnames.                                                                                                                                                     |
 | `set browser.apiHostname`                                                                  | Set `browser.apiHostname` to the API hostname built into your dashboard image.                                                                                                                                                                       |
 | `set dashboardUrl`                                                                         | Set `dashboardUrl` to your dashboard origin, such as `https://docs.example.com`.                                                                                                                                                                     |
-| `enable browser for native federation`                                                     | `browser.federationSecret` is set and `browser.enabled` is `false`. Native sign-in runs on the browser listener, so turn it on.                                                                                                                      |
+| `enable browser for native federation`                                                     | `sso` is set and `browser.enabled` is `false`. Native sign-in runs on the browser listener, so turn it on.                                                                                                                                           |
 | `set retainClassicIngress to true during DNS migration or false after cutover`             | An upgrade needs `retainClassicIngress` set to a boolean, and any install fails when it's set to anything else, such as the quoted string `"false"`. Set it to an unquoted `false` unless you're moving an installation off Classic Load Balancers.  |
 | `enable browser before enabling Microsoft Teams`                                           | `msteams.enabled` is `true` and `browser.enabled` is `false`. Linking a tenant uses the dashboard, so turn on the browser listener.                                                                                                                  |
 | `set msteams.appId to the bot Entra application UUID`                                      | `msteams.appId` is empty or isn't a UUID. Use the application (client) ID of your bot's Entra application.                                                                                                                                           |
@@ -130,6 +130,18 @@ The chart checks its values before it creates any resource. Helm reports an `exe
 </Steps>
 
 For every value and its default, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference#helm-values).
+
+### Cause: A value doesn't match the chart's values schema
+
+Helm checks the values against the chart's schema before it renders any template. A value that fails the check stops Helm with `values don't meet the specifications of the schema(s)`, followed by each key that failed and why. For example, `browser: Additional property federationSecret is not allowed` means that `customer-values.yaml` still holds the native sign-in setting of an earlier chart.
+
+### Solution: Correct each key that Helm names
+
+<Steps>
+  1. Correct each key that Helm names in `customer-values.yaml`. For `browser.federationSecret`, [move native sign-in into your Helm values](/docs/for-docs/self-hosting/upgrades#move-native-sign-in-into-your-helm-values).
+
+  2. Run the same install or upgrade command again.
+</Steps>
 
 ## Symptom: The migration Job fails
 
@@ -344,33 +356,34 @@ With native sign-in, the browser shows an error from the runtime instead of your
 
 | Error                                        | Cause                                                                                                                                                                                                              |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Check the mounted federation configuration` | The runtime can't read `config.json` or `credentials.json`, or a value in them is invalid.                                                                                                                         |
-| `Federation origin must match the dashboard` | `dashboard_origin` in `config.json` differs from `dashboardUrl`.                                                                                                                                                   |
-| `Cannot start identity provider sign-in`     | For OIDC, the runtime can't reach your issuer's discovery document, or the document lacks an endpoint. For SAML, the `provider` object is invalid, such as a service provider certificate without its private key. |
-| `Identity provider unavailable`              | For OIDC, the runtime can't reach your identity provider to finish the sign-in.                                                                                                                                    |
+| `Check the mounted federation configuration` | The runtime can't read the sign-in policy or a credential file, or a value is invalid, such as a `signing_key` shorter than 32 characters.                                                                         |
+| `Cannot start identity provider sign-in`     | For OIDC, the runtime can't reach the issuer's discovery document, or the document lacks an endpoint or offers neither `client_secret_basic` nor `client_secret_post`. For SAML, an `sso.saml` setting is invalid. |
+| `Identity provider unavailable`              | For OIDC, the runtime can't reach your identity provider to finish the sign-in. Without groups in the ID token, that includes the UserInfo endpoint.                                                               |
 
 ### Solution: Correct the configuration
 
 <Steps>
-  1. Compare `config.json` and `credentials.json` with [Set up native sign-in](/docs/for-docs/self-hosting/prepare-aws#set-up-native-sign-in). Check that `dashboard_origin` matches `dashboardUrl`.
+  1. Compare your `sso` values with [Set up native sign-in](/docs/for-docs/self-hosting/prepare-aws#set-up-native-sign-in). Check the keys of the Secret that `sso.existingSecret` names, too. To list the keys without their values, run `kubectl get secret <sso-secret> --namespace "$NAMESPACE" -o json | jq -c '.data | keys'`.
 
   2. For OIDC, check that the runtime can reach your issuer over HTTPS.
 
-  3. Update the sign-in Secret, and wait for Kubernetes to update the mounted files.
+  3. Correct the Secret, or correct the values and upgrade the release. Wait for Kubernetes to update the mounted files.
 
   4. Sign in again from the dashboard hostname.
 </Steps>
 
+When the Secret or one of its keys is missing, the new runtime pod doesn't start, and the earlier pod keeps serving. `kubectl -n "$NAMESPACE" describe pod <runtime-pod>` then shows the missing Secret or key in the pod's events.
+
 ### Cause: The identity provider's response doesn't admit the person
 
-With native sign-in, the browser shows `Sign-in expired or access denied` after the person signs in at your identity provider. The runtime admits a person only when one of their groups maps to a role in `config.json`. It also rejects a response that fails validation, such as an unsigned SAML assertion or a different issuer. A sign-in that isn't finished within five minutes, in the browser that started it, fails too.
+With native sign-in, the browser shows `Sign-in expired or access denied` after the person signs in at your identity provider. The runtime admits a person only when one of their groups maps to a role in `sso.groups`. It also rejects a response that fails validation, such as an unsigned SAML assertion, a different issuer, or an OIDC UserInfo response for another subject. A sign-in that isn't finished within five minutes, in the browser that started it, fails too.
 
 ### Solution: Check the groups and sign in again
 
 <Steps>
-  1. In your identity provider, check that the person belongs to a group that `config.json` maps to a role. Check that the claim or attribute named in `groups_claim` carries their groups.
+  1. In your identity provider, check that the person belongs to a group that `sso.groups` maps to a role. Check that the claim or attribute named in `sso.oidc.groupsClaim` or `sso.saml.groupsClaim` carries their groups. For OIDC, the claim can come from the ID token or the UserInfo response.
 
-  2. Check that `issuer` or `entity_id` in `config.json` matches your identity provider exactly. For SAML, check that the identity provider signs assertions and sends a persistent NameID.
+  2. Check that `sso.oidc.issuer` or `sso.saml.entityId` matches your identity provider exactly. For SAML, check that the identity provider signs assertions and sends a persistent NameID.
 
   3. Start again from the dashboard hostname, in one browser.
 </Steps>
