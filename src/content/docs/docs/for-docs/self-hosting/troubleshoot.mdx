@@ -98,7 +98,7 @@ The chart checks its values before it creates any resource. Helm reports an `exe
 | `set oauthRelay.url to the enrolled Promptless HTTPS origin`                               | An OAuth context source is on and `oauthRelay.url` is empty. Set it to the connection service origin from your enrollment.                                                                                                                           |
 | `oauthRelay.url must be an HTTPS origin without a path`, `invalid oauthRelay.url port`     | `oauthRelay.url` has a path, a trailing slash, another scheme, or an invalid port. Use the origin exactly as Promptless sent it.                                                                                                                     |
 | `use a customer webhook hostname distinct from oauthRelay.url`                             | `webhookBaseUrl` and `oauthRelay.url` have the same hostname. Set `webhookBaseUrl` to your own webhook hostname.                                                                                                                                     |
-| `set oauthRelay.existingSecret to the release enrollment Secret`                           | `oauthRelay.existingSecret` is empty. Set it to the name of the Secret that holds `RUNTIME_OAUTH_RELAY_TOKEN`, `docs-oauth-relay` by default.                                                                                                        |
+| `set oauthRelay.existingSecret to the release enrollment Secret`                           | `oauthRelay.existingSecret` is empty. Set it to the name of the Secret that holds `RUNTIME_OAUTH_RELAY_TOKEN`, `oauth-relay` by default.                                                                                                             |
 | `set webhookBaseUrl to the HTTPS origin for ClickUp deliveries`                            | `context.clickup.enabled` is `true` and `webhookBaseUrl` is empty. Set it to your webhook hostname's origin.                                                                                                                                         |
 | `atlassian.enabled requires browser.enabled and jobs.enabled`                              | `atlassian.enabled` is `true`, and `browser.enabled` or `jobs.enabled` is `false`. Turn both on.                                                                                                                                                     |
 | `set atlassian.cloudId to the registered Atlassian Cloud site UUID`                        | `atlassian.cloudId` is empty or isn't a lowercase UUID. Use the site UUID that Promptless enrolled, in lowercase.                                                                                                                                    |
@@ -117,7 +117,7 @@ The chart checks its values before it creates any resource. Helm reports an `exe
 | `enable browser before enabling Microsoft Teams`                                           | `msteams.enabled` is `true` and `browser.enabled` is `false`. Linking a tenant uses the dashboard, so turn on the browser listener.                                                                                                                  |
 | `set msteams.appId to the bot Entra application UUID`                                      | `msteams.appId` is empty or isn't a UUID. Use the application (client) ID of your bot's Entra application.                                                                                                                                           |
 | `set msteams.tenantId to the customer Entra directory UUID`                                | `msteams.tenantId` is empty or isn't a UUID. Use your Entra directory (tenant) ID.                                                                                                                                                                   |
-| `set msteams.existingSecret`                                                               | `msteams.existingSecret` is empty. Set it to the name of the Secret that holds `RUNTIME_MSTEAMS_BOT_APP_PASSWORD`, `docs-msteams` by default.                                                                                                        |
+| `set msteams.existingSecret`                                                               | `msteams.existingSecret` is empty. Set it to the name of the Secret that holds `RUNTIME_MSTEAMS_BOT_APP_PASSWORD`, `msteams` by default.                                                                                                             |
 
 ### Solution: Correct the value and render again
 
@@ -126,7 +126,7 @@ The chart checks its values before it creates any resource. Helm reports an `exe
 
   2. Correct the value. Keep credentials out of the values file.
 
-  3. Run the same `helm upgrade --install` command again, with `customer-values.yaml` first and `mirror-images.yaml` last.
+  3. Run the same `commands/apply-release` command again, with `IMAGE_VALUES` set to `mirror-images.yaml`.
 </Steps>
 
 For every value and its default, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference#helm-values).
@@ -142,12 +142,12 @@ kubectl -n "$NAMESPACE" logs job/docs-migrate
 
 ### Cause: The migration Secret doesn't name the application role
 
-The log shows `DOCS_APPLICATION_ROLE: set the application database role in the migration Secret`. The Job checks this key before it migrates anything, so the schema is unchanged. After the migration, the Job grants the application role access to the `screenshots_service` and `people_service` schemas. It reads that role from the `DOCS_APPLICATION_ROLE` key of the `docs-migration` Secret.
+The log shows `DOCS_APPLICATION_ROLE: set the application database role in the migration Secret`. The Job checks this key before it migrates anything, so the schema is unchanged. After the migration, the Job grants the application role access to the `screenshots_service` and `people_service` schemas. It reads that role from the `DOCS_APPLICATION_ROLE` key of the `migration` Secret.
 
 ### Solution: Set the application role
 
 <Steps>
-  1. In your secret management system, set `DOCS_APPLICATION_ROLE` in `docs-migration` to the PostgreSQL login name in the `docs-runtime` connection string.
+  1. In your secret management system, set `DOCS_APPLICATION_ROLE` in `migration` to the PostgreSQL login name in the `runtime` connection string.
 
   2. Run the Helm upgrade again.
 </Steps>
@@ -174,14 +174,14 @@ The migrations create extensions, roles, and schemas, including the `pgcrypto` a
 
 ### Cause: The Job can't connect to PostgreSQL over TLS
 
-Both connection strings use `sslmode=verify-full` with the CA bundle that the chart mounts at `/etc/pilot/db/ca.pem` from the `docs-db-ca` ConfigMap. The pod doesn't start without the ConfigMap, and the connection fails when the bundle doesn't match the server certificate.
+Both connection strings use `sslmode=verify-full` with the CA bundle that the chart mounts at `/etc/pilot/db/ca.pem` from the `db-ca` ConfigMap. The pod doesn't start without the ConfigMap, and the connection fails when the bundle doesn't match the server certificate.
 
 ### Solution: Check the CA bundle and the network path
 
 <Steps>
-  1. Confirm that the `docs-db-ca` ConfigMap exists and holds the regional RDS trust bundle under `ca.pem`.
+  1. Confirm that the `db-ca` ConfigMap exists and holds the regional RDS trust bundle under `ca.pem`.
 
-  2. Confirm that the connection string in `docs-migration` uses the database's hostname as it appears in its certificate.
+  2. Confirm that the connection string in `migration` uses the database's hostname as it appears in its certificate.
 
   3. Confirm that pods on the `system` node group can reach the database port.
 
@@ -216,14 +216,14 @@ POST /integrations/github/events returned 401, expected 200
 
 In a passing run, the probe prints `POST /integrations/github/events returned 401` for its modified request. That line is expected. The runtime logs each rejected delivery as `Rejected GitHub webhook with invalid signature`.
 
-When the running runtime has no webhook secret, it returns HTTP 503 for every delivery. If `docs-runtime` lacks the `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` key, the probe stops with `expected the webhook secret on stdin`. If you added the key after the runtime pod started, the probe fails with `returned 503, expected 401`. Add the key from the App registration if it's missing, and restart the runtime.
+When the running runtime has no webhook secret, it returns HTTP 503 for every delivery. If the `runtime` Secret lacks the `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` key, the probe stops with `expected the webhook secret on stdin`. If you added the key after the runtime pod started, the probe fails with `returned 503, expected 401`. Add the key from the App registration if it's missing, and restart the runtime.
 
 ### Solution: Make the secrets match
 
 <Steps>
   1. In your GitHub App settings, check the webhook secret.
 
-  2. In your secret management system, set `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` in `docs-runtime` to the same value.
+  2. In your secret management system, set `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` in `runtime` to the same value.
 
   3. Restart the runtime with `kubectl -n "$NAMESPACE" rollout restart deployment/docs`.
 
@@ -247,7 +247,7 @@ A visit to the callback URL without state also shows this result, which is expec
 ### Solution: Connect GitHub again
 
 <Steps>
-  1. Confirm that `RUNTIME_GITHUB_OAUTH_STATE_SECRET` in `docs-runtime` has the same value as when the connection started, and that the runtime restarted after any change.
+  1. Confirm that `RUNTIME_GITHUB_OAUTH_STATE_SECRET` in `runtime` has the same value as when the connection started, and that the runtime restarted after any change.
 
   2. On the **Integrations** page, select **Connect GitHub**, and finish the GitHub steps in the same browser.
 
@@ -395,12 +395,12 @@ With native sign-in, a person outside your mapped groups can't sign in. See [Sig
 
 ### Cause: The license is expired, missing, or doesn't verify
 
-The runtime checks the license in the `docs-license` Secret on each request. Without an active license, it returns HTTP 403 for edits, publishing, and webhook deliveries. The response carries the message `This Promptless Docs installation is read-only. Contact your administrator to renew its license.` The dashboard shows a banner with the reason, and `GET /self-hosted/license` on your API hostname returns the status:
+The runtime checks the license in the Secret that `licenseSecret` names, `license` by default, on each request. Without an active license, it returns HTTP 403 for edits, publishing, and webhook deliveries. The response carries the message `This Promptless Docs installation is read-only. Contact your administrator to renew its license.` The dashboard shows a banner with the reason, and `GET /self-hosted/license` on your API hostname returns the status:
 
 | Dashboard banner                               | Status    | Condition                                                                                                                                                                                  |
 | ---------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Your license has expired.`                    | `expired` | The license's expiration date has passed.                                                                                                                                                  |
-| `No license is installed.`                     | `missing` | The `docs-license` Secret or its `license.jwt` key is missing.                                                                                                                             |
+| `No license is installed.`                     | `missing` | The Secret that `licenseSecret` names, or its `license.jwt` key, is missing.                                                                                                               |
 | `The installed license could not be verified.` | `invalid` | The license names a dashboard origin other than `dashboardUrl`, or your runtime image doesn't trust the key that signed it. A file that isn't a Promptless license also shows this status. |
 
 ### Solution: Install a valid license
@@ -412,11 +412,13 @@ The runtime checks the license in the `docs-license` Secret on each request. Wit
      curl -sS "$API_ORIGIN/self-hosted/license"
      ```
 
-  2. For `expired` or `missing`, install a current license, as in [Install a renewed license](/docs/for-docs/self-hosting/upgrades#install-a-renewed-license).
+  2. For `missing`, list the Secrets with `kubectl -n "$NAMESPACE" get secrets`. If the license Secret has another name, such as `docs-license` from an earlier chart, set `licenseSecret` to that name in `customer-values.yaml` and upgrade the release. Otherwise, install a current license, as in [Install a renewed license](/docs/for-docs/self-hosting/upgrades#install-a-renewed-license).
 
-  3. For `invalid`, check that `dashboardUrl` in `customer-values.yaml` matches the dashboard origin you gave Promptless. If it matches, ask [Promptless support](/docs/for-docs/start-here/get-support) for a license that your release trusts, and install it as in [Install a renewed license](/docs/for-docs/self-hosting/upgrades#install-a-renewed-license).
+  3. For `expired`, install a current license, as in [Install a renewed license](/docs/for-docs/self-hosting/upgrades#install-a-renewed-license).
 
-  4. In the GitHub App's delivery history, redeliver the deliveries that returned 403.
+  4. For `invalid`, check that `dashboardUrl` in `customer-values.yaml` matches the dashboard origin you gave Promptless. If it matches, ask [Promptless support](/docs/for-docs/start-here/get-support) for a license that your release trusts, and install it as in [Install a renewed license](/docs/for-docs/self-hosting/upgrades#install-a-renewed-license).
+
+  5. In the GitHub App's delivery history, redeliver the deliveries that returned 403.
 </Steps>
 
 ## Symptom: A source PR doesn't produce a suggestion
@@ -546,7 +548,7 @@ The role allows the cross-Region inference profiles you listed and their foundat
 
   4. Confirm that the stack's `Namespace` and `Release` parameters match your namespace and the release `docs`.
 
-  5. Confirm that `RUNTIME_BEDROCK_REGION` in `docs-runtime` is the Region of those profiles.
+  5. Confirm that `RUNTIME_BEDROCK_REGION` in `runtime` is the Region of those profiles.
 
   6. Deploy the role stack again with the corrected parameters, and send a new source event.
 </Steps>

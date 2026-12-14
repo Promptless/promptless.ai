@@ -1,6 +1,6 @@
 ---
 title: Upgrade and recover self-hosted Promptless for Docs
-description: Choose a rolling or maintenance upgrade from the schema heads, rotate Secrets, back up a self-hosted installation, and restore it without publishing twice.
+description: Check and pause automatic updates, upgrade a self-hosted installation by hand, rotate Secrets, back it up, and restore it without publishing twice.
 id: for-docs-self-hosting-upgrades
 slug: docs/for-docs/self-hosting/upgrades
 type: how-to
@@ -20,6 +20,9 @@ keywords:
   - backup
   - restore PostgreSQL
   - S3 Versioning
+  - automatic updates
+  - release supervisor
+  - apply-release
 language: en
 audiences:
   - aud-enterprise-docs-team
@@ -49,30 +52,36 @@ sample-questions:
   - How do I roll back a failed self-hosted upgrade?
   - What do I back up in a self-hosted installation?
   - How do I renew the license of a self-hosted installation?
+  - How do I pause automatic updates in a self-hosted installation?
+  - How do I upgrade a self-hosted installation from 0.7.0 to 0.8.0?
 sidebar:
   label: Upgrade and recover
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-You upgrade self-hosted Promptless for Docs by installing the chart and images from a new release kit over your existing Helm release. Each install and upgrade runs a migration Job that brings the PostgreSQL schema to the heads in the new runtime image. When the target image has the same heads as your database, the runtime rolls over with no downtime. When the heads differ, you pause intake and stop all work before the migration runs. The migration Job only upgrades the schema, so a rollback restores the matching database backup and release together. Between upgrades, you rotate Secrets, renew the license, and back up the installation. After a restore, you reconcile the provider writes made since the backup.
+You upgrade self-hosted Promptless for Docs by installing the chart and images from a new release kit over your existing Helm release. With [automatic updates](/docs/for-docs/self-hosting/deploy#turn-on-automatic-updates), the supervisor in your cluster upgrades for you, and you check its status or pause it here. The rest of this page covers the upgrades and recovery that you run by hand. Each install and upgrade runs a migration Job that brings the PostgreSQL schema to the heads in the new runtime image. When the target image has the same heads as your database, the runtime rolls over with no downtime. When the heads differ, you pause intake and stop all work before the migration runs. The migration Job only upgrades the schema, so a rollback restores the matching database backup and release together. Between upgrades, you rotate Secrets, renew the license, and back up the installation. After a restore, you reconcile the provider writes made since the backup.
 
 ## Before you begin
 
 Do these before each upgrade:
 
-- Download the new release kit, verify its checksum, and copy its images into your Amazon ECR. To download and mirror a release, see [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws). Run the commands from the extracted kit directory.
+- Download the new release kit, verify its checksum, and copy its images into your Amazon ECR. To download and mirror a release, see [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws). With automatic updates, the supervisor fetches each release and copies its images for you. Run the commands in Bash from the extracted kit directory.
+- With automatic updates on, [pause automatic updates](#pause-automatic-updates) before a manual upgrade, rollback, or restore. Run a manual upgrade from the kit of the release you upgrade to. To change only your values, use the kit of the installed release. `helm list --namespace "$NAMESPACE"` shows the installed chart version. A kit of an earlier release rolls the chart and images back.
 - Copy `customer-values.yaml` from your current installation into the new kit directory. The image import in the new kit directory creates its `mirror-images.yaml`. Keep the previous kit directory for a rollback.
 - Set `retainClassicIngress` to a boolean in `customer-values.yaml`. The chart fails to render an upgrade when this value isn't a boolean. Use `false` when your installation started on Application Load Balancers.
 - Run the database grants from [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws) again before each upgrade.
-- Check that the release namespace has the `docs-license` Secret with a current license. Release 0.5.0 and later read it, and an installation without a valid license is read-only after the upgrade. When you upgrade from an earlier release, ask Promptless for the license file, and create the Secret as in [Create the namespace objects](/docs/for-docs/self-hosting/prepare-aws#create-the-namespace-objects).
-- Install `kubectl`, `helm`, `jq`, `yq` v4, crane, `shasum`, the PostgreSQL client tools (`psql`, `pg_dump`, and `pg_restore`), `docker`, `openssl`, Python 3.10 or later, and the AWS CLI on the operator's machine.
+- Check that the release namespace has the license Secret that `licenseSecret` names, `license` by default, and that it holds a current license. Release 0.5.0 and later read the license. An installation without a valid license is read-only after the upgrade. When you upgrade from 0.7.0, first [keep your resource names](#keep-your-resource-names). When you upgrade from a release earlier than 0.5.0, ask Promptless for the license file. Then create the Secret as in [Create the namespace objects](/docs/for-docs/self-hosting/prepare-aws#create-the-namespace-objects).
+- Install `kubectl`, Helm 3, `jq`, `yq` v4, crane, `shasum`, the PostgreSQL client tools (`psql`, `pg_dump`, and `pg_restore`), `docker`, `openssl`, Python 3.10 or later, and the AWS CLI on the operator's machine.
 - Have a libpq service entry with read-only access to the Docs database, and registry credentials that can pull the target runtime image.
 
-Set these shell variables, and keep the release name `docs`, which every command uses.
+Set these shell variables, and keep the release name `docs`, which every command uses. `IMAGE_VALUES` makes `commands/apply-release` use the image pins for your mirrors.
 
 ```bash
+export KUBECONFIG='<kubeconfig-path>'
 export NAMESPACE='<namespace>'
+export RELEASE=docs
+export IMAGE_VALUES=mirror-images.yaml
 export WEBHOOK_ORIGIN='https://hooks.example.com'
 export API_ORIGIN='https://api.example.com'
 export DOCS_DB_READ_SERVICE='<read-only-service>'
@@ -80,6 +89,83 @@ export TARGET_RUNTIME_IMAGE=$(yq -r '.runtimeImage' mirror-images.yaml)
 state="$PWD/upgrade-state"
 mkdir -p "$state"
 ```
+
+## Check automatic updates
+
+With automatic updates on, the supervisor records the result of each five-minute poll in the `supervisor-status` ConfigMap in the `supervisor` namespace. Each poll replaces the recorded status, so watch it while an upgrade runs, and leave the Docs release, Jobs, and pods alone.
+
+<Steps>
+  1. Read the status, the supervisor's Jobs, and the Docs release history:
+
+     ```bash
+     kubectl -n supervisor get configmap supervisor-status -o json | jq .data
+     kubectl -n supervisor get cronjob,jobs
+     helm history "$RELEASE" --namespace "$NAMESPACE"
+     ```
+
+     The status shows the `phase` and `reason`, and the `channel`, `version`, and Helm `revision` that the poll checked.
+
+  2. After an upgrade that reports `UpgradeVerified`, check that the next poll reports `AlreadyInstalled` and that the Helm revision doesn't change. Then check the installation as in [Verify a self-hosted Promptless for Docs installation](/docs/for-docs/self-hosting/verify).
+</Steps>
+
+Find the phase in this table:
+
+| Phase                 | What it means                                                                                                                              | What to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Ready`               | The installation runs the selected release (`AlreadyInstalled`), or the supervisor upgraded it and checked the result (`UpgradeVerified`). | Nothing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `Blocked`             | The supervisor can't apply the selected release yet, for the condition in `reason`. Each poll checks again.                                | For `MirrorFailed`, check the supervisor role's access to the source repositories and your mirrors, and look for a tag conflict. For `PredecessorUnavailable`, check that the signed release for the reported version exists and that the supervisor can read it. For `UpgradePathTooLong`, set `pinnedVersion` to a release within 64 releases, let the supervisor catch up, and remove the pin. For `MissingChartDigest` or `ChartMismatch`, upgrade by hand with `commands/apply-release upgrade` from the kit of the selected release, which records its chart digest. When the reason names the license Secret, [keep your resource names](#keep-your-resource-names) and upgrade to 0.8.0 by hand. When it names `retainClassicIngress`, set it to a boolean and upgrade by hand. |
+| `Upgrading`           | A supervisor Job is applying a release (`ApplyingRelease`).                                                                                | Wait for the Job. If it stopped before it finished, [pause automatic updates](#pause-automatic-updates), and check the Helm history and the workloads.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `MaintenanceRequired` | The migration check couldn't confirm the starting or target schema (`SchemaCheckFailed`). The supervisor holds further upgrades.           | Pause automatic updates, check the database, and upgrade as in [Upgrade when schema heads change](#upgrade-when-schema-heads-change). Then clear the status and resume.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `Failed`              | The upgrade or a check after it failed. Helm may have rolled the release back. The supervisor holds further upgrades.                      | Pause automatic updates. Check the supervisor and migration Jobs, the Helm history, the schema heads, and the workloads, even when Helm rolled back. Recover as in [Recover from a failed upgrade](#recover-from-a-failed-upgrade) or [Recover an interrupted upgrade](#recover-an-interrupted-upgrade). Then clear the status and resume.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+## Pause automatic updates
+
+Pause automatic updates before a manual upgrade, rollback, or restore, and before you change the supervisor's settings. Suspending the supervisor's CronJob stops new polls, but a supervisor Job that already started keeps running, so wait for it to end.
+
+<Steps>
+  1. Suspend the supervisor:
+
+     ```bash
+     kubectl -n supervisor patch cronjob supervisor --type merge -p '{"spec":{"suspend":true}}'
+     ```
+
+  2. Watch `kubectl -n supervisor get jobs,pods` until every supervisor Job and pod has terminated.
+
+  3. Check the supervisor status, the Docs release, and the Docs Jobs, including the migration Job:
+
+     ```bash
+     kubectl -n supervisor get configmap supervisor-status -o yaml
+     helm history "$RELEASE" --namespace "$NAMESPACE"
+     helm status "$RELEASE" --namespace "$NAMESPACE"
+     kubectl -n "$NAMESPACE" get jobs,pods
+     ```
+
+     If the latest revision stays in `pending-upgrade` or `pending-rollback`, [recover the interrupted upgrade](#recover-an-interrupted-upgrade) before you do anything else.
+</Steps>
+
+To change the supervisor's settings, such as `pinnedVersion` or the release public key, update `supervisor-values.yaml` while the supervisor is paused. Then apply it from the kit directory that holds `supervisor-values.yaml` and `release-public.pem`. The command keeps the supervisor suspended:
+
+```bash
+helm upgrade supervisor ./supervisor/chart -n supervisor \
+  -f supervisor-values.yaml --set-file publicKey=release-public.pem \
+  --set-string "targetNamespace=$NAMESPACE,targetRelease=$RELEASE" --set suspend=true
+```
+
+To resume, check that the installation serves the expected version and that its database and traffic are healthy. The next poll can start an upgrade right away, so also check which release the channel or `pinnedVersion` selects.
+
+<Steps>
+  1. If you paused to resolve a `Failed` or `MaintenanceRequired` phase or an interrupted upgrade, clear the recorded status. Skip this step after a routine pause.
+
+     ```bash
+     kubectl -n supervisor patch configmap supervisor-status --type merge -p '{"data":null}'
+     ```
+
+  2. Resume the supervisor:
+
+     ```bash
+     kubectl -n supervisor patch cronjob supervisor --type merge -p '{"spec":{"suspend":false}}'
+     ```
+</Steps>
 
 ## Record the current state
 
@@ -91,6 +177,68 @@ Before you change anything, record the state that a rollback or a reconciliation
   2. Record the recovery point of your most recent database backup.
 
   3. Record one recent GitHub or Slack delivery and the suggestion it produced. Save the delivery ID from the GitHub App's delivery history.
+</Steps>
+
+## Keep your resource names
+
+Release 0.8.0 changes the default names of the Secrets and the ConfigMap that the chart reads. It also removes the release name from its CronJob names. For example, the default runtime Secret changes from `docs-runtime` to `runtime`, and the `docs-schedule-trigger-dispatcher` CronJob becomes `schedule-trigger-dispatcher`. Objects named after the release, such as the `docs` Deployment and the `docs-migrate` Job, keep their names. Two installations in one namespace would use the same CronJob names, so run only one installation in each namespace.
+
+When you upgrade from 0.7.0, name your existing objects in `customer-values.yaml`, or create them under the new names before you upgrade. Automatic updates can manage the installation only after this manual upgrade to 0.8.0, because they need the chart's `licenseSecret` value.
+
+<Steps>
+  1. In a private terminal, compare the installed values with the defaults in the target chart:
+
+     ```bash
+     helm get values docs --namespace "$NAMESPACE" --all
+     helm show values ./promptless-docs-pilot-*.tgz
+     ```
+
+  2. In `customer-values.yaml`, name each Secret and ConfigMap that you keep. Add the keys to the blocks you already have. Also name the `existingSecret` of each other integration you turned on, such as `msteams.existingSecret` or `oauthRelay.existingSecret`.
+
+     ```yaml title="customer-values.yaml"
+     runtimeSecret: docs-runtime
+     migrationSecret: docs-migration
+     licenseSecret: docs-license
+     databaseCaConfigMap: docs-db-ca
+     browser:
+       dashboardSecret: docs-dashboard
+     slack:
+       existingSecret: docs-slack
+     ```
+
+     The commands on these pages use the new default names, so use your own names in them instead, such as `docs-runtime` for `runtime`. To use the new default names, create each object under its new name through your secret management system before you upgrade. For each default name, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference#kubernetes-secrets-and-config-maps).
+
+  3. List the Secrets that the running Deployment mounts as volumes:
+
+     ```bash
+     kubectl -n "$NAMESPACE" get deployment docs -o json | \
+       jq -r '.spec.template.spec.volumes[] | select(.secret) | .secret.secretName'
+     ```
+
+     The list includes the license Secret, `docs-license` in 0.7.0. Check that `licenseSecret` names a Secret that holds a current license, because the runtime is read-only without one.
+
+  4. Record and suspend the active CronJobs with the commands in step 2 of [Pause intake and drain work](#pause-intake-and-drain-work). If you then follow that procedure, skip its step 2, because the CronJobs are already recorded and suspended.
+
+  5. Watch `kubectl -n "$NAMESPACE" get jobs` until the Jobs that the CronJobs started have finished. Kubernetes stops a CronJob from overlapping only its own Jobs. A CronJob under its new name can start while a Job from its old name runs.
+
+  6. List the CronJobs in the namespace, and check that none of them already has a 0.8.0 name, such as `schedule-trigger-dispatcher`:
+
+     ```bash
+     kubectl -n "$NAMESPACE" get cronjobs -o name
+     ```
+
+     For each name, see [Maintenance jobs](/docs/for-docs/self-hosting/configuration-reference#maintenance-jobs).
+
+  7. Upgrade with the procedure that [Choose an upgrade procedure](#choose-an-upgrade-procedure) selects.
+
+  8. From an address in `browser.operatorCidrs`, check the CronJobs and the license:
+
+     ```bash
+     kubectl -n "$NAMESPACE" get cronjobs
+     curl -sS "$API_ORIGIN/self-hosted/license"
+     ```
+
+     The CronJobs have their new names and aren't suspended. Suspend again each schedule that you paused on purpose before the upgrade. The license status is `{"status":"active"}`.
 </Steps>
 
 ## Choose an upgrade procedure
@@ -151,11 +299,10 @@ A schema-changing upgrade stops all work before the migration changes the schema
 Keep external intake blocked until the last step.
 
 <Steps>
-  1. Run the Helm upgrade from the new kit:
+  1. From the new kit, run the upgrade:
 
      ```bash
-     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
-       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     commands/apply-release upgrade "$RELEASE"
      ```
 
   2. Confirm that the migration Job succeeded with `kubectl -n "$NAMESPACE" logs job/docs-migrate`. Then run the comparison from [Choose an upgrade procedure](#choose-an-upgrade-procedure) again and confirm that `diff` prints nothing.
@@ -191,16 +338,15 @@ A signed probe runs during the upgrade. It sends a synthetic GitHub event once p
 
      ```bash
      set -o pipefail
-     kubectl -n "$NAMESPACE" get secret docs-runtime \
+     kubectl -n "$NAMESPACE" get secret runtime \
        -o 'jsonpath={.data.RUNTIME_GITHUB_APP_WEBHOOK_SECRET}' | openssl base64 -d -A | \
        python3 commands/check_webhook.py "$WEBHOOK_ORIGIN" --monitor-seconds 600
      ```
 
-  2. In a second terminal, run the Helm upgrade:
+  2. In a second terminal with the same variables, run the upgrade:
 
      ```bash
-     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
-       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     commands/apply-release upgrade "$RELEASE"
      ```
 
   3. Confirm that the migration Job succeeded with `kubectl -n "$NAMESPACE" logs job/docs-migrate`.
@@ -225,7 +371,7 @@ First signed delivery acknowledged
 
 ## Recover from a failed upgrade
 
-The migration Job only upgrades the schema. A runtime image from an earlier release isn't supported against a schema that a newer release migrated. To roll back, restore the database and the release that match each other. Don't use `helm rollback`, which runs no migration hook and leaves the schema migrated.
+The migration Job only upgrades the schema. A runtime image from an earlier release isn't supported against a schema that a newer release migrated. To roll back, restore the database and the release that match each other. `helm rollback` runs no migration hook and can't undo a schema change. Use it only to [recover an interrupted upgrade](#recover-an-interrupted-upgrade), to a revision whose schema heads match the database.
 
 <Aside type="caution" title="Don't start the old image on the new schema">
   If you restart the previous release before the database is restored, the old runtime runs against a schema it doesn't support. Keep the runtime at zero replicas and intake blocked until the restore is complete.
@@ -238,10 +384,40 @@ The migration Job only upgrades the schema. A runtime image from an earlier rele
 
   3. Compare the database's schema revisions with the heads of the previous release's runtime image. Use the commands in [Choose an upgrade procedure](#choose-an-upgrade-procedure), with `TARGET_RUNTIME_IMAGE` set to the previous image. If `diff` prints nothing, the Job failed before it changed the schema, so skip the restore. Otherwise, restore the database from the backup you took before the upgrade, through your backup system.
 
-  4. From the previous kit's directory, run its Helm upgrade with the values and `mirror-images.yaml` you recorded for that release.
+  4. From the previous kit's directory, upgrade to that release with the values and `mirror-images.yaml` you recorded for it. Run `commands/apply-release upgrade "$RELEASE"`, or for a kit earlier than 0.8.0, which doesn't have it, the `helm upgrade` command in that kit's `INSTALL.md`.
 
   5. Reconcile writes that GitHub or Slack accepted after the backup, as in [Review provider writes after a restore](#review-provider-writes-after-a-restore). That procedure also resumes the CronJobs, the runtime, and intake.
 </Steps>
+
+## Recover an interrupted upgrade
+
+A Helm upgrade or rollback can stop before it finishes, such as when its client or a supervisor Job is interrupted. The latest revision then stays in `pending-upgrade` or `pending-rollback`. Recover the release before another upgrade. Clearing the supervisor status doesn't release a pending revision. Roll back with Helm only when the known-good revision's runtime image has the same schema heads as the database. Otherwise, restore the database and the release together, as in [Recover from a failed upgrade](#recover-from-a-failed-upgrade).
+
+<Steps>
+  1. Keep automatic updates paused. Confirm that the Helm client has stopped, and that every supervisor Job, migration Job, and their pods have terminated. Leave Helm's release Secrets in place.
+
+  2. Run `helm status "$RELEASE" --namespace "$NAMESPACE"` again. If the latest revision is still pending, choose a known-good revision from before the interrupted attempt in `helm history`. Check your backup recovery point, and that both of that revision's images are still available.
+
+  3. Read the known-good revision's runtime image:
+
+     ```bash
+     export GOOD_REVISION=<revision-number>
+     export TARGET_RUNTIME_IMAGE=$(helm get values "$RELEASE" --namespace "$NAMESPACE" \
+       --revision "$GOOD_REVISION" --all -o json | jq -er '.runtimeImage')
+     ```
+
+  4. Compare the schema heads with the commands in [Choose an upgrade procedure](#choose-an-upgrade-procedure). If a command fails, a list is empty, or `diff` prints a difference, stop. Block intake and drain work as in [Pause intake and drain work](#pause-intake-and-drain-work), and restore the database and the release together.
+
+  5. Roll back to the known-good revision:
+
+     ```bash
+     helm rollback "$RELEASE" "$GOOD_REVISION" --namespace "$NAMESPACE" --wait --timeout 20m
+     ```
+
+  6. Run `helm history` and `helm status` for the release. Check that the latest revision is `deployed`, the workloads use the expected images, and the schema heads still match. Then run the signed probe from [Upgrade without downtime when schema heads match](#upgrade-without-downtime-when-schema-heads-match), and check that it reports zero failures.
+</Steps>
+
+The abandoned revision can stay pending in the history. If the recovery fails, keep automatic updates paused. Before you retry an upgrade, compare the schema heads with the target image again.
 
 ## Rotate a runtime secret
 
@@ -250,12 +426,12 @@ Containers read Secrets as environment variables when they start, so restart the
 <Steps>
   1. Update the credential through your secret management system, so the Kubernetes Secret in the release namespace has the new value.
 
-  2. Restart the workload that reads the Secret. For `docs-runtime`, `docs-slack`, or `docs-msteams`, run `kubectl -n "$NAMESPACE" rollout restart deployment/docs`. For `docs-dashboard`, restart `deployment/docs-dashboard`.
+  2. Restart the workload that reads the Secret. For `runtime`, `slack`, or `msteams`, run `kubectl -n "$NAMESPACE" rollout restart deployment/docs`. For `dashboard`, restart `deployment/docs-dashboard`.
 
   3. Run `kubectl -n "$NAMESPACE" rollout status` for the restarted Deployment and wait for it to finish.
 </Steps>
 
-CronJobs and agent Jobs read `docs-runtime` when each pod starts, so they need no restart. The migration Job reads `docs-migration` only when it runs, so a new migration connection string takes effect at the next `helm upgrade`. Two runtime keys need extra care:
+CronJobs and agent Jobs read `runtime` when each pod starts, so they need no restart. The migration Job reads `migration` only when it runs, so a new migration connection string takes effect at the next upgrade. Two runtime keys need extra care:
 
 - `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` must match the webhook secret in your GitHub App settings. Change both together, or GitHub deliveries fail signature verification until they match.
 - A new `RUNTIME_GITHUB_OAUTH_STATE_SECRET` cancels GitHub connections that are in progress. Users who are connecting GitHub start again.
@@ -266,17 +442,17 @@ For which workload reads each Secret, see the [configuration reference](/docs/fo
 
 ## Install a renewed license
 
-Promptless signs each installation's license for its dashboard origin, with an expiration date. When the license expires, or when the `docs-license` Secret is missing or holds a file that doesn't verify, the installation is read-only. Users can still sign in and read existing tasks, suggestions, diffs, and comments, and the dashboard shows why the installation is read-only. The runtime rejects edits, publishing, API calls, and new webhook deliveries, and scheduled triggers and the daily doc collection sync pause. Agent runs that already started can finish. A Git trigger backfill that started before the license expired submits its remaining pull requests, but a new backfill needs an active license.
+Promptless signs each installation's license for its dashboard origin, with an expiration date. When the license expires, or when the license Secret is missing or holds a file that doesn't verify, the installation is read-only. Users can still sign in and read existing tasks, suggestions, diffs, and comments, and the dashboard shows why the installation is read-only. The runtime rejects edits, publishing, API calls, and new webhook deliveries, and scheduled triggers and the daily doc collection sync pause. Agent runs that already started can finish. A Git trigger backfill that started before the license expired submits its remaining pull requests, but a new backfill needs an active license.
 
 Renew the license before it expires. If your dashboard origin changes, ask Promptless for a new license. The runtime reads the license from the mounted Secret, so renewal needs no restart.
 
 <Steps>
   1. Ask [Promptless support](/docs/for-docs/start-here/get-support) for a renewed license file, `license.jwt`.
 
-  2. Replace the license in the `docs-license` Secret:
+  2. Replace the license in the license Secret, `license` by default. If you set `licenseSecret`, use that name:
 
      ```bash
-     kubectl create secret generic docs-license --namespace "$NAMESPACE" \
+     kubectl create secret generic license --namespace "$NAMESPACE" \
        --from-file=license.jwt=<license-file> --dry-run=client -o yaml | \
        kubectl apply --namespace "$NAMESPACE" -f -
      ```
@@ -298,13 +474,13 @@ A restore needs the database, objects, Secrets, and release from the same point 
 
 Back up these parts of the installation:
 
-| What                                              | How to protect it                                                                                                                                                                                                                                          |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostgreSQL database                               | Take encrypted backups with your backup system. Record each recovery point.                                                                                                                                                                                |
-| Assets and attachments buckets                    | The storage template turns on S3 Versioning. Set a lifecycle rule that keeps noncurrent versions for at least your database recovery window.                                                                                                               |
-| Logs bucket                                       | This bucket isn't versioned. Set its retention and access to match your policy for agent logs.                                                                                                                                                             |
-| Kubernetes Secrets and the `docs-db-ca` ConfigMap | Keep the Secret versions that match each database backup in your secret management system. Include the key in `RUNTIME_MODEL_CREDENTIAL_ENCRYPTION_KEY`, which decrypts model credentials stored in the database, and `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. |
-| Release                                           | Keep the kit archive, `customer-values.yaml`, `mirror-images.yaml`, and the mirrored images in Amazon ECR. Record the Helm revision and the bucket names in the runtime Secret.                                                                            |
+| What                                         | How to protect it                                                                                                                                                                                                                                          |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL database                          | Take encrypted backups with your backup system. Record each recovery point.                                                                                                                                                                                |
+| Assets and attachments buckets               | The storage template turns on S3 Versioning. Set a lifecycle rule that keeps noncurrent versions for at least your database recovery window.                                                                                                               |
+| Logs bucket                                  | This bucket isn't versioned. Set its retention and access to match your policy for agent logs.                                                                                                                                                             |
+| Kubernetes Secrets and the `db-ca` ConfigMap | Keep the Secret versions that match each database backup in your secret management system. Include the key in `RUNTIME_MODEL_CREDENTIAL_ENCRYPTION_KEY`, which decrypts model credentials stored in the database, and `RUNTIME_GITHUB_OAUTH_STATE_SECRET`. |
+| Release                                      | Keep the kit archive, `customer-values.yaml`, `mirror-images.yaml`, and the mirrored images in Amazon ECR. Record the Helm revision and the bucket names in the runtime Secret.                                                                            |
 
 After you first turn on versioning for a bucket, wait for the setting to propagate before you depend on it for your users' writes. For each fixture you use in a recovery drill, record the object key and version ID with the backup inventory.
 
