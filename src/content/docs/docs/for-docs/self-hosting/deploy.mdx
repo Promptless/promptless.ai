@@ -23,6 +23,8 @@ keywords:
   - native sign-in
   - Connect GitLab
   - github.enabled
+  - MCP server
+  - mcp.enabled
 language: en
 audiences:
   - aud-enterprise-docs-team
@@ -65,6 +67,7 @@ sample-questions:
   - Can the Knowledge Base repository be on GitHub Enterprise Server?
   - How do I connect GitLab to a self-hosted installation?
   - Can I install self-hosted Promptless without the GitHub.com App?
+  - How do I connect an MCP client, such as Claude Code, to a self-hosted installation?
 sidebar:
   label: Deploy
 ---
@@ -508,6 +511,77 @@ The API needs the dashboard and agent jobs, so [turn on the dashboard](#turn-on-
 </Steps>
 
 Clients use your API hostname, such as `https://api.docs.example.com`, as the base URL. To check a key from a client, see [Check the API](/docs/for-docs/self-hosting/verify#check-the-api).
+
+## Turn on the MCP server
+
+Optional. Turn on the Model Context Protocol (MCP) server so that people can hand docs work to Promptless from an MCP client, such as Claude Code. The client connects to your API hostname, and each person approves the connection once in the installation's dashboard. The installation runs its own OAuth authorization server on the API hostname, so client registrations and tokens stay in your database. When the MCP server is off, the default, the installation serves none of the MCP or OAuth routes, and the webhook hostname never serves them.
+
+The MCP server needs the dashboard and agent jobs, so [turn on the dashboard](#turn-on-the-dashboard) and [agent jobs](#turn-on-agent-jobs) first.
+
+<Steps>
+  1. Check that the chart in your kit has the MCP setting:
+
+     ```bash
+     helm show values ./promptless-docs-pilot-*.tgz | grep -A1 '^mcp:'
+     ```
+
+     The output shows `mcp:` and `enabled: false`. If it shows nothing, ask Promptless for a newer release.
+
+  2. Add the setting to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     mcp:
+       enabled: true
+     ```
+
+  3. Add the public IPv4 address of each machine that runs an MCP client to `browser.operatorCidrs`, each as a `/32`. The client calls the API hostname, and approval opens the dashboard hostname in that machine's browser. Both hostnames use the browser load balancer.
+
+  4. **Optional:** Add `RUNTIME_REDIS_URL` to the `runtime` Secret, with the address of a Redis instance that the runtime can reach. Promptless then asks its clarifying questions through input forms in clients that support them. Without it, the client asks those questions in the conversation.
+
+  5. If the installation runs the update supervisor, pause it, and wait until no supervisor Job or pod is running:
+
+     ```bash
+     kubectl -n supervisor patch cronjob supervisor --type merge -p '{"spec":{"suspend":true}}'
+     kubectl -n supervisor get jobs,pods
+     ```
+
+  6. From the kit of the version that the installation runs, apply the change to the existing release:
+
+     ```bash
+     commands/apply-release upgrade "$RELEASE"
+     ```
+
+     The command reads `KUBECONFIG`, `NAMESPACE`, and `RELEASE`, the Helm release name, from your shell.
+
+  7. If you paused the supervisor, resume it. It keeps your values when it applies later releases.
+
+     ```bash
+     kubectl -n supervisor patch cronjob supervisor --type merge -p '{"spec":{"suspend":false}}'
+     ```
+
+  8. Check that the API hostname publishes the OAuth metadata for the MCP server:
+
+     ```bash
+     curl -sS "$API_ORIGIN/.well-known/oauth-protected-resource/mcp" | jq '{resource, authorization_servers}'
+     ```
+
+     The output shows `$API_ORIGIN/mcp` as `resource`, and your API origin under `authorization_servers`.
+</Steps>
+
+### Connect an MCP client
+
+Users connect a client as [Use Promptless from your coding agent or chat app](/docs/for-docs/automate/mcp) describes, with your API hostname in place of `api.gopromptless.ai`. Each server URL serves its own set of tools, and a connection works only on the URL it was approved for:
+
+| Server URL                                           | Tools                                                                                        |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `https://api.docs.example.com/mcp`                   | Task, suggestion, and screenshot tools, for a client that works in a local copy of your docs |
+| `https://api.docs.example.com/mcp/with-direct-edits` | Task and suggestion tools, plus tools that search, read, and edit documentation files        |
+| `https://api.docs.example.com/mcp/headless`          | Tools for a coding agent that works with nobody watching                                     |
+| `https://api.docs.example.com/mcp/only-screenshots`  | Screenshot tools only                                                                        |
+
+The installation leaves out the account, integration, and Promptless support tools. Approval doesn't create an organization or start docs setup, so each person connects to an organization they already belong to. The approval page can ask them to open the dashboard for the organization first. They sign in to the dashboard once, and then start the client's sign-in again.
+
+To check a connection, ask the client `Which documentation repositories is Promptless connected to?` It lists the doc collections of the organization that the person chose.
 
 ## Connect GitHub Enterprise Server
 
