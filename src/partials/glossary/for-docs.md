@@ -310,7 +310,7 @@ documentation task
 :   A documentation request that you or an AI agent send Promptless directly: from New Task, the API, the MCP server, Zapier, or a direct mention of Promptless in Slack or Microsoft Teams.
 
 term base
-:   The list of approved terms for your docs, each with its definition and the names to avoid.
+:   The list of terms your docs use, each with its definition, the forms allowed, and the forms to avoid.
 
 trigger event
 trigger events
