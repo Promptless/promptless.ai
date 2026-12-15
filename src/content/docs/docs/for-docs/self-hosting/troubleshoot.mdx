@@ -358,7 +358,7 @@ With native sign-in, the browser shows an error from the runtime instead of your
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Check the mounted federation configuration` | The runtime can't read the sign-in policy or a credential file, or a value is invalid, such as a `signing_key` shorter than 32 characters.                                                                         |
 | `Cannot start identity provider sign-in`     | For OIDC, the runtime can't reach the issuer's discovery document, or the document lacks an endpoint or offers neither `client_secret_basic` nor `client_secret_post`. For SAML, an `sso.saml` setting is invalid. |
-| `Identity provider unavailable`              | For OIDC, the runtime can't reach your identity provider to finish the sign-in. Without groups in the ID token, that includes the UserInfo endpoint.                                                               |
+| `Identity provider unavailable`              | For OIDC, the runtime can't reach your identity provider to finish the sign-in. Without groups in the ID token, that includes UserInfo, or Microsoft Graph for Entra groups overage.                               |
 
 ### Solution: Correct the configuration
 
@@ -376,14 +376,14 @@ When the Secret or one of its keys is missing, the new runtime pod doesn't start
 
 ### Cause: The identity provider's response doesn't admit the person
 
-With native sign-in, the browser shows `Sign-in expired or access denied` after the person signs in at your identity provider. The runtime admits a person only when one of their groups maps to a role in `sso.groups`. It also rejects a response that fails validation, such as an unsigned SAML assertion, a different issuer, or an OIDC UserInfo response for another subject. A sign-in that isn't finished within five minutes, in the browser that started it, fails too.
+With native sign-in, the browser shows `Sign-in expired or access denied` after the person signs in at your identity provider. The runtime admits a person only when one of their groups maps to a role in `sso.groups`. It also rejects a response that fails validation, such as a different issuer or an OIDC UserInfo response for another subject. For SAML, the response needs the signature that `sso.saml.signatureRequirement` asks for. With `sso.saml.subjectAttribute`, the attribute must carry exactly one value. With Entra groups overage, a failed Graph lookup denies the sign-in too. A sign-in that isn't finished within five minutes, in the browser that started it, fails too.
 
 ### Solution: Check the groups and sign in again
 
 <Steps>
-  1. In your identity provider, check that the person belongs to a group that `sso.groups` maps to a role. Check that the claim or attribute named in `sso.oidc.groupsClaim` or `sso.saml.groupsClaim` carries their groups. For OIDC, the claim can come from the ID token or the UserInfo response.
+  1. In your identity provider, check that the person belongs to a group that `sso.groups` maps to a role. Check that the claim or attribute named in `sso.oidc.groupsClaim` or `sso.saml.groupsClaim` carries their groups. For OIDC, the claim can come from the ID token or the UserInfo response. With `sso.oidc.membershipSource: entra`, a newly mapped group can need a new sign-in. A person whose last sign-in used the Graph lookup gets it only then.
 
-  2. Check that `sso.oidc.issuer` or `sso.saml.entityId` matches your identity provider exactly. For SAML, check that the identity provider signs assertions and sends a persistent NameID.
+  2. Check that `sso.oidc.issuer` or `sso.saml.entityId` matches your identity provider exactly. For SAML, check that the identity provider signs as `sso.saml.signatureRequirement` says, and sends the NameID format in `sso.saml.nameIdFormat`, which is `persistent` by default.
 
   3. Start again from the dashboard hostname, in one browser.
 </Steps>

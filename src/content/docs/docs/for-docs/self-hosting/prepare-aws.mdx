@@ -149,8 +149,9 @@ Choose these values first:
 <Steps>
   1. Register Promptless with your identity provider. Use your dashboard hostname in place of `docs.example.com`.
 
-     - For OIDC, create a confidential client with the redirect URL `https://docs.example.com/auth/federation/oidc/callback`. Your issuer must publish an OIDC discovery document and asymmetric signing keys. The client authenticates with `client_secret_basic`, or with `client_secret_post` when your issuer offers only that method. Send each user's groups as a list of strings in a claim of the ID token or the UserInfo response.
-     - For SAML, add a service provider with the entity ID `https://docs.example.com/auth/federation/saml/metadata` and the assertion consumer service URL `https://docs.example.com/auth/federation/saml/callback`, with the HTTP-POST binding. Use a persistent NameID, sign assertions, and send each user's groups in an attribute. After you deploy the dashboard, the entity ID URL also serves the service provider metadata.
+     - For OIDC, create a confidential client with the redirect URL `https://docs.example.com/auth/federation/oidc/callback`. Your issuer must publish an OIDC discovery document and asymmetric signing keys. The client authenticates with `client_secret_basic`, or with `client_secret_post` when your issuer offers only that method. Send each user's groups in a claim of the ID token or the UserInfo response, as a list of strings or as one string. For Microsoft Entra ID, see [Use Microsoft Entra ID groups](#use-microsoft-entra-id-groups).
+     - For SAML, add a service provider with the entity ID `https://docs.example.com/auth/federation/saml/metadata` and the assertion consumer service URL `https://docs.example.com/auth/federation/saml/callback`, with the HTTP-POST binding. Send each user's groups in an attribute. By default, Promptless expects a persistent NameID and a signed assertion. For an identity provider that sends another NameID or signs only the whole response, set the `saml` options in the next step. After you deploy the dashboard, the entity ID URL also serves the service provider metadata.
+     - To let people start from your identity provider's app launcher, point the app at `https://docs.example.com/auth/federation/start`. For a SAML launcher that can only post to a URL other than the assertion consumer service, use `https://docs.example.com/auth/federation/saml/launch`. Both start a new sign-in. Promptless discards an assertion that it didn't request, so an identity provider can't open a session on its own.
 
   2. Write the `sso` block for `customer-values.yaml`. Native sign-in needs the browser listener, so you add the block when you [turn on the dashboard](/docs/for-docs/self-hosting/deploy#turn-on-the-dashboard). `existingSecret` names the Secret that holds the sign-in credentials, and the chart builds the sign-in URLs from `dashboardUrl`. For OIDC:
 
@@ -172,7 +173,7 @@ Choose these values first:
          scopes: openid profile email groups
      ```
 
-     Request the scopes that make your identity provider send the groups claim. When the ID token has no groups claim, the runtime reads the claim from your issuer's UserInfo endpoint. It also fills a missing name or email address from there. Promptless uses an email address only when the same token or response carries `email_verified: true`.
+     Request the scopes that make your identity provider send the groups claim. `groupsClaim` names one claim exactly, even when the name has dots or slashes, such as `https://docs.example.com/roles`. For a claim nested in an object, give the path as a list of keys, such as `[resource_access, docs.example, roles]`. A claim that holds one string counts as one group. When the ID token has no groups claim, the runtime reads the claim from your issuer's UserInfo endpoint. It also fills a missing name or email address from there. Promptless uses an email address only when the same token or response carries `email_verified: true`.
 
      For SAML, set `provider: saml`, and replace the `oidc` block with a `saml` block. Give your identity provider's entity ID, sign-in URL, and signing certificate, and the names of its group, email, and display name attributes:
 
@@ -193,6 +194,13 @@ Choose these values first:
 
      Keep any tenant or application parameters in `loginUrl`, such as the `idpid` parameter of a Google Workspace URL. Promptless adds the SAML request, relay state, and signature parameters itself. Map an email attribute only when your directory controls its value.
 
+     Add these `saml` values only when your identity provider needs them:
+
+     - `nameIdFormat`: `emailAddress` or `unspecified`, for an identity provider that can't send a persistent NameID. Use `unspecified` for a NameID without a format. Either one needs `subjectAttribute`.
+     - `subjectAttribute`: the name of a signed attribute with exactly one ID for each person that your directory never changes or reassigns. It can't be the group, email, or display name attribute. Promptless identifies people by this ID, so choose it before anyone signs in. A different attribute later gives each person a new identity.
+     - `signatureRequirement: response`, for an identity provider that signs only the whole response. The default, `assertion`, needs a signed assertion. Either way, the signature must verify with `signingCertificates`.
+     - `allowSingleLabelDomains: true`, for an identity provider on an internal hostname without a domain, such as `https://intranet/sso`. The URLs still need HTTPS.
+
   3. Generate a signing key in a new `$STATE_DIR/federation` directory:
 
      ```bash
@@ -207,6 +215,34 @@ Choose these values first:
 </Steps>
 
 You create the Secret from these files with the [namespace objects](#create-the-namespace-objects), and turn on native sign-in when you deploy the dashboard.
+
+### Use Microsoft Entra ID groups
+
+With Microsoft Entra ID as an OIDC provider, you can map app roles. You can also map groups. For app roles, set `groupsClaim: roles`, and put the role values in `sso.groups`. For groups, set Entra to send group object IDs, and put those IDs in `sso.groups`.
+
+A person in many groups can get a [groups overage claim](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference#groups-overage-claim) in place of the group list, and then can't sign in. To look up their groups in Microsoft Graph instead, turn on the Graph lookup. It works with one directory in the Microsoft public cloud:
+
+<Steps>
+  1. In Entra, grant the application the delegated Microsoft Graph `User.Read` permission.
+
+  2. Allow the runtime HTTPS access to `graph.microsoft.com`.
+
+  3. In the `oidc` block, use your directory's issuer and turn on the lookup. Leave `groupsClaim` unset or set to `groups`:
+
+     ```yaml
+     oidc:
+       issuer: https://login.microsoftonline.com/<directory-id>/v2.0
+       clientId: <application-id>
+       membershipSource: entra
+       scopes: openid profile email https://graph.microsoft.com/User.Read
+     ```
+
+  4. In `sso.groups`, list only group object IDs, in lowercase with hyphens, such as `6ce4495a-3057-404b-a8eb-f85c6862b932`. Helm rejects group names and malformed IDs.
+</Steps>
+
+When a token reports overage, the runtime confirms the token's directory and user with Graph, and then asks only about the group IDs in `sso.groups`. The lookup counts nested group memberships, so turn it on only when a nested membership should grant the role. A failed lookup stops the sign-in. When you map another group ID, a person whose last sign-in used the lookup gets it at their next sign-in. A removed group stops granting its role once the runtime reads the updated values.
+
+For SAML with Entra, use app roles, or limit the groups that Entra sends to those assigned to the application. The Graph lookup works only with OIDC.
 
 The chart puts the `sso` values in a ConfigMap, and only the runtime container mounts the credentials. Anyone who can change that ConfigMap controls which identity provider and groups get access. Allow only your release administrators to write ConfigMaps in the namespace.
 
