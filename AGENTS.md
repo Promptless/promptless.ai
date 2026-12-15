@@ -341,7 +341,15 @@ There's no list of known failures: fix the page, or change the rule
   level and an ARIA role without its required children. To check a change
   before merge, run `npm run build`, then `npm run preview` in one terminal
   and `npm run lint:a11y` in another. Each finding names the page, the axe
-  rule, and the element. `/meet` and
+  rule, and the element. manni uses installed Chrome when there is one, as
+  on CI and most laptops, and Playwright's own Chromium otherwise. The
+  `playwright-core` pin in `package.json` matches the Chromium build in the
+  Promptless agent image (`/opt/ms-playwright`), and the `overrides` entry
+  makes manni use the same copy, so the check runs in a Promptless session
+  with no browser install. The override also hides manni's own
+  `playwright-core` range from npm: when you upgrade manni, or the image's
+  Chromium revision changes, check that range and move the pin to the
+  release with the image's revision. `/meet` and
   `/docs/for-docs/start-here/how-promptless-works` are excluded because their
   findings are inside third-party embeds. See
   [ADR 0008](adrs/0008-adopt-manni-a11y.md).
