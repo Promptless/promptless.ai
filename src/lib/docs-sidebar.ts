@@ -268,6 +268,7 @@ const forDocsSelfHost = group('Self-host Promptless for Docs', [
   ]),
   group('Operate', [
     { slug: 'docs/for-docs/self-hosting/upgrades' },
+    { slug: 'docs/for-docs/self-hosting/monitor' },
     { slug: 'docs/for-docs/self-hosting/troubleshoot' },
     { slug: 'docs/for-docs/self-hosting/configuration-reference' },
   ]),
