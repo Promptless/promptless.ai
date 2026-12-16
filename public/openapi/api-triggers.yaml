@@ -235,12 +235,14 @@ paths:
     patch:
       tags:
       - Term base
-      summary: Revise a proposed term
-      description: 'Set fields on one entry that is still proposed. A field you leave out is unchanged.
-        A list you send replaces the entry''s whole list, so send the items to keep: an empty list removes
-        every item. `null` clears a text, the owner, or the rank. Use this to remove a label, a broader
-        or related term, or a source, which a proposal cannot do. An approved entry answers 409: a person
-        changes approved entries on the Promptless dashboard.'
+      summary: Revise a term
+      description: 'Set fields on one entry. A field you leave out is unchanged. A list you send replaces
+        the entry''s whole list, so send the items to keep: an empty list removes every item. `null` clears
+        a text, the owner, or the rank. Use this to remove a label, a broader or related term, or a source,
+        which a proposal cannot do. Any key revises a proposed entry. Only a personal key whose owner
+        is an admin of the organization revises an approved entry, as that person can on the Promptless
+        dashboard, and such a revision requests a style scan. Any other key gets 409 for an approved entry.
+        A revision never approves or unapproves an entry.'
       operationId: reviseTerm
       parameters:
       - name: term_id
@@ -275,9 +277,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiTriggerErrorResponse'
         '409':
-          description: The entry is approved (`term_approved`), another write holds the term base (`term_base_busy`),
-            or a label or reference the revision sets is taken or broken (`label_in_use`, `term_has_open_question`,
-            `invalid_reference`, `term_rule_has_no_effect`).
+          description: The entry is approved and the key is not a personal key of an organization admin
+            (`term_approved`), another write holds the term base (`term_base_busy`), or a label or reference
+            the revision sets is taken or broken (`label_in_use`, `term_has_open_question`, `invalid_reference`,
+            `term_rule_has_no_effect`).
           content:
             application/json:
               schema:
@@ -445,10 +448,11 @@ paths:
         matches no entry adds one as proposed. One that matches a proposed entry changes its label and
         texts and adds the labels, broader and related terms, and sources the entry lacks. It removes
         nothing: to remove one of those or clear a text, revise the entry with `PATCH /v1/terms/{term_id}`.
-        A proposal that matches an approved entry is skipped: a person approves and changes approved entries
-        on the Promptless dashboard. Each proposal gets a row, in body order, and the other proposals
-        still write when one is skipped. Set `dry_run=true` to see the rows without writing. The body
-        may be up to 5 MB.'
+        A proposal that matches an approved entry is skipped: a person approves entries on the Promptless
+        dashboard, and an organization admin changes an approved one there or with `PATCH /v1/terms/{term_id}`
+        and a personal key. Each proposal gets a row, in body order, and the other proposals still write
+        when one is skipped. Set `dry_run=true` to see the rows without writing. The body may be up to
+        5 MB.'
       operationId: proposeTerms
       parameters:
       - name: dry_run
@@ -637,9 +641,10 @@ paths:
       summary: Undo a proposal write or a revision
       description: Reverse a write that `POST /v1/term-proposals` or `PATCH /v1/terms/{term_id}` made
         with the same key, or with a key of the same person. An entry the write added is deleted, and
-        an entry it revised gets back its earlier fields. Only entries that are still proposed and that
-        no later write changed are reversed. Each other entry is kept and says why. When another entry
-        now holds a label that a revised entry would take back, or a reference it would restore is broken,
+        an entry it revised gets back its earlier fields. Only entries that no later write changed are
+        reversed, and an approved entry only with a personal key whose owner is an admin of the organization,
+        which also requests a style scan. Each other entry is kept and says why. When another entry now
+        holds a label that a revised entry would take back, or a reference it would restore is broken,
         the undo changes nothing and answers 409.
       operationId: undoTermWrite
       parameters:
@@ -2635,7 +2640,7 @@ components:
       type: object
       title: TermRevision
       description: |-
-        The fields to set on one proposed entry. A field left out is unchanged.
+        The fields to set on one entry. A field left out is unchanged.
 
         A list replaces the entry's whole list, so an empty list removes every item, and ``null``
         clears a text, the owner, or the rank.
