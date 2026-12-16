@@ -86,7 +86,7 @@ The chart checks its values before it creates any resource. Helm reports an `exe
 | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `runtimeImage must be a registry image pinned by sha256 digest`                            | `runtimeImage` needs a digest, such as `<account-id>.dkr.ecr.<region>.amazonaws.com/<repository>@sha256:<digest>`. Pass `mirror-images.yaml` as the last values file.                                                                                |
 | `pin browser.dashboardImage by sha256 digest`                                              | `browser.dashboardImage` isn't pinned by digest. Use the dashboard image reference from `mirror-images.yaml`.                                                                                                                                        |
-| `set browser.operatorCidrs to the approved operator IPv4 /32 addresses`                    | `browser.enabled` is `true` and `browser.operatorCidrs` is empty. Add the addresses that may reach the dashboard.                                                                                                                                    |
+| `set browser.operatorCidrs to the approved operator IPv4 /32 addresses`                    | `browser.enabled` is `true`, `browser.operatorCidrs` is empty, and your release still requires the list. Add the addresses that may reach the dashboard, or use a release that accepts an empty list.                                                |
 | `browser.operatorCidrs requires individual IPv4 /32 addresses`                             | An entry is a range or an IPv6 address. List each address as a `/32`, such as `192.0.2.10/32`.                                                                                                                                                       |
 | `enable browser before enabling Slack`                                                     | `slack.enabled` is `true` and `browser.enabled` is `false`. Slack installation uses the dashboard, so turn on the browser listener.                                                                                                                  |
 | `enable browser and jobs before enabling GitHub Enterprise Server`                         | `githubEnterprise.enabled` is `true`, and `browser.enabled` or `jobs.enabled` is `false`. Turn both on.                                                                                                                                              |
@@ -306,16 +306,16 @@ The helper prints one of these reasons:
 
 ## Symptom: The dashboard or API hostname doesn't respond
 
-### Cause: The browser's address isn't allowed, or DNS points elsewhere
+### Cause: DNS points elsewhere, or an IP allowlist excludes the browser
 
-The browser load balancer accepts HTTPS only from the addresses in `browser.operatorCidrs`. Both the dashboard and API hostnames must resolve to the `docs-browser` load balancer. The webhook hostname uses the separate `docs-webhook` load balancer.
+Both the dashboard and API hostnames must resolve to the `docs-browser` load balancer. The webhook hostname uses the separate `docs-webhook` load balancer. If you set `browser.operatorCidrs`, the browser load balancer accepts HTTPS only from those addresses.
 
 ### Solution: Check the allowlist and DNS
 
 <Steps>
-  1. Find your public IPv4 address and confirm that `browser.operatorCidrs` lists it as a `/32`.
+  1. If you set `browser.operatorCidrs`, find your public IPv4 address and confirm that the list includes it as a `/32`.
 
-  2. Confirm that the browser load balancer's security group allows HTTPS from that address.
+  2. Confirm that the browser load balancer's security group allows HTTPS from your address, or from any address when the list is empty.
 
   3. Read the `docs-browser` load balancer hostname with `kubectl -n "$NAMESPACE" get ingress docs-browser`.
 
@@ -406,7 +406,7 @@ The runtime checks the license in the `docs-license` Secret on each request. Wit
 ### Solution: Install a valid license
 
 <Steps>
-  1. Check the status from an address in `browser.operatorCidrs`:
+  1. Check the status:
 
      ```bash
      curl -sS "$API_ORIGIN/self-hosted/license"
