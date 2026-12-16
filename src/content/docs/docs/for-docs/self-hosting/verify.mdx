@@ -69,7 +69,7 @@ The kit's `check_webhook.py` probe tests the webhook hostname from outside the c
      ```bash
      kubectl get secret docs-runtime --namespace "$NAMESPACE" \
        -o 'jsonpath={.data.RUNTIME_GITHUB_APP_WEBHOOK_SECRET}' | openssl base64 -d -A | \
-       python3 tools/self-hosted-docs/check_webhook.py "$WEBHOOK_ORIGIN"
+       python3 commands/check_webhook.py "$WEBHOOK_ORIGIN"
      ```
 
   2. Compare the output with the passing result:
@@ -119,6 +119,47 @@ For more on comments and mentions, see [Review and edit docs PRs and MRs](/docs/
   ```
 
   The list shows objects written during the agent run.
+
+## Check the API
+
+If you [turned on the API](/docs/for-docs/self-hosting/deploy#turn-on-the-api), check that a client can use a key, and that a revoked key stops working. Run these commands from a machine whose address is in `browser.operatorCidrs`, with `API_ORIGIN` set to your API origin. Create a key for the check in the dashboard under **Settings** > **API Access**.
+
+<Steps>
+  1. Read the key into a shell variable without showing it:
+
+     ```bash
+     read -rs PROMPTLESS_API_KEY
+     ```
+
+  2. Read the account that the key belongs to:
+
+     ```bash
+     curl -sS "$API_ORIGIN/v1/account" -H "Authorization: Bearer $PROMPTLESS_API_KEY"
+     ```
+
+     The response names your organization.
+
+  3. Submit a test task with an idempotency key. Run the command twice:
+
+     ```bash
+     curl -sS -X POST "$API_ORIGIN/v1/triggers" \
+       -H "Authorization: Bearer $PROMPTLESS_API_KEY" -H "Content-Type: application/json" \
+       -H "Idempotency-Key: install-check-1" \
+       -d '{"instructions": "Check the installation. Make no docs changes."}'
+     ```
+
+     Both responses show the same `trigger_event_id`, and the second shows `"deduplicated": true`.
+
+  4. Read the task's status with that ID:
+
+     ```bash
+     curl -sS "$API_ORIGIN/v1/triggers/<trigger-event-id>" -H "Authorization: Bearer $PROMPTLESS_API_KEY"
+     ```
+
+  5. In the dashboard, select **Revoke** on the key's row and confirm.
+
+  6. Read the account again with the revoked key. The API returns `401`.
+</Steps>
 
 ## Troubleshoot a missing suggestion
 

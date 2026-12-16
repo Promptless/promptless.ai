@@ -17,7 +17,6 @@ docs/
 +-- README.md           # Meta-docs: how to maintain the docs/ folder
 +-- analytics.md        # PostHog setup, event catalog, tracking gaps and recommendations
 +-- events.md           # Marketing event glossary: canonical reference for every PostHog event
-+-- content_strategy/   # Audience/persona/CUJ/IA strategy (see "Docs & Audience Strategy" below)
 +-- starport-migration/ # Plan + ADRs for the completed migration onto the Starport Starlight template
 ```
 
@@ -379,16 +378,21 @@ Each `.mmd` file supports optional rendering directives in comments at the top:
 
 ## Docs & Audience Strategy
 
-Audience, persona, journey (CUJ), and proposed Docs-tab IA definitions live in
-`docs/content_strategy/` (internal; not built into the site). Read the relevant file on demand —
-do not inline. Derived from customer/prospect call evidence.
+The docs' reader model and IA notes live in the Promptless organization's
+Agent Knowledge Base, not in this repository:
 
-- `docs/content_strategy/README.md` — index + how the IDs link (start here)
-- `docs/content_strategy/audiences/` — 6 target segments (`aud-*`), incl. a cross-cutting brownfield segment
-- `docs/content_strategy/personas/` — 1 minimal persona per audience (`persona-*`)
-- `docs/content_strategy/journeys/` — 16 critical user journeys (`cuj-*`), steps → `/docs/for-docs/...`
-- `docs/content_strategy/information_architecture/` — CUJ-driven Docs-tab IA + gap analysis
+- `content-strategy/`: the docs' goals, audiences, personas and critical user
+  journeys, one file each in `goals/`, `audiences/`, `personas/` and
+  `journeys/`. The `personas` and `journeys` ids in `docs.metadata.yaml` are
+  these files' ids.
+- `collection_analyses/promptless_promptless_ai_63eb882f/information-architecture.md`:
+  how these docs are organized since the December 2026 docs rebase, and where
+  new content belongs.
 
-When planning docs IA, page types, or content priorities, consult `proposed-ia.md` and
-`ia-gap-analysis.md`, and make Promptless for Docs content changes under
-`src/content/docs/docs/for-docs/`.
+Promptless agents have the Knowledge Base checked out (`$KB_REPO` in a
+Promptless session). Without it, a member of Promptless's organization can
+read or clone it in the [Promptless dashboard](https://app.gopromptless.ai):
+**Settings** > **Knowledge Base**. Read the files a task needs; don't copy them
+here. Read the IA notes before planning IA, page types or content priorities.
+The IA changes only by team decision, so treat a request to change it as a
+proposal to discuss, not a plan.
