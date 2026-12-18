@@ -68,13 +68,13 @@ Self-hosted Promptless for Docs runs on Amazon EKS in your AWS account. Before t
 
 Promptless builds your dashboard image for your API hostname and sign-in method. Choose these before you request a release:
 
-| Name                  | Why Promptless needs it                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Dashboard hostname    | Registered in your GitHub App, and set as `dashboardUrl` when you deploy. It isn't built into the dashboard image.             |
-| API hostname          | Built into the dashboard image                                                                                                 |
-| Sign-in method        | Built into the dashboard image. For Clerk, send the Clerk publishable key. For native sign-in, ask for a native sign-in build. |
-| AWS account ID        | Identifies the account that downloads the release                                                                              |
-| Importer IAM role ARN | The only role that can assume the download role Promptless creates                                                             |
+| Name                  | Why Promptless needs it                                                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dashboard hostname    | Registered in your GitHub App, and set as `dashboardUrl` when you deploy. It isn't built into the dashboard image.                                    |
+| API hostname          | Built into the dashboard image                                                                                                                        |
+| Sign-in method        | Built into the dashboard image. For Clerk, send the Clerk publishable key. For native sign-in, ask for a native sign-in build.                        |
+| AWS account ID        | Identifies the account that downloads the release                                                                                                     |
+| Importer IAM role ARN | A role that can assume the download role Promptless creates. For automatic updates, Promptless also trusts a supervisor role, which you create later. |
 
 A change to the API hostname, the Clerk application, or the sign-in method needs a new dashboard build from Promptless. With native sign-in, you change identity provider settings in a Kubernetes Secret, without a new build. You also choose a webhook hostname, a namespace, and an S3 bucket prefix, which stay inside your account.
 
@@ -95,14 +95,15 @@ Throughput figures for the reference cluster, such as docs PRs per node, aren't 
 
 The chart and the runtime request these resources for each workload:
 
-| Workload                                      | CPU request | Memory request | Limits          |
-| --------------------------------------------- | ----------- | -------------- | --------------- |
-| Runtime container, in the `docs` Deployment   | 200m        | 512 MiB        | None            |
-| Dashboard container                           | 100m        | 256 MiB        | None            |
-| Each maintenance CronJob pod                  | 350m        | 256 MiB        | 500m CPU        |
-| Agent Job supervisor container                | 100m        | 1 GiB          | 1 CPU and 2 GiB |
-| Agent Job executor sidecar                    | 150m        | 1 GiB          | 1 CPU and 6 GiB |
-| Other Jobs, such as Git trigger backfill Jobs | 250m        | 2 GiB          | 1 CPU and 8 GiB |
+| Workload                                       | CPU request | Memory request | Limits          |
+| ---------------------------------------------- | ----------- | -------------- | --------------- |
+| Runtime container, in the `docs` Deployment    | 200m        | 512 MiB        | None            |
+| Dashboard container                            | 100m        | 256 MiB        | None            |
+| Each maintenance CronJob pod                   | 350m        | 256 MiB        | 500m CPU        |
+| Agent Job supervisor container                 | 100m        | 1 GiB          | 1 CPU and 2 GiB |
+| Agent Job executor sidecar                     | 150m        | 1 GiB          | 1 CPU and 6 GiB |
+| Other Jobs, such as Git trigger backfill Jobs  | 250m        | 2 GiB          | 1 CPU and 8 GiB |
+| Release supervisor pod, with automatic updates | 50m         | 128 MiB        | None            |
 
 An agent Job stops after 6 hours. Agent Jobs keep working copies of repositories on the runner node's disk while they run.
 
@@ -114,7 +115,8 @@ The platform engineer runs the installation from a machine with these tools:
 - crane and yq v4, to copy and retarget the release images
 - The PostgreSQL client tools: `psql`, plus `pg_dump` and `pg_restore` for recovery drills
 - jq, curl, `shasum`, OpenSSL, and Python 3.10 or later
-- Docker, to read the schema heads of a new runtime image before an upgrade
+- Docker, to read the schema heads of a new runtime image before an upgrade, and with Buildx, to build the supervisor image for automatic updates
+- Bash, for the kit's `commands/apply-release` command
 
 ## See also
 
