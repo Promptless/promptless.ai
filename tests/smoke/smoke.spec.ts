@@ -693,7 +693,7 @@ test('website routes are canonicalized to /, /meet, and /pricing', async () => {
 
   const meet = await fetch(`${preview.baseUrl}/meet`);
   assert.equal(meet.status, 200);
-  assert.match(await meet.text(), /cal-inline-demo-booking/);
+  assert.match(await meet.text(), /<div[^>]*\sdata-discovery\b/);
 
   const pricing = await fetch(`${preview.baseUrl}/pricing`);
   assert.equal(pricing.status, 200);
@@ -811,11 +811,15 @@ test('homepage product switcher renders accessible default state and product reg
   assert.match(homeHtml, /data-track-location="homepage_ask_ai"/);
 });
 
-test('meet page renders the booking embed', async () => {
+test('meet page renders the Discovery calendar and a direct scheduling fallback', async () => {
   const meetResponse = await fetch(`${preview.baseUrl}/meet`);
   assert.equal(meetResponse.status, 200);
   const meetHtml = await meetResponse.text();
-  assert.match(meetHtml, /cal-inline-demo-booking/);
+  assert.match(meetHtml, /id="discovery-calendar"/);
+  assert.match(
+    meetHtml,
+    /<a(?=[^>]*href="https:\/\/savvycal\.com\/promptless\/discovery")(?=[^>]*\sdata-scheduling-fallback\b)[^>]*>/
+  );
 });
 
 test('pricing renders accessible default state and plan structure', async () => {
