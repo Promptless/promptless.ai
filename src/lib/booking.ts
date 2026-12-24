@@ -69,7 +69,15 @@ export async function mountDiscovery() {
     });
     return;
   }
-  api('inline', { link: discoveryLink, selector: '#discovery-calendar', email: stored('pl_demo_email'), metadata });
+  api('inline', {
+    link: discoveryLink,
+    selector: '#discovery-calendar',
+    theme: 'dark',
+    hideAvatar: true,
+    view: 'month',
+    email: stored('pl_demo_email'),
+    metadata,
+  });
   const fallback = root.querySelector<HTMLElement>('[data-scheduling-fallback]');
   if (fallback && root.querySelector('iframe')) fallback.hidden = true;
 }
