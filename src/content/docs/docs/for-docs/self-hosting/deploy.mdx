@@ -509,6 +509,72 @@ The API needs the dashboard and agent jobs, so [turn on the dashboard](#turn-on-
 
 Clients use your API hostname, such as `https://api.docs.example.com`, as the base URL. To check a key from a client, see [Check the API](/docs/for-docs/self-hosting/verify#check-the-api).
 
+## Turn on email notifications
+
+Optional. With email on, Promptless sends email from your own Resend account and sending domain. Workspace administrators get an email when someone connects GitHub. People also get an email when someone mentions them in a suggestion comment or assigns them a suggestion. Promptless can also email escalations, including notices from the daily integration check, to the addresses you list in `promptless.yaml`. With email off, Promptless sends no email, and the dashboard still shows each integration's health.
+
+Email needs the dashboard and agent jobs, so [turn on the dashboard](#turn-on-the-dashboard) and [agent jobs](#turn-on-agent-jobs) first. You also need a Resend domain that you verified, and outbound HTTPS from the cluster to `api.resend.com`. With Clerk sign-in, the email jobs also call the Clerk API.
+
+<Steps>
+  1. In Resend, create an API key that can send from your verified domain.
+
+  2. Write the key to a file named `RUNTIME_RESEND_API_KEY`, in a private directory such as `"$STATE_DIR/secrets/email"`.
+
+  3. In the same directory, write the sender address to a file named `RUNTIME_ESCALATION_EMAIL_FROM`. Use an address on your verified domain, such as `Promptless <docs@notify.example.com>`.
+
+  4. Create the `email` Secret from the directory, or deliver both keys through your secret manager:
+
+     ```bash
+     kubectl create secret generic email --namespace "$NAMESPACE" --from-file="$STATE_DIR/secrets/email"
+     rm -r "$STATE_DIR/secrets/email"
+     ```
+
+  5. Add the setting to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     email:
+       enabled: true
+     ```
+
+     If your Secret has another name, also set `email.existingSecret`.
+
+  6. From the kit directory, upgrade the release. If the supervisor updates the release automatically, suspend it first, and resume it after the upgrade.
+
+     ```bash
+     commands/apply-release upgrade "$RELEASE"
+     ```
+
+     If the runtime pod stays in `ContainerCreating`, the `email` Secret or one of its keys is missing.
+
+  7. List the CronJobs:
+
+     ```bash
+     kubectl get cronjobs --namespace "$NAMESPACE"
+     ```
+
+     The list includes `comment-mention-delivery` and `suggestion-assignment-delivery`.
+</Steps>
+
+When you turn email on, the delivery jobs also send the mention and assignment emails from the time email was off. They skip an assignment when its suggestion has closed.
+
+### Check email delivery
+
+<Steps>
+  1. In the dashboard, mention a second workspace member in a comment on a suggestion.
+
+  2. Assign the same person an open suggestion.
+
+  3. Within a few minutes, check that the person received both emails from your sender address, and that the links open your dashboard.
+
+  4. In Resend, check the delivery record of each email.
+</Steps>
+
+### Send escalations by email
+
+- List the addresses under `escalation.email` in `promptless.yaml`. Promptless emails escalations only to the addresses you list. See [Route escalations to their own channel](/docs/for-docs/review/notifications#route-escalations-to-their-own-channel).
+
+To stop sending email, set `email.enabled: false` and upgrade the release. Mentions and assignments then wait until you turn email on again. After you rotate the Resend key in the `email` Secret, restart the runtime with `kubectl rollout restart deployment/"$RELEASE" --namespace "$NAMESPACE"`.
+
 ## Connect GitHub Enterprise Server
 
 Optional. Connect GitHub Enterprise Server to use repositories on your own server as sources, doc collections, or the Knowledge Base. It adds a private App on your server. Unless you [install without GitHub.com](#install-without-githubcom), the installation also keeps the GitHub.com App. GitHub Enterprise Server needs the dashboard and agent jobs, so [turn on the dashboard](#turn-on-the-dashboard) and [agent jobs](#turn-on-agent-jobs) first.
