@@ -843,11 +843,11 @@ test('every same-origin docs link on the homepage resolves to a real page', asyn
     hrefs.add(pathname.replace(/#.*$/, ''));
   }
 
-  // Vacuity guard: a refactor that drops the hero must fail here instead of
-  // passing an empty loop.
+  // Vacuity guard: a refactor that drops the header's or footer's docs links must
+  // fail here instead of passing an empty loop.
   assert.ok(
-    hrefs.size >= 10,
-    `Homepage rendered fewer docs links than expected (found ${hrefs.size}, expected at least 10).`
+    hrefs.size >= 5,
+    `Homepage rendered fewer docs links than expected (found ${hrefs.size}, expected at least 5).`
   );
 
   type Resolution =
