@@ -1,0 +1,120 @@
+---
+// The pages on the belt, between `from` and `to`. Every fifth place belongs to a page that
+// is the team's call. It rides to the lift at `pick`, leaves its place empty while it is
+// upstairs, and comes back sealed. The places move as one group, outside the parts that
+// swap with the kind of content, so a swap never puts them out of step with the lift.
+import { SURFACES } from './surfaces';
+import CallPage from './CallPage.astro';
+import Sheet from './Sheet.astro';
+
+interface Props {
+  id: string;
+  /** Left edge of a page when it is at the lift. */
+  pick: number;
+  y: number;
+  from: number;
+  to: number;
+}
+
+const { id, pick, y, from, to } = Astro.props;
+const STEP = 46;
+// Where the places start, so that one of them is at the lift each time it comes down.
+const start = pick - 160;
+const places: number[] = [];
+for (let i = Math.floor((from - 5 * STEP - start) / STEP); start + i * STEP < to; i += 1) {
+  if (i % 5 !== 0) places.push(start + i * STEP);
+}
+---
+
+<clipPath id={id}><rect x={from} y={y - 6} width={to - from} height="54"></rect></clipPath>
+<g clip-path={`url(#${id})`}>
+  <g class="pl-belt-places">
+    {SURFACES.map(({ id: kind, page }) => (
+      <g data-for={kind} class="pl-factory-fade">
+        {places.map((x) => <Sheet x={x} y={y} kind={kind} {...page} />)}
+      </g>
+    ))}
+  </g>
+  {(['pricing', 'new'] as const).map((call) => (
+    <>
+      <g class={`pl-belt-arriving is-${call}`}><CallPage x={pick} y={y} call={call} /></g>
+      <g class={`pl-belt-leaving is-${call}`}><CallPage x={pick} y={y} call={call} sealed /></g>
+    </>
+  ))}
+</g>
+
+<style>
+  .pl-belt-arriving.is-pricing {
+    transform: translateX(-390px);
+  }
+
+  .pl-belt-arriving.is-new {
+    transform: translateX(-160px);
+  }
+
+  .pl-belt-leaving {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .pl-belt-places {
+      animation: pl-belt-places var(--line-loop) linear infinite;
+    }
+
+    .pl-belt-arriving {
+      animation: pl-belt-arriving calc(var(--line-loop) * 2) linear infinite;
+    }
+
+    .pl-belt-leaving {
+      animation: pl-belt-leaving calc(var(--line-loop) * 2) linear infinite;
+    }
+
+    .is-pricing {
+      animation-delay: var(--line-start);
+    }
+
+    .is-new {
+      animation-delay: calc(var(--line-start) - var(--line-loop));
+    }
+  }
+
+  @keyframes pl-belt-places {
+    to {
+      transform: translateX(230px);
+    }
+  }
+
+  @keyframes pl-belt-arriving {
+    from {
+      transform: translateX(-460px);
+    }
+
+    to {
+      transform: none;
+    }
+  }
+
+  @keyframes pl-belt-leaving {
+    0%,
+    39.9% {
+      opacity: 0;
+      transform: none;
+    }
+
+    40% {
+      opacity: 1;
+      transform: none;
+    }
+
+    51.5% {
+      opacity: 1;
+      transform: translateX(53px);
+    }
+
+    51.6%,
+    100% {
+      opacity: 0;
+      transform: translateX(53px);
+    }
+  }
+</style>
