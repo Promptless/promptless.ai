@@ -27,6 +27,9 @@ export const COLOR = {
   blue: '#506AEA',
   deepBlue: '#3E55D0',
   navy: '#141C54',
+  /** The ground under the factory, and the shadowed legs of its pipes. */
+  night: '#0C1136',
+  shade: '#2A3789',
   pale: '#E7EFFF',
   lavender: '#AFC0FF',
   coral: '#FF7D5C',
