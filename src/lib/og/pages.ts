@@ -57,8 +57,15 @@ function routePathToSlug(routePath: string): string {
 const STANDALONE_PAGES: Array<{ routePath: string; title: string; description?: string }> = [
   {
     routePath: '/',
-    title: 'Promptless improves your docs and AI workforce automatically.',
-    description: 'It eliminates drift in the docs and instructions your teams and their agents rely on.',
+    title: 'Direct a Docs Factory',
+    description:
+      'A Docs Factory keeps your customer-facing docs, team wiki or agent instructions current as your product changes. Your team directs it.',
+  },
+  {
+    routePath: '/solutions/agent-instructions',
+    title: 'Promptless for Agent Instructions',
+    description:
+      'Promptless improves your team’s Skills, Subagents, Hooks, and AGENTS.md with every session trace across your agent fleet.',
   },
   {
     routePath: '/pricing',

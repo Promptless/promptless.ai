@@ -713,71 +713,44 @@ test('website routes are canonicalized to /, /meet, and /pricing', async () => {
   }
 });
 
-test('homepage product switcher renders accessible default state and product regions', async () => {
+test('homepage shows one kind of content at a time and links to today\'s solutions', async () => {
   const homeResponse = await fetch(`${preview.baseUrl}/`);
   assert.equal(homeResponse.status, 200);
   const homeHtml = await homeResponse.text();
-  assert.match(homeHtml, /pl-site-page/);
 
-  // Both product tabs and panels are server-rendered. Assert their accessible
-  // relationships and initial state without treating marketing copy as a contract.
-  assert.match(homeHtml, /role="tablist"/);
-  assert.match(
-    homeHtml,
-    /<button(?=[^>]*id="pl-product-switcher-tab-docs")(?=[^>]*role="tab")(?=[^>]*aria-selected="true")(?=[^>]*aria-controls="pl-hero-panel-docs")[^>]*>/
-  );
-  assert.match(
-    homeHtml,
-    /<button(?=[^>]*id="pl-product-switcher-tab-agents")(?=[^>]*role="tab")(?=[^>]*aria-selected="false")(?=[^>]*aria-controls="pl-hero-panel-agents")[^>]*>/
-  );
-  assert.match(
-    homeHtml,
-    /<div(?=[^>]*id="pl-hero-panel-docs")(?=[^>]*role="tabpanel")(?=[^>]*aria-labelledby="pl-product-switcher-tab-docs")(?![^>]*\shidden)[^>]*>/
-  );
-  assert.match(
-    homeHtml,
-    /<div(?=[^>]*id="pl-hero-panel-agents")(?=[^>]*role="tabpanel")(?=[^>]*aria-labelledby="pl-product-switcher-tab-agents")(?=[^>]*\shidden)[^>]*>/
-  );
+  // The factory starts on the first kind of content and swaps on a press. The
+  // smoke harness doesn't run the client-side script.
+  const factory = homeHtml.match(/<div(?=[^>]*\sdata-factory[\s>])[^>]*>/)?.[0];
+  assert.ok(factory);
+  const surfaces = factory.match(/data-surfaces="([^"]+)"/)?.[1].split(' ') ?? [];
+  assert.equal(factory.match(/data-surface="([^"]+)"/)?.[1], surfaces[0]);
+  for (const surface of surfaces) assert.match(homeHtml, new RegExp(`data-for="${surface}"`));
+  assert.equal(homeHtml.match(/<button(?=[^>]*type="button")(?=[^>]*data-factory-swap)[^>]*>/g)?.length, 2);
 
-  // Supporting regions follow the default-active product on the server. The
-  // smoke harness does not execute the client-side tab-switching JavaScript.
-  assert.match(homeHtml, /<div(?=[^>]*id="pl-below-fold-agents")(?=[^>]*\shidden)[^>]*>/);
-  assert.doesNotMatch(homeHtml, /<div(?=[^>]*id="pl-below-fold-docs")(?=[^>]*\shidden)[^>]*>/);
-  assert.match(
-    homeHtml,
-    /<div(?=[^>]*id="pl-hero-aside-docs")(?=[^>]*role="group")(?=[^>]*aria-labelledby="pl-product-switcher-tab-docs")(?![^>]*\shidden)[^>]*>/
-  );
-  assert.match(
-    homeHtml,
-    /<div(?=[^>]*id="pl-hero-aside-agents")(?=[^>]*role="group")(?=[^>]*aria-labelledby="pl-product-switcher-tab-agents")(?=[^>]*\shidden)[^>]*>/
-  );
-  assert.match(homeHtml, /class="pl-testimonials-vertical[\s"]/);
-  assert.match(homeHtml, /class="pl-mobile-testimonials[\s"]/);
+  assert.match(homeHtml, /<a(?=[^>]*href="\/solutions\/agent-instructions")(?=[^>]*data-track-location="what_it_maintains")[^>]*>/);
+  assert.match(homeHtml, /<a(?=[^>]*href="#docs")(?=[^>]*data-track-location="what_it_maintains")[^>]*>/);
+  assert.match(homeHtml, /id="docs"/);
+  assert.match(homeHtml, /<a(?=[^>]*href="\/meet#book")(?=[^>]*data-track-location="hero")[^>]*>/);
 
-  // Keep the regression coverage that product-specific content stays inside the
-  // correct region, using structural hooks instead of sentences or brand names.
-  const agentsAsideIndex = homeHtml.indexOf('id="pl-hero-aside-agents"');
-  const docsAsideIndex = homeHtml.indexOf('id="pl-hero-aside-docs"');
-  const statCardsIndex = homeHtml.indexOf('class="pl-stat-cards');
-  const agentLogoCarouselIndex = homeHtml.indexOf('data-customer-logo-carousel="agents"');
-  const verticalTestimonialsIndex = homeHtml.indexOf('class="pl-testimonials-vertical');
-  assert.ok(
-    agentsAsideIndex !== -1 && statCardsIndex > agentsAsideIndex && statCardsIndex < docsAsideIndex,
-    'Expected .pl-stat-cards to render inside #pl-hero-aside-agents, before #pl-hero-aside-docs.'
-  );
-  assert.ok(
-    agentLogoCarouselIndex > statCardsIndex && agentLogoCarouselIndex < docsAsideIndex,
-    'Expected the agents customer-logo carousel directly after the stat cards, inside #pl-hero-aside-agents.'
-  );
-  assert.ok(
-    docsAsideIndex !== -1 && verticalTestimonialsIndex > docsAsideIndex,
-    'Expected .pl-testimonials-vertical to render inside #pl-hero-aside-docs.'
-  );
+  assert.equal(homeHtml.match(/data-customer-logo-carousel="factory"/g)?.length, 1);
+  assert.match(homeHtml, /<video[^>]*data-loop-video[^>]*src="\/videos\/promptless-explainer\.mp4"/);
+  assert.match(homeHtml, /data-section-tracked="testimonials"/);
+  assert.match(homeHtml, /data-track-action="ask_ai"/);
+  assert.match(homeHtml, /data-track-location="homepage_ask_ai"/);
+});
 
-  // The section and analytics hooks are the stable contract for the complete
-  // agent story. Its prose and figures can now change without changing this test.
-  assert.match(homeHtml, /data-track-location="agent_governance_midpage"/);
-  assert.match(homeHtml, /data-track-location="agent_governance_footer"/);
+test('agent instructions page carries its hero, figures and full story', async () => {
+  const response = await fetch(`${preview.baseUrl}/solutions/agent-instructions`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+
+  assert.match(html, /id="book-a-demo"/);
+  assert.match(html, /pl-hero-v2-toolchain-agents/);
+  assert.equal(html.match(/class="pl-stat-card[\s"]/g)?.length, 4);
+  assert.equal(html.match(/aria-label="\d+ percent (?:increase|decrease)"/g)?.length, 4);
+  assert.equal(html.match(/data-customer-logo-carousel="agents"/g)?.length, 1);
+  assert.match(html, /data-track-location="agent_governance_midpage"/);
+  assert.match(html, /data-track-location="agent_governance_footer"/);
   for (const section of [
     'agent-differentiation',
     'agent-impact-examples',
@@ -787,28 +760,8 @@ test('homepage product switcher renders accessible default state and product reg
     'agent-faq',
     'agent-final-cta',
   ]) {
-    assert.match(homeHtml, new RegExp(`data-section-tracked="${section}"`));
+    assert.match(html, new RegExp(`data-section-tracked="${section}"`));
   }
-
-  assert.equal(homeHtml.match(/class="pl-stat-card[\s"]/g)?.length, 4);
-  assert.equal(homeHtml.match(/aria-label="\d+ percent (?:increase|decrease)"/g)?.length, 4);
-  assert.equal(homeHtml.match(/data-customer-logo-carousel="(?:agents|docs)"/g)?.length, 2);
-
-  const docsBelowFoldIndex = homeHtml.indexOf('id="pl-below-fold-docs"');
-  const docsLogoCarouselIndex = homeHtml.indexOf('data-customer-logo-carousel="docs"');
-  const docsVideoIndex = homeHtml.search(/<video[^>]*data-loop-video/);
-  assert.ok(
-    docsBelowFoldIndex !== -1 &&
-      docsLogoCarouselIndex > docsBelowFoldIndex &&
-      docsVideoIndex > docsLogoCarouselIndex,
-    'Expected the docs customer-logo carousel above the docs demo video.'
-  );
-  assert.match(homeHtml, /<video[^>]*data-loop-video[^>]*src="\/videos\/promptless-explainer\.mp4"/);
-  assert.match(homeHtml, /pl-hero-v2-toolchain-agents/);
-  assert.match(homeHtml, /id="book-a-demo"/);
-  assert.match(homeHtml, /id="book-a-demo-docs"/);
-  assert.match(homeHtml, /data-track-action="ask_ai"/);
-  assert.match(homeHtml, /data-track-location="homepage_ask_ai"/);
 });
 
 test('meet page renders the Discovery calendar and a direct scheduling fallback', async () => {

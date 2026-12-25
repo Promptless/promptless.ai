@@ -28,7 +28,7 @@ Fires every time a visitor gives us their email, regardless of context.
 | `meeting` | string | `/lavacon` only: `follow_up`, the follow-up call tile that opens the form. Events before 2026-10-27 can also carry `booth`. |
 | `$set: { email }` | string | Always set to identify the person |
 
-**Sources**: HeroV2.astro, DemoBooking.astro, BlogRequestDemo.astro,
+**Sources**: AgentInstructionsHero.astro, DemoBooking.astro, BlogRequestDemo.astro,
 BlogNewsletterCTA.astro, BrokenLinkReportForm.astro
 
 Replaces the old `demo_requested`, `blog_demo_requested`, and
@@ -56,6 +56,8 @@ Current `action` values:
 | action | locations |
 |--------|-----------|
 | `book_demo` | `hero`, `nav`, `mobile_menu`, `pricing_growth`, `pricing_enterprise`, `docs_welcome`, `docs_get_started`, `customers_listing`, `agent_governance_footer` |
+| `swap_surface` | `docs_factory` (homepage: the sign that swaps in the next kind of content) |
+| `view_solution` | `what_it_maintains` (homepage cards; `docs` or `agents` in `campaign`) |
 | `sign_up` | `nav`, `mobile_menu`, `pricing_startup` |
 | `sign_in` | `nav`, `mobile_menu` |
 | `watch_demo` | `jobs_page` |
@@ -93,8 +95,8 @@ section per page load.
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `section` | string | Section name: `overview`, `testimonials`, `demo`, `how-promptless-works`, `capabilities`, `ask-ai`, `agent-differentiation`, `agent-impact-examples`, `agent-mid-cta`, `agent-learning-loop`, `agent-governance`, `agent-faq`, or `agent-final-cta` |
-| `page` | string | Pathname (always `/` for homepage) |
+| `section` | string | Section name: `overview`, `what-it-maintains`, `change-to-update`, `improvement-stats`, `testimonials`, `demo`, `how-promptless-works`, `capabilities`, `ask-ai`, `agent-differentiation`, `agent-impact-examples`, `agent-mid-cta`, `agent-learning-loop`, `agent-governance`, `agent-faq`, or `agent-final-cta` |
+| `page` | string | Pathname |
 
 **Component**: Inline IntersectionObserver in `posthog.astro`. Elements opt in
 with `data-section-tracked="<name>"` — a data attribute (not id) so the desktop
