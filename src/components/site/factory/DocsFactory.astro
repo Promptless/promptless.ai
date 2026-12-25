@@ -1,16 +1,26 @@
 ---
-// The top of the homepage: the factory, customer logos, what it maintains, and how a
-// change becomes a published update.
+// The homepage's sections, from the factory to the readiness review.
 //
 // The factory makes one kind of content at a time. `data-surface` on the wrapper names
 // it, and anything marked `data-for="<id>"` shows only for that kind, so the page works
 // without JavaScript. The script swaps the kind every few seconds while the factory is
-// on screen, and stops for good once someone presses a sign.
+// on screen, and stops for good once someone presses the sign.
+//
+// The pipes into the factory change on their own clock: any of the signals can lead to
+// any kind of content.
 import '@fontsource-variable/gabarito';
 import CustomerLogoCarousel from '../CustomerLogoCarousel.astro';
+import Control from './Control.astro';
+import Explainer from './Explainer.astro';
 import FactoryHero from './FactoryHero.astro';
-import Flow from './Flow.astro';
+import Layers from './Layers.astro';
 import Maintains from './Maintains.astro';
+import Quotes from './Quotes.astro';
+import Readiness from './Readiness.astro';
+import RealChange from './RealChange.astro';
+import SmarterAgents from './SmarterAgents.astro';
+import Stack from './Stack.astro';
+import UpdateWall from './UpdateWall.astro';
 import { COLOR, SURFACES } from './surfaces';
 
 const colors = {
@@ -29,12 +39,22 @@ const colors = {
   <FactoryHero />
   <div class="pl-factory-logos"><CustomerLogoCarousel placement="factory" /></div>
   <Maintains />
-  <Flow />
+  <RealChange />
+  <UpdateWall />
+  <Quotes />
+  <Explainer />
+  <Layers />
+  <Control />
+  <SmarterAgents />
+  <Stack />
+  <Readiness />
   <p class="sr-only" role="status" data-factory-status></p>
 </div>
 
 <script>
   const SWAP_MS = 5000;
+  // Uneven on purpose, so the pipes never fall into step with the sign.
+  const PIPE_MS = [2600, 4300, 3100, 4900, 3700];
 
   document.querySelectorAll<HTMLElement>('[data-factory]').forEach((factory) => {
     const surfaces = (factory.dataset.surfaces ?? '').split(' ');
@@ -42,6 +62,8 @@ const colors = {
     const status = factory.querySelector<HTMLElement>('[data-factory-status]');
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let timer: number | undefined;
+    let pipeTimer: number | undefined;
+    let pipeTurn = 0;
     let pressed = false;
     let onScreen = false;
     let held = false;
@@ -51,9 +73,45 @@ const colors = {
       factory.dataset.surface = surfaces[next];
     };
 
+    // Each set of pipes keeps a queue of the signals out of sight. One pipe at a time takes the next.
+    const pipeSets = [...factory.querySelectorAll<SVGGElement>('[data-pipes]')].map((set) => {
+      const pipes = [...set.querySelectorAll<SVGGElement>('[data-pipe]')];
+      const shown = pipes.map((pipe) => pipe.dataset.signal);
+      const all = [...pipes[0].querySelectorAll<SVGGElement>('[data-index]')].map(({ dataset }) => dataset.index);
+      return { set, pipes, waiting: all.filter((index) => !shown.includes(index)) };
+    });
+
+    const changePipe = () => {
+      pipeSets.forEach(({ set, pipes, waiting }) => {
+        if (!set.getClientRects().length) return;
+        const pipe = pipes[(pipeTurn * 2) % pipes.length];
+        const from = pipe.querySelector(`[data-index="${pipe.dataset.signal}"]`);
+        const next = waiting.shift();
+        const to = pipe.querySelector(`[data-index="${next}"]`);
+        if (!from || !to) return;
+        waiting.push(pipe.dataset.signal);
+        pipe.dataset.signal = next;
+        pipe.append(to);
+        to.classList.add('is-on', 'is-arriving');
+        const settle = () => {
+          to.classList.remove('is-arriving');
+          from.classList.remove('is-on');
+        };
+        to.querySelector('.pl-pipe-flow')?.addEventListener('animationend', settle, { once: true });
+      });
+      pipeTurn += 1;
+      schedulePipe();
+    };
+
+    const schedulePipe = () => {
+      window.clearTimeout(pipeTimer);
+      if (!reduceMotion && onScreen && !held) pipeTimer = window.setTimeout(changePipe, PIPE_MS[pipeTurn % PIPE_MS.length]);
+    };
+
     const update = () => {
       window.clearInterval(timer);
       if (!reduceMotion && !pressed && onScreen && !held) timer = window.setInterval(swap, SWAP_MS);
+      schedulePipe();
     };
 
     const hold = (value: boolean) => () => {
@@ -91,7 +149,8 @@ const colors = {
   .pl-factory {
     --fac-display: 'Gabarito Variable', 'Trebuchet MS', sans-serif;
     --fac-paper: var(--fac-white);
-    background: var(--fac-pale);
+    /* Navy where the first band meets the header, so no light sliver shows between them. */
+    background: linear-gradient(var(--fac-navy) 4rem, var(--fac-pale) 0);
   }
 
   .pl-factory[data-surface='internal'] {
@@ -106,6 +165,7 @@ const colors = {
     position: relative;
     margin-top: -1px;
     padding: 0.5rem 0 3rem;
+    margin-top: -1px;
     background: var(--fac-night);
     color: var(--fac-white);
   }
@@ -124,6 +184,7 @@ const colors = {
     font-weight: 800;
     line-height: 1.05;
     letter-spacing: -0.02em;
+    text-wrap: balance;
   }
 
   .pl-factory:not([data-surface='docs']) :global([data-for='docs']),
@@ -153,8 +214,55 @@ const colors = {
     animation: pl-factory-out 3.6s linear infinite reverse;
   }
 
+  .pl-factory :global(.pl-pipe-signal:not(.is-on)) {
+    display: none;
+  }
+
+  /* A new signal runs in from beyond the edge of the screen. Its label moves at the same
+     speed as the front and stays behind it, so it never crosses the label it replaces. */
+  .pl-factory :global(.is-arriving .pl-pipe-flow) {
+    stroke-dasharray: 1;
+    animation: pl-pipe-flow 1300ms linear;
+  }
+
+  .pl-factory :global(.is-arriving .pl-pipe-label) {
+    animation: pl-pipe-label 1100ms linear;
+  }
+
+  .pl-factory :global(.pl-factory-narrow .is-arriving .pl-pipe-flow) {
+    animation-name: pl-pipe-flow-narrow;
+  }
+
+  .pl-factory :global(.pl-factory-narrow .is-arriving .pl-pipe-label) {
+    animation: pl-pipe-label-narrow 590ms linear;
+  }
+
   .pl-factory :global([data-off-screen] *) {
     animation-play-state: paused;
+  }
+
+  @keyframes pl-pipe-flow {
+    from {
+      stroke-dashoffset: 0.55;
+    }
+  }
+
+  @keyframes pl-pipe-flow-narrow {
+    from {
+      stroke-dashoffset: 0.66;
+    }
+  }
+
+  @keyframes pl-pipe-label {
+    from {
+      transform: translateX(-1100px);
+    }
+  }
+
+  @keyframes pl-pipe-label-narrow {
+    from {
+      transform: translateX(360px);
+    }
   }
 
   @keyframes pl-factory-fade {

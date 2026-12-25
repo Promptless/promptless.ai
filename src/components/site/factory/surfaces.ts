@@ -1,10 +1,12 @@
 /** The kinds of content a Docs Factory maintains. The homepage shows the factory making one of them at a time. */
 export type SurfaceId = 'docs' | 'internal' | 'agents';
 
-/** A pipe into the factory: something it watches, and the pipe's color. */
+/** Something the factory watches, the color it runs through a pipe in, and its icon (a path in a 20 by 20 box). */
 export interface Signal {
   label: string;
   fill: string;
+  ink: string;
+  icon: string;
 }
 
 export interface Surface {
@@ -14,8 +16,6 @@ export interface Surface {
   owner: string;
   /** Where the card goes. A surface with no page yet has no link. */
   link?: { href: string; label: string };
-  watches: Signal[];
-  publishesTo: string;
   /** The billboard on the factory roof: a figure and the short lines beside it. */
   billboard: { figure: string; lines: string[] };
   /** Page and ink colors of the content on the belt. */
@@ -42,41 +42,50 @@ const DOCS_BILLBOARD: Surface['billboard'] = {
   lines: ['of docs updates merge', 'with no human review', 'once every layer', 'is in place'],
 };
 
-const PULL_REQUESTS: Signal = { label: 'Pull requests', fill: COLOR.white };
-const SLACK_THREADS: Signal = { label: 'Slack threads', fill: COLOR.yellow };
-const TICKETS: Signal = { label: 'Tickets', fill: COLOR.coral };
+/** What the factory watches, whatever it is making. The pipes take turns carrying these. */
+export const SIGNALS: Signal[] = [
+  { label: 'Pull requests', fill: COLOR.white, ink: COLOR.navy, icon: 'M5 7v6M5 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM5 17a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM15 17a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM15 13V8q0-3-3-3H9.5M11.5 2.5 9 5l2.5 2.5' },
+  { label: 'Slack threads', fill: COLOR.yellow, ink: COLOR.navy, icon: 'M3 4h14v10H9l-4 3.5V14H3ZM6.5 9h7' },
+  { label: 'Tickets', fill: COLOR.coral, ink: COLOR.navy, icon: 'M2.5 5h15v3.2a1.8 1.8 0 0 0 0 3.6V15h-15v-3.2a1.8 1.8 0 0 0 0-3.6ZM12 5.5v9' },
+  { label: 'Meetings', fill: COLOR.lavender, ink: COLOR.navy, icon: 'M10 2.5a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-5 0V5A2.5 2.5 0 0 1 10 2.5ZM4.5 9a5.5 5.5 0 0 0 11 0M10 14.5v3' },
+  { label: 'Session traces', fill: COLOR.blue, ink: COLOR.white, icon: 'M2.5 3.5h15v13h-15ZM6 8l2.5 2.2L6 12.5M10.5 12.5H14' },
+];
 
 export const SURFACES: Surface[] = [
   {
     id: 'docs',
     name: 'Customer-facing docs',
-    description: 'Promptless suggests doc updates when your product changes.',
+    description: 'The docs site your customers read.',
     owner: 'For the docs lead',
-    link: { href: '#docs', label: 'See it at work' },
-    watches: [PULL_REQUESTS, SLACK_THREADS, TICKETS],
-    publishesTo: 'Your docs platform, by pull request or direct deploy.',
+    link: { href: '#docs', label: 'See a real update' },
     billboard: DOCS_BILLBOARD,
     page: { paper: COLOR.white, ink: COLOR.lavender },
   },
   {
     id: 'internal',
     name: 'Internal docs',
-    description: 'Your team wiki, kept current from product changes and from the decisions made in meetings.',
+    description: 'Your team wiki.',
     owner: 'For whoever runs the wiki',
-    watches: [PULL_REQUESTS, SLACK_THREADS, TICKETS, { label: 'Meetings and decisions', fill: COLOR.lavender }],
-    publishesTo: 'Your team wiki.',
     billboard: DOCS_BILLBOARD,
     page: { paper: COLOR.yellow, ink: COLOR.white },
   },
   {
     id: 'agents',
     name: 'Agent instructions',
-    description: 'Skills, Subagents, Hooks, and AGENTS.md, improved with every session trace across your agent fleet.',
+    description: 'Skills, Subagents, Hooks, and AGENTS.md.',
     owner: 'For the engineering or AI platform lead',
     link: { href: '/solutions/agent-instructions', label: 'See the solution' },
-    watches: [{ label: 'Session traces', fill: COLOR.white }],
-    publishesTo: 'Instruction Hub, with plugins for Claude Code and Codex.',
     billboard: { figure: '42%', lines: ['fewer human interruptions,', 'a typical improvement', 'after 30 days'] },
     page: { paper: COLOR.coral, ink: '#FFE3DA' },
   },
+];
+
+/** The layers that let more updates merge without a person, the one that steers most first. */
+export const LAYERS: { name: string; covers: string; fill: string; ink: string }[] = [
+  { name: 'Your existing docs', covers: 'the strongest signal for every update', fill: COLOR.navy, ink: COLOR.white },
+  { name: 'Content strategy', covers: 'goals, personas, user journeys', fill: COLOR.blue, ink: COLOR.white },
+  { name: 'Agent instructions', covers: 'skills, subagents, scripts', fill: COLOR.lavender, ink: COLOR.navy },
+  { name: 'Static checks', covers: 'links, style, terms', fill: COLOR.white, ink: COLOR.navy },
+  { name: 'Verification loops', covers: 'code samples, API flows, screenshots', fill: COLOR.yellow, ink: COLOR.navy },
+  { name: 'Evals and judges', covers: 'agent usability, retrieval', fill: COLOR.coral, ink: COLOR.navy },
 ];
