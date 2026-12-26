@@ -433,6 +433,7 @@ export const docsSidebarTopicsOptions = {
   exclude: [
     '/',
     '/pricing',
+    '/solutions/**/*',
     '/meet',
     '/jobs',
     '/privacy',

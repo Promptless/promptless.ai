@@ -1,0 +1,113 @@
+---
+// The updates on the belt, between `from` and `to`. `checks` are the centers of the machines.
+// Every update that goes through a machine comes out standing on one more slab, in that
+// machine's color. So each stretch between two centers has its own copy of the updates, one
+// slab higher than the last, and the change happens out of sight inside the machine.
+//
+// Every fifth place belongs to a page that is the team's call, and it rides to the lift at
+// `pick`. The place ahead of it is empty: that is where it lands when it comes back down
+// (LiftedPage.astro). The places move as one group, outside the parts that swap with the
+// kind of content, so a swap never puts them out of step with the lift.
+import { SURFACES } from './surfaces';
+import CallPage from './CallPage.astro';
+import Sheet from './Sheet.astro';
+import Slabs from './Slabs.astro';
+
+interface Props {
+  id: string;
+  /** Left edge of a page when it is at the lift. */
+  pick: number;
+  y: number;
+  from: number;
+  to: number;
+  checks: number[];
+}
+
+const { id, pick, y, from, to, checks } = Astro.props;
+const STEP = 46;
+const TRAVEL = 5 * STEP;
+const SLAB = 6;
+const PAGE = { w: 32, h: 42 };
+// Where the places start, so that one of them is at the lift each time it comes down.
+const start = pick - 160;
+const edges = [from, ...checks, to];
+const stretches = edges.slice(1).map((end, level) => {
+  const begin = edges[level];
+  const places: number[] = [];
+  for (let i = Math.floor((begin - TRAVEL - start) / STEP); start + i * STEP < end; i += 1) {
+    if ((i % 5 + 5) % 5 > 1) places.push(start + i * STEP);
+  }
+  return { level, begin, end, places, top: y - level * SLAB };
+});
+---
+
+<defs>
+  {SURFACES.map(({ id: kind, page }) => <g id={`${id}-${kind}`}><Sheet x={0} y={0} kind={kind} {...page} /></g>)}
+  {(['pricing', 'new'] as const).map((call) => <g id={`${id}-${call}`}><CallPage x={0} y={0} call={call} /></g>)}
+</defs>
+{stretches.map(({ level, begin, end, places, top }) => (
+  <>
+    <clipPath id={`${id}-${level}`}><rect x={begin} y={top - 2} width={end - begin} height={PAGE.h + 2 + level * SLAB} /></clipPath>
+    <g clip-path={`url(#${id}-${level})`}>
+      <g class="pl-belt-places">
+        <Slabs xs={places} base={y + PAGE.h} w={PAGE.w} count={level} />
+        {SURFACES.map(({ id: kind }) => (
+          <g data-for={kind} class="pl-factory-fade">
+            {places.map((x) => <use href={`#${id}-${kind}`} x={x} y={top} />)}
+          </g>
+        ))}
+      </g>
+      {(['pricing', 'new'] as const).map((call) => (
+        <g class={`pl-belt-arriving is-${call}`}>
+          {/* The second one is the next of its kind, coming in as this one nears the lift. */}
+          <Slabs xs={[pick, pick - 2 * TRAVEL]} base={y + PAGE.h} w={PAGE.w} count={level} />
+          {[pick, pick - 2 * TRAVEL].map((x) => <use href={`#${id}-${call}`} x={x} y={top} />)}
+        </g>
+      ))}
+    </g>
+  </>
+))}
+
+<style>
+  .pl-belt-arriving.is-pricing {
+    transform: translateX(-390px);
+  }
+
+  .pl-belt-arriving.is-new {
+    transform: translateX(-160px);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .pl-belt-places {
+      animation: pl-belt-places var(--line-loop) linear infinite;
+    }
+
+    .pl-belt-arriving {
+      animation: pl-belt-arriving calc(var(--line-loop) * 2) linear infinite;
+    }
+
+    .is-pricing {
+      animation-delay: var(--line-start);
+    }
+
+    .is-new {
+      animation-delay: calc(var(--line-start) - var(--line-loop));
+    }
+  }
+
+  @keyframes pl-belt-places {
+    to {
+      transform: translateX(230px);
+    }
+  }
+
+  @keyframes pl-belt-arriving {
+    from {
+      transform: translateX(-460px);
+    }
+
+    to {
+      transform: none;
+    }
+  }
+</style>

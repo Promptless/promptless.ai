@@ -93,7 +93,11 @@ async function buildSections(): Promise<LlmsSection[]> {
       links: [
         await marketingPage('/', {
           description:
-            'Promptless for Docs and Promptless for Agent Instructions, with testimonials from Runpod, Bazel, Vellum, Latitude.sh, and Prove, and public Promptless pull requests in Vitess and Helm.',
+            'What a Docs Factory is and the three kinds of content it maintains, with testimonials from Runpod, Bazel, Vellum, Latitude.sh, and Prove, and public Promptless pull requests in Vitess and Helm.',
+        }),
+        await marketingPage('/solutions/agent-instructions', {
+          description:
+            'How Promptless improves Skills, Subagents, Hooks, and AGENTS.md from agent session traces, with typical improvements after 30 days and common questions.',
         }),
         await marketingPage('/pricing', {
           label: 'Pricing',

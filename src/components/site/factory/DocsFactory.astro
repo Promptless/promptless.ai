@@ -1,0 +1,190 @@
+---
+// The homepage's sections, from the factory to the readiness review.
+//
+// The factory makes one kind of content at a time. `data-surface` on the wrapper names
+// it, and anything marked `data-for="<id>"` shows only for that kind, so the page works
+// without JavaScript. The script swaps the kind every few seconds while the factory is
+// on screen, and stops for good once someone presses the sign.
+//
+// The pipes into the factory move on their own clock (Pipe.astro): any event can lead to
+// any kind of content.
+import '@fontsource-variable/gabarito';
+import CustomerLogoCarousel from '../CustomerLogoCarousel.astro';
+import Control from './Control.astro';
+import Explainer from './Explainer.astro';
+import FactoryHero from './FactoryHero.astro';
+import Layers from './Layers.astro';
+import Maintains from './Maintains.astro';
+import Quotes from './Quotes.astro';
+import Readiness from './Readiness.astro';
+import RealChange from './RealChange.astro';
+import SmarterAgents from './SmarterAgents.astro';
+import Stack from './Stack.astro';
+import UpdateWall from './UpdateWall.astro';
+import { COLOR, SURFACES } from './surfaces';
+
+const colors = {
+  '--fac-blue': COLOR.blue,
+  '--fac-navy': COLOR.navy,
+  '--fac-night': COLOR.night,
+  '--fac-pale': COLOR.pale,
+  '--fac-lavender': COLOR.lavender,
+  '--fac-coral': COLOR.coral,
+  '--fac-yellow': COLOR.yellow,
+  '--fac-white': COLOR.white,
+};
+---
+
+<div class="pl-factory not-content" style={colors} data-factory data-surface={SURFACES[0].id} data-surfaces={SURFACES.map(({ id }) => id).join(' ')}>
+  <FactoryHero />
+  <div class="pl-factory-logos"><CustomerLogoCarousel placement="factory" /></div>
+  <Maintains />
+  <RealChange />
+  <UpdateWall />
+  <Quotes />
+  <Explainer />
+  <Layers />
+  <Control />
+  <SmarterAgents />
+  <Stack />
+  <Readiness />
+  <p class="sr-only" role="status" data-factory-status></p>
+</div>
+
+<script>
+  const SWAP_MS = 5000;
+
+  document.querySelectorAll<HTMLElement>('[data-factory]').forEach((factory) => {
+    const surfaces = (factory.dataset.surfaces ?? '').split(' ');
+    const stage = factory.querySelector<HTMLElement>('[data-factory-stage]');
+    const status = factory.querySelector<HTMLElement>('[data-factory-status]');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let timer: number | undefined;
+    let pressed = false;
+    let onScreen = false;
+    let held = false;
+
+    const swap = () => {
+      const next = (surfaces.indexOf(factory.dataset.surface ?? '') + 1) % surfaces.length;
+      factory.dataset.surface = surfaces[next];
+    };
+
+    const update = () => {
+      window.clearInterval(timer);
+      if (!reduceMotion && !pressed && onScreen && !held) timer = window.setInterval(swap, SWAP_MS);
+    };
+
+    const hold = (value: boolean) => () => {
+      held = value;
+      update();
+    };
+
+    factory.querySelectorAll<HTMLButtonElement>('[data-factory-swap]').forEach((sign) => {
+      sign.addEventListener('click', () => {
+        pressed = true;
+        update();
+        swap();
+        const name = sign.querySelector(`[data-for="${factory.dataset.surface}"]`)?.textContent;
+        if (status && name) status.textContent = `Now showing ${name}`;
+      });
+      sign.addEventListener('mouseenter', hold(true));
+      sign.addEventListener('mouseleave', hold(false));
+      sign.addEventListener('focus', hold(true));
+      sign.addEventListener('blur', hold(false));
+    });
+
+    if (!stage) return;
+    new IntersectionObserver(
+      ([entry]) => {
+        onScreen = entry.isIntersecting;
+        stage.toggleAttribute('data-off-screen', !onScreen);
+        update();
+      },
+      { threshold: 0.35 }
+    ).observe(stage);
+  });
+</script>
+
+<style>
+  .pl-factory {
+    --fac-display: 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+    --fac-paper: var(--fac-white);
+    /* How often a page that is the team's call reaches the lift, and how far into that the
+       drawing starts: with one already upstairs. The belt moves five places in this time. */
+    --line-loop: 13s;
+    --line-start: -3.957s;
+    /* Navy where the first band meets the header, so no light sliver shows between them. */
+    background: linear-gradient(var(--fac-navy) 4rem, var(--fac-pale) 0);
+  }
+
+  .pl-factory[data-surface='internal'] {
+    --fac-paper: var(--fac-yellow);
+  }
+
+  .pl-factory[data-surface='agents'] {
+    --fac-paper: var(--fac-coral);
+  }
+
+  .pl-factory-logos {
+    position: relative;
+    margin-top: -1px;
+    padding: 0.5rem 0 3rem;
+    margin-top: -1px;
+    background: var(--fac-night);
+    color: var(--fac-white);
+  }
+
+  .pl-factory :global(.pl-factory-inner) {
+    max-width: 72.5rem;
+    margin: 0 auto;
+    padding: 0 1.25rem;
+  }
+
+  .pl-factory :global(.pl-factory-inner h2) {
+    margin: 0;
+    color: inherit;
+    font-family: var(--fac-display);
+    font-size: clamp(2.1rem, 4.4vw, 3.4rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .pl-factory:not([data-surface='docs']) :global([data-for='docs']),
+  .pl-factory:not([data-surface='internal']) :global([data-for='internal']),
+  .pl-factory:not([data-surface='agents']) :global([data-for='agents']) {
+    display: none;
+  }
+
+  /* These run each time a kind of content is swapped in. */
+  .pl-factory :global(.pl-factory-fade) {
+    animation: pl-factory-fade 320ms ease-out;
+  }
+
+  .pl-factory :global(.pl-factory-emerge) {
+    animation: pl-factory-emerge 1100ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .pl-factory :global([data-off-screen] *) {
+    animation-play-state: paused;
+  }
+
+  @keyframes pl-factory-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes pl-factory-emerge {
+    from {
+      transform: translateX(-700px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pl-factory :global(*) {
+      animation: none;
+    }
+  }
+</style>

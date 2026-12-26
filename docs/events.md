@@ -28,7 +28,7 @@ Fires every time a visitor gives us their email, regardless of context.
 | `meeting` | string | `/lavacon` only: `follow_up`, the follow-up call tile that opens the form. Events before 2026-10-27 can also carry `booth`. |
 | `$set: { email }` | string | Always set to identify the person |
 
-**Sources**: HeroV2.astro, DemoBooking.astro, BlogRequestDemo.astro,
+**Sources**: AgentInstructionsHero.astro, DemoBooking.astro, BlogRequestDemo.astro,
 BlogNewsletterCTA.astro, BrokenLinkReportForm.astro
 
 Replaces the old `demo_requested`, `blog_demo_requested`, and
@@ -55,17 +55,20 @@ Current `action` values:
 
 | action | locations |
 |--------|-----------|
-| `book_demo` | `hero`, `nav`, `mobile_menu`, `pricing_growth`, `pricing_enterprise`, `docs_welcome`, `docs_get_started`, `customers_listing`, `agent_governance_footer` |
+| `book_demo` | `hero`, `home_readiness` (the homepage's last band), `nav`, `mobile_menu`, `pricing_growth`, `pricing_enterprise`, `docs_welcome`, `docs_get_started`, `customers_listing`, `agent_governance_footer` |
+| `swap_surface` | `docs_factory` (homepage: the sign that swaps in the next kind of content) |
+| `view_solution` | `what_it_maintains` (homepage cards; `docs` or `agents` in `campaign`) |
 | `sign_up` | `nav`, `mobile_menu`, `pricing_startup` |
 | `sign_in` | `nav`, `mobile_menu` |
 | `watch_demo` | `jobs_page` |
 | `use_free_tool` | `free_tools` |
-| `view_commits` | `demo_social_proof` |
-| `read_customer_story` | `home_case_studies` (homepage Case studies cards), `customers_listing` (the `/customers` page); the story's URL is in `link_url` |
+| `view_commits` | `home_real_change` (homepage: the pull request behind the timeline), `home_public_updates` (homepage: `vitess` or `helm` in `campaign`), `demo_social_proof` |
+| `read_security_docs` | `home_stack` (homepage) |
+| `hero_toolchain` | `home_stack` (homepage logos on the belt; the tool in `campaign`) |
+| `read_customer_story` | `home_case_studies` (homepage card beside the quotes), `customers_listing` (the `/customers` page); the story's URL is in `link_url` |
 | `ask_ai` | `homepage_ask_ai` (provider in `campaign`: `claude`, `chatgpt`, `gemini`, or `perplexity`) |
 | `wtd_sign_up` | `hero_callout` |
 | `banner_cta` | `announcement_banner` |
-| `view_event` | `nav` (homepage announcement slot; event slug in `campaign`, e.g. `lavacon-2026`) |
 | `choose_meeting` | `lavacon_hero_follow_up` (the `/lavacon` tile that opens the booking form for a follow-up call; events before 2026-10-27 can also carry `lavacon_hero_booth`) |
 | `view_dogbench` | `footer` (Content column link), `footer_card` (homepage-only card); both open dogbench.ai |
 | `select_docs_product` | `nav`, `mobile_menu`, `docs_sidebar`, `footer` (product ID in `campaign`: `for_docs` or `agent_instructions`) |
@@ -93,8 +96,8 @@ section per page load.
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `section` | string | Section name: `overview`, `testimonials`, `demo`, `how-promptless-works`, `capabilities`, `ask-ai`, `agent-differentiation`, `agent-impact-examples`, `agent-mid-cta`, `agent-learning-loop`, `agent-governance`, `agent-faq`, or `agent-final-cta` |
-| `page` | string | Pathname (always `/` for homepage) |
+| `section` | string | Section name: `overview`, `what-it-maintains`, `change-to-update`, `public-updates`, `testimonials`, `demo`, `layers`, `control`, `smarter-agents`, `stack`, `readiness`, `improvement-stats`, `how-promptless-works`, `capabilities`, `ask-ai`, `agent-differentiation`, `agent-impact-examples`, `agent-mid-cta`, `agent-learning-loop`, `agent-governance`, `agent-faq`, or `agent-final-cta` |
+| `page` | string | Pathname |
 
 **Component**: Inline IntersectionObserver in `posthog.astro`. Elements opt in
 with `data-section-tracked="<name>"` — a data attribute (not id) so the desktop
