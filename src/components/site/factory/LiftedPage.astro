@@ -1,31 +1,48 @@
 ---
-// The page that comes up from the belt to someone on the team. x is its center, `top` its
-// top edge upstairs and `beltY` its top edge on the belt. They seal it and it goes back down.
+// The page that comes up from the belt to someone on the team, on the slabs of the checks it
+// has passed. x is its center, `floor` where it stands upstairs and `belt` the top of the
+// belt. They seal it, it goes back down, and it leaves through the wall at `out`.
 import CallPage from './CallPage.astro';
 import Seal from './Seal.astro';
+import Slabs from './Slabs.astro';
 
 interface Props {
+  id: string;
   x: number;
-  top: number;
-  beltY: number;
+  floor: number;
+  belt: number;
   w: number;
-  h: number;
+  out: number;
 }
 
-const { x, top, beltY, w, h } = Astro.props;
-const page = { x: -w / 2, y: 0, w, h };
+const { id, x, floor, belt, w, out } = Astro.props;
+// Drawn upwards from (0, 0), in the proportions it has on the belt: 32 wide, 42 tall, on slabs of 24.
+const size = w / 32;
+const page = { x: -w / 2, y: -66 * size, w, h: 42 * size };
+const small = { x: x - 16, y: belt - 66 };
 ---
 
-<g transform={`translate(${x} ${top})`}>
-  <g class="pl-lift" style={`--drop:${beltY - top}px;--small:${32 / w}`}>
+<g transform={`translate(${x} ${floor})`}>
+  <g class="pl-lift" style={`--drop:${belt - floor}px;--small:${1 / size}`}>
+    <Slabs xs={[-w / 2]} base={0} w={w} />
     <g class="pl-lift-page is-pricing"><CallPage {...page} call="pricing" /></g>
     <g class="pl-lift-page is-new"><CallPage {...page} call="new" /></g>
     <g class="pl-lift-seal"><Seal {...page} /></g>
   </g>
 </g>
+<clipPath id={id}><rect x={x - 60} y={belt - 70} width={out - x + 60} height="70"></rect></clipPath>
+<g clip-path={`url(#${id})`}>
+  {(['pricing', 'new'] as const).map((call) => (
+    <g class={`pl-lift-leaving is-${call}`}>
+      <Slabs xs={[small.x]} base={belt} w={32} />
+      <CallPage {...small} call={call} sealed />
+    </g>
+  ))}
+</g>
 
 <style>
   .is-new,
+  .pl-lift-leaving,
   .pl-lift-seal {
     opacity: 0;
   }
@@ -40,6 +57,14 @@ const page = { x: -w / 2, y: 0, w, h };
     }
 
     .pl-lift-page.is-new {
+      animation-delay: calc(var(--line-start) - var(--line-loop));
+    }
+
+    .pl-lift-leaving {
+      animation: pl-lift-leaving calc(var(--line-loop) * 2) var(--line-start) linear infinite;
+    }
+
+    .pl-lift-leaving.is-new {
       animation-delay: calc(var(--line-start) - var(--line-loop));
     }
 
@@ -71,6 +96,31 @@ const page = { x: -w / 2, y: 0, w, h };
     40.1%,
     99.99% {
       opacity: 0;
+    }
+  }
+
+  /* At the speed of the belt, which moves 460 in this time. */
+  @keyframes pl-lift-leaving {
+    0%,
+    39.9% {
+      opacity: 0;
+      transform: none;
+    }
+
+    40% {
+      opacity: 1;
+      transform: none;
+    }
+
+    65% {
+      opacity: 1;
+      transform: translateX(115px);
+    }
+
+    65.1%,
+    100% {
+      opacity: 0;
+      transform: translateX(115px);
     }
   }
 

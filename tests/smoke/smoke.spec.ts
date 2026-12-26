@@ -979,22 +979,15 @@ test('every link to a built same-origin page resolves successfully', async () =>
   assert.deepEqual(broken.sort(), [], `Broken same-origin links:\n${broken.sort().join('\n')}`);
 });
 
-test('website header replaces home search with the launch announcement', async () => {
+test('website header leaves search out on the homepage', async () => {
   const homeResponse = await fetch(`${preview.baseUrl}/`);
   assert.equal(homeResponse.status, 200);
   const homeHtml = await homeResponse.text();
   assert.match(homeHtml, /<a(?=[^>]*href="https:\/\/app\.gopromptless\.ai")[^>]*>/i);
   assert.match(homeHtml, /<a(?=[^>]*href="\/meet")[^>]*>/i);
   assert.match(homeHtml, /<a(?=[^>]*href="https:\/\/accounts\.gopromptless\.ai\/sign-up")[^>]*>/i);
-  assert.match(
-    homeHtml,
-    /href="\/blog\/product-updates\/introducing-promptless-for-agent-instructions"/i
-  );
-  // LavaCon 2026 shares the announcement slot until the booth closes; both
-  // links are rendered and an inline script picks one by date.
-  assert.match(homeHtml, /id="pl-header-announcement-lavacon"[^>]*href="\/lavacon"/i);
   // The global modal is mounted on the homepage for Cmd/Ctrl+K and chat
-  // persistence. Its header control is still replaced by the announcement.
+  // persistence, without the header control that opens it on other pages.
   const homeHeader = homeHtml.match(/<header\b[^>]*>[\s\S]*?<\/header>/i)?.[0];
   assert.ok(homeHeader);
   assert.doesNotMatch(homeHeader, /data-starport-search/i);

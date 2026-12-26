@@ -6,7 +6,7 @@
 // without JavaScript. The script swaps the kind every few seconds while the factory is
 // on screen, and stops for good once someone presses the sign.
 //
-// The pipes into the factory change on their own clock: any of the signals can lead to
+// The pipes into the factory move on their own clock (Pipe.astro): any event can lead to
 // any kind of content.
 import '@fontsource-variable/gabarito';
 import CustomerLogoCarousel from '../CustomerLogoCarousel.astro';
@@ -53,8 +53,6 @@ const colors = {
 
 <script>
   const SWAP_MS = 5000;
-  // Uneven on purpose, so the pipes never fall into step with the sign.
-  const PIPE_MS = [2600, 4300, 3100, 4900, 3700];
 
   document.querySelectorAll<HTMLElement>('[data-factory]').forEach((factory) => {
     const surfaces = (factory.dataset.surfaces ?? '').split(' ');
@@ -62,8 +60,6 @@ const colors = {
     const status = factory.querySelector<HTMLElement>('[data-factory-status]');
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let timer: number | undefined;
-    let pipeTimer: number | undefined;
-    let pipeTurn = 0;
     let pressed = false;
     let onScreen = false;
     let held = false;
@@ -73,45 +69,9 @@ const colors = {
       factory.dataset.surface = surfaces[next];
     };
 
-    // Each set of pipes keeps a queue of the signals out of sight. One pipe at a time takes the next.
-    const pipeSets = [...factory.querySelectorAll<SVGGElement>('[data-pipes]')].map((set) => {
-      const pipes = [...set.querySelectorAll<SVGGElement>('[data-pipe]')];
-      const shown = pipes.map((pipe) => pipe.dataset.signal);
-      const all = [...pipes[0].querySelectorAll<SVGGElement>('[data-index]')].map(({ dataset }) => dataset.index);
-      return { set, pipes, waiting: all.filter((index) => !shown.includes(index)) };
-    });
-
-    const changePipe = () => {
-      pipeSets.forEach(({ set, pipes, waiting }) => {
-        if (!set.getClientRects().length) return;
-        const pipe = pipes[(pipeTurn * 2) % pipes.length];
-        const from = pipe.querySelector(`[data-index="${pipe.dataset.signal}"]`);
-        const next = waiting.shift();
-        const to = pipe.querySelector(`[data-index="${next}"]`);
-        if (!from || !to) return;
-        waiting.push(pipe.dataset.signal);
-        pipe.dataset.signal = next;
-        pipe.append(to);
-        to.classList.add('is-on', 'is-arriving');
-        const settle = () => {
-          to.classList.remove('is-arriving');
-          from.classList.remove('is-on');
-        };
-        to.querySelector('.pl-pipe-flow')?.addEventListener('animationend', settle, { once: true });
-      });
-      pipeTurn += 1;
-      schedulePipe();
-    };
-
-    const schedulePipe = () => {
-      window.clearTimeout(pipeTimer);
-      if (!reduceMotion && onScreen && !held) pipeTimer = window.setTimeout(changePipe, PIPE_MS[pipeTurn % PIPE_MS.length]);
-    };
-
     const update = () => {
       window.clearInterval(timer);
       if (!reduceMotion && !pressed && onScreen && !held) timer = window.setInterval(swap, SWAP_MS);
-      schedulePipe();
     };
 
     const hold = (value: boolean) => () => {
@@ -127,13 +87,13 @@ const colors = {
         const name = sign.querySelector(`[data-for="${factory.dataset.surface}"]`)?.textContent;
         if (status && name) status.textContent = `Now showing ${name}`;
       });
+      sign.addEventListener('mouseenter', hold(true));
+      sign.addEventListener('mouseleave', hold(false));
+      sign.addEventListener('focus', hold(true));
+      sign.addEventListener('blur', hold(false));
     });
 
     if (!stage) return;
-    stage.addEventListener('mouseenter', hold(true));
-    stage.addEventListener('mouseleave', hold(false));
-    stage.addEventListener('focusin', hold(true));
-    stage.addEventListener('focusout', hold(false));
     new IntersectionObserver(
       ([entry]) => {
         onScreen = entry.isIntersecting;
@@ -150,7 +110,7 @@ const colors = {
     --fac-display: 'Gabarito Variable', 'Trebuchet MS', sans-serif;
     --fac-paper: var(--fac-white);
     /* How often a page that is the team's call reaches the lift, and how far into that the
-       drawing starts: with one already upstairs. The belt moves five pages in this time. */
+       drawing starts: with one already upstairs. The belt moves five places in this time. */
     --line-loop: 13s;
     --line-start: -3.957s;
     /* Navy where the first band meets the header, so no light sliver shows between them. */
@@ -206,55 +166,8 @@ const colors = {
     animation: pl-factory-emerge 1100ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 
-  .pl-factory :global(.pl-pipe-signal:not(.is-on)) {
-    display: none;
-  }
-
-  /* A new signal runs in from beyond the edge of the screen. Its label moves at the same
-     speed as the front and stays behind it, so it never crosses the label it replaces. */
-  .pl-factory :global(.is-arriving .pl-pipe-flow) {
-    stroke-dasharray: 1;
-    animation: pl-pipe-flow 1300ms linear;
-  }
-
-  .pl-factory :global(.is-arriving .pl-pipe-label) {
-    animation: pl-pipe-label 1100ms linear;
-  }
-
-  .pl-factory :global(.pl-factory-narrow .is-arriving .pl-pipe-flow) {
-    animation-name: pl-pipe-flow-narrow;
-  }
-
-  .pl-factory :global(.pl-factory-narrow .is-arriving .pl-pipe-label) {
-    animation: pl-pipe-label-narrow 590ms linear;
-  }
-
   .pl-factory :global([data-off-screen] *) {
     animation-play-state: paused;
-  }
-
-  @keyframes pl-pipe-flow {
-    from {
-      stroke-dashoffset: 0.55;
-    }
-  }
-
-  @keyframes pl-pipe-flow-narrow {
-    from {
-      stroke-dashoffset: 0.66;
-    }
-  }
-
-  @keyframes pl-pipe-label {
-    from {
-      transform: translateX(-1100px);
-    }
-  }
-
-  @keyframes pl-pipe-label-narrow {
-    from {
-      transform: translateX(360px);
-    }
   }
 
   @keyframes pl-factory-fade {

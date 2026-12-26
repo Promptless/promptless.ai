@@ -65,8 +65,8 @@ Mandatory infrastructure — keep it wired:
 `packages/starlight-search` is copied unchanged from Starport. Its configuration
 in `astro.config.mjs` includes the whole published site, with a modest docs/API
 ranking boost. Hidden and signed-in pages stay out of the index, as they do from every retrieval index (ADR 0012). Promptless's
-custom header imports the plugin search control; its homepage announcement stays
-in the same place. The page frame mounts the panel on Starlight pages.
+custom header imports the plugin search control on every page except the homepage.
+The page frame mounts the panel on Starlight pages.
 
 Configure `ANTHROPIC_API_KEY` at build and runtime on Vercel to enable the
 assistant. The pinned model is `claude-sonnet-5` with low effort and thinking

@@ -1,44 +1,124 @@
 ---
-// One pipe into the factory. It can carry any of the signals, one at a time: a new one
-// runs in from the outer end and covers the last. DocsFactory.astro picks when and which.
+// One pipe into the factory. It carries every event, one behind the other, and each new
+// one pushes the last through the collar at its mouth. The colors are dashes along the
+// pipe's path, so they follow its bends. The labels ride on them as far as the collar.
 import { COLOR, SIGNALS } from './surfaces';
 
 interface Props {
+  id: string;
   /** The pipe's path, from its outer end to the hopper. */
   d: string;
   width: number;
-  /** The signal it carries first. */
+  /** The event at the collar before anything moves. */
   first: number;
-  /** Where the label rests. */
+  /** The length of pipe that each event fills. */
+  length: number;
+  /** How far along the path the collar is. */
+  collar: number;
+  /** The clip that ends the labels at the collar, and how many rounds of them reach past the edge of the screen. */
+  clip: string;
+  rounds: number;
+  /** Where the first event's label rests, and whether the events come in from the right. */
   x: number;
   y: number;
   size: number;
+  leftward?: boolean;
+  /** Seconds until this pipe first moves. */
+  wait: number;
 }
 
-const { d, width, first, x, y, size } = Astro.props;
+const { id, d, width, first, length, collar, clip, rounds, x, y, size, leftward, wait } = Astro.props;
+const JOINT = 5;
+const loop = length * SIGNALS.length;
+const behind = leftward ? 1 : -1;
+// Large enough that the offset stays positive for a whole loop, which older Safari needs.
+const offset = (place: number) => loop * 4 - (collar - (place + 1) * length + JOINT / 2);
 ---
 
-<g data-pipe data-signal={first}>
+<g class="pl-pipe" style={{ '--pipe-step': `${length}px`, '--pipe-label-step': `${-behind * length}px`, '--pipe-wait': `${wait}s` }}>
   <path d={d} fill="none" stroke={COLOR.navy} stroke-width={width}></path>
   {
-    SIGNALS.map(({ label, fill, ink, icon }, i) => (
-      <g class:list={['pl-pipe-signal', { 'is-on': i === first }]} data-index={i}>
-        <path class="pl-pipe-flow" d={d} pathLength="1" fill="none" stroke={fill} stroke-width={width - 7} />
-        <g class="pl-pipe-label">
-          <path
-            d={icon}
-            transform={`translate(${x} ${y - size * 0.62}) scale(${(size * 1.24) / 20})`}
-            fill="none"
-            stroke={ink}
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <text x={x + size * 1.7} y={y + size * 0.35} font-size={size} font-weight="700" fill={ink}>
-            {label}
-          </text>
-        </g>
-      </g>
+    SIGNALS.map(({ fill }, i) => (
+      <path
+        class="pl-pipe-event"
+        d={d}
+        fill="none"
+        stroke={fill}
+        stroke-width={width - 7}
+        stroke-dasharray={`${length - JOINT} ${loop - length + JOINT}`}
+        style={{ '--pipe-from': `${offset((i - first + SIGNALS.length) % SIGNALS.length)}px` }}
+      />
     ))
   }
+  <defs>
+    <g id={id}>
+      {
+        SIGNALS.map(({ label, ink, icon }, i) => (
+          <g transform={`translate(${behind * i * length})`}>
+            <path
+              d={icon}
+              transform={`translate(0 ${-size * 0.62}) scale(${(size * 1.24) / 20})`}
+              fill="none"
+              stroke={ink}
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <text x={size * 1.7} y={size * 0.35} font-size={size} font-weight="700" fill={ink}>
+              {label}
+            </text>
+          </g>
+        ))
+      }
+    </g>
+  </defs>
+  <g clip-path={`url(#${clip})`}>
+    <g class="pl-pipe-labels">
+      {Array.from({ length: rounds }, (_, i) => <use href={`#${id}`} x={x + behind * (i * loop - first * length)} y={y} />)}
+    </g>
+  </g>
 </g>
+
+<style>
+  .pl-pipe {
+    --pipe-turn: 4.8s;
+  }
+
+  .pl-pipe-event {
+    stroke-dashoffset: var(--pipe-from);
+  }
+
+  /* Each event waits at the collar to be read, then the next one pushes it in. */
+  @media (prefers-reduced-motion: no-preference) {
+    .pl-pipe-event,
+    .pl-pipe-labels {
+      animation: calc(var(--pipe-turn) * 5) cubic-bezier(0.55, 0, 0.2, 1) calc(var(--pipe-wait) - var(--pipe-turn) * 0.74) infinite;
+    }
+
+    .pl-pipe-event {
+      animation-name: pl-pipe-event;
+    }
+
+    .pl-pipe-labels {
+      animation-name: pl-pipe-labels;
+    }
+  }
+
+  @keyframes pl-pipe-event {
+    0%, 14.8% { stroke-dashoffset: var(--pipe-from); }
+    20%, 34.8% { stroke-dashoffset: calc(var(--pipe-from) - var(--pipe-step)); }
+    40%, 54.8% { stroke-dashoffset: calc(var(--pipe-from) - var(--pipe-step) * 2); }
+    60%, 74.8% { stroke-dashoffset: calc(var(--pipe-from) - var(--pipe-step) * 3); }
+    80%, 94.8% { stroke-dashoffset: calc(var(--pipe-from) - var(--pipe-step) * 4); }
+    100% { stroke-dashoffset: calc(var(--pipe-from) - var(--pipe-step) * 5); }
+  }
+
+  @keyframes pl-pipe-labels {
+    0%, 14.8% { transform: translateX(0); }
+    20%, 34.8% { transform: translateX(var(--pipe-label-step)); }
+    40%, 54.8% { transform: translateX(calc(var(--pipe-label-step) * 2)); }
+    60%, 74.8% { transform: translateX(calc(var(--pipe-label-step) * 3)); }
+    80%, 94.8% { transform: translateX(calc(var(--pipe-label-step) * 4)); }
+    100% { transform: translateX(calc(var(--pipe-label-step) * 5)); }
+  }
+</style>

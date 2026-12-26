@@ -3,13 +3,11 @@ title: Direct a Docs Factory
 description: A Docs Factory keeps your customer-facing docs, team wiki or agent instructions current as your product changes. Your team directs it.
 routePath: /
 ---
-## Your docs team should direct a Docs Factory, not babysit Claude.
+## Stop babysitting Claude. Direct a Docs Factory.
 
-It keeps your docs current as your product changes. Safe updates merge once checks pass, and the nuanced ones wait for your team.
+Promptless learns your content strategy, rebuilds your docs around it, and writes documentation tests. That way, 80–95% of doc updates merge without needing human review.
 
-80–95% of docs updates merge with no human review once every layer is in place.
-
-It watches pull requests, Slack threads, tickets, meetings, and session traces. Each update goes through research, draft, checks and tests, then merge.
+It watches pull requests, Slack threads, tickets, meetings, and session traces. Every update goes through checks for links and style, terms, doc tests, and evals. Then it merges, or goes to someone on your team to decide if it's a pricing change or a new page.
 
 [Book a readiness review](https://promptless.ai/meet#book).
 

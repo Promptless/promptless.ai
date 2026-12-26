@@ -1,14 +1,14 @@
 ---
 // The factory for screens wide enough to show it side on: what it watches comes
-// in through pipes on the left, and one belt carries the finished content out on the
-// right. The team directs it from upstairs: one of them adds a machine from their plan,
-// and another decides on the pages that are the team's call. The drawing runs past its
+// in through pipes on the left, every update goes through the checks on the belt, and the
+// finished content goes out on the right. The team directs it from upstairs: one of them
+// adds a check from their plan, and another decides on the pages that are the team's call. The drawing runs past its
 // own frame on both sides so the pipes and the belt reach the edges of the screen.
 // It is night outside, so the walls and the belt out are blue against the navy page.
-import { COLOR, SURFACES } from './surfaces';
+import { CHECKS, COLOR, MACHINE } from './surfaces';
 import BeltPages from './BeltPages.astro';
-import Billboard from './Billboard.astro';
 import CallLabel from './CallLabel.astro';
+import CheckLabel from './CheckLabel.astro';
 import Crane from './Crane.astro';
 import LiftedPage from './LiftedPage.astro';
 import Machine from './Machine.astro';
@@ -21,6 +21,16 @@ const range = (start: number, end: number, step: number) =>
   Array.from({ length: Math.ceil((end - start) / step) }, (_, i) => start + i * step);
 
 // The pipes lie against each other and bend around one center on their way into the hopper.
+// Their events differ in length so the joints never line up. The pipe furthest along moves
+// first, so two pipes never hold the same event at once.
+const EVENTS = [
+  { length: 290, x: 36, wait: 3.9 },
+  { length: 245, x: 54, wait: 2.3 },
+  { length: 210, x: 70, wait: 0.9 },
+];
+// Where the machines for the checks stand, and which one the team is adding.
+const MACHINES = CHECKS.map((check, level) => ({ ...check, level, x: 464 + level * 118 }));
+const ADDING = 2;
 const PIPES = [0, 1, 2].map((i) => {
   const radius = 24 + (2 - i) * 41;
   const y = 390 - radius;
@@ -28,7 +38,7 @@ const PIPES = [0, 1, 2].map((i) => {
 });
 ---
 
-<svg viewBox="0 -34 1280 660" aria-hidden="true">
+<svg viewBox="0 100 1280 526" aria-hidden="true">
   <circle cx="176" cy="206" r="122" fill={COLOR.yellow}></circle>
   <rect x="-2000" y="580" width="6000" height="88" fill={COLOR.night}></rect>
 
@@ -37,72 +47,61 @@ const PIPES = [0, 1, 2].map((i) => {
     {range(1110, 3400, 120).map((x) => <rect x={x} y="528" width="12" height="52" fill={COLOR.blue} />)}
 
     {/* Drawn before the building, so its wall covers where the pages come out. */}
-    <clipPath id="pl-wide-out"><rect x="1030" y="438" width="2400" height="76"></rect></clipPath>
-    <g clip-path="url(#pl-wide-out)"><ShippedPages from={326} to={2300} y={444} arrive="pl-factory-emerge" /></g>
+    <clipPath id="pl-wide-out"><rect x="1030" y="400" width="2400" height="114"></rect></clipPath>
+    <g clip-path="url(#pl-wide-out)"><ShippedPages from={326} to={2900} base={508} arrive="pl-factory-emerge" /></g>
     <rect x="1030" y="508" width="2400" height="22" fill={COLOR.blue}></rect>
     {range(1066, 3400, 46).map((x) => <circle cx={x} cy="519" r="6" fill={COLOR.lavender} />)}
 
-    <g transform="translate(0 -34)">
-      {range(236, 640, 101).map((x, i) => (
-        <>
-          <path d={`M${x} 206V136L${x + 101} 206Z`} fill={i % 2 ? COLOR.pale : COLOR.white} />
-          <path d={`M${x} 136V206H${x + 22}V151Z`} fill={COLOR.lavender} />
-        </>
-      ))}
-      {[660, 980].map((x) => <rect x={x} y="150" width="12" height="60" fill={COLOR.blue} />)}
-      <rect x="592" y="52" width="452" height="116" rx="10" fill={COLOR.blue}></rect>
-      <rect x="592" y="46" width="452" height="112" rx="10" fill={COLOR.white}></rect>
-      {SURFACES.map(({ id, billboard }) => (
-        <g data-for={id} class="pl-factory-fade">
-          <Billboard x={614} y={102} size={66} {...billboard} />
-        </g>
-      ))}
-    </g>
+    {range(236, 1040, 101).map((x, i) => (
+      <>
+        <path d={`M${x} 172V102L${x + 101} 172Z`} fill={i % 2 ? COLOR.pale : COLOR.white} />
+        <path d={`M${x} 102V172H${x + 22}V117Z`} fill={COLOR.lavender} />
+      </>
+    ))}
 
     <rect x="236" y="166" width="808" height="414" fill={COLOR.blue}></rect>
     <rect x="250" y="180" width="780" height="384" fill={COLOR.pale}></rect>
 
     {/* The team's floor */}
-    <rect x="478" y="180" width="552" height="174" fill={COLOR.lavender}></rect>
-    {[478, 662, 846].map((x) => <path d={`M${x + 54} 180H${x + 124}L${x + 58} 354H${Math.max(x - 12, 478)}Z`} fill={COLOR.white} opacity=".28" />)}
-    <Plan x={490} y={196} />
-    <Person x={664} y={354} scale={1.55} skin="#F0C3A0" hair="#7A3B22" shirt={COLOR.white} longHair reach={{ x: -39, y: -48 }} />
+    <rect x="478" y="180" width="552" height="142" fill={COLOR.lavender}></rect>
+    {[478, 662, 846].map((x) => <path d={`M${x + 54} 180H${x + 124}L${x + 70} 322H${Math.max(x, 478)}Z`} fill={COLOR.white} opacity=".28" />)}
+    <Plan x={490} y={190} />
+    <Person x={638} y={322} scale={1.55} skin="#F0C3A0" hair="#7A3B22" shirt={COLOR.white} longHair reach={{ x: -39, y: -48 }} />
     <g class="pl-yes">
-      <path d="M942 326H914" stroke={COLOR.coral} stroke-width="21" stroke-linecap="round"></path>
-      <circle cx="913" cy="326" r="11" fill="#8A5638"></circle>
+      <path d="M905 294H933" stroke={COLOR.coral} stroke-width="21" stroke-linecap="round"></path>
+      <circle cx="934" cy="294" r="11" fill="#8A5638"></circle>
     </g>
-    <Person x={974} y={354} scale={1.55} skin="#8A5638" hair="#1E1730" shirt={COLOR.coral} />
-    <rect x="478" y="354" width="552" height="38" fill={COLOR.navy}></rect>
-    <text x="498" y="379" font-size="16" font-weight="700" fill={COLOR.white}>Your docs team</text>
+    <Person x={873} y={322} scale={1.55} skin="#8A5638" hair="#1E1730" shirt={COLOR.coral} />
+    <rect x="478" y="322" width="552" height="38" fill={COLOR.navy}></rect>
 
-    {/* What it watches. Each pipe changes on its own, whatever the factory is making. */}
-    <g data-pipes>
-      {PIPES.map(({ y, d }, i) => <Pipe d={d} width={44} first={i} x={42} y={y} size={17} />)}
-    </g>
+    {/* What it watches. The pipes move in turn, whatever the factory is making. */}
+    <clipPath id="pl-wide-pipes"><rect x="-2000" y="250" width="2236" height="150"></rect></clipPath>
+    {PIPES.map(({ y, d }, i) => (
+      <Pipe id={`pl-wide-pipe-${i}`} d={d} width={44} first={i} collar={2236} clip="pl-wide-pipes" rounds={3} y={y} size={17} {...EVENTS[i]} />
+    ))}
     <rect x="228" y="258" width="16" height="134" rx="4" fill={COLOR.navy}></rect>
 
-    <rect x="262" y="508" width="762" height="22" rx="11" fill={COLOR.navy}></rect>
+    <rect x="262" y="508" width="780" height="22" rx="11" fill={COLOR.navy}></rect>
     {range(280, 1016, 46).map((x) => <circle cx={x} cy="519" r="6" fill={COLOR.lavender} />)}
-    <BeltPages id="pl-wide-belt" pick={848} y={466} from={404} to={1020} />
-    {[330, 590, 700, 868, 1004].map((x) => <rect x={x} y="530" width="10" height="36" fill={COLOR.navy} />)}
-
-    {/* The lift from the checks up to the team */}
-    <rect x="844" y="386" width="40" height="122" rx="6" fill={COLOR.navy}></rect>
-    <path d="M864 448v-22m-7 7l7-7 7 7" fill="none" stroke={COLOR.white} stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+    {/* Once checked, an update rides straight out, or up to the team from here. */}
+    <rect x="940" y="354" width="90" height="154" fill={COLOR.navy}></rect>
+    <path d="M985 424v-36m-11 11l11-11 11 11" fill="none" stroke={COLOR.white} stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path>
+    <BeltPages id="pl-wide-belt" pick={969} y={466} from={404} to={1030} checks={MACHINES.map(({ x }) => x + MACHINE.width / 2)} />
 
     <path d="M276 442H444L424 508H296Z" fill={COLOR.navy}></path>
     <rect x="268" y="434" width="184" height="16" rx="8" fill={COLOR.deepBlue}></rect>
-    <Machine x={478} y={404} w={92} fill={COLOR.coral} step="research" />
-    <Machine x={616} y={404} w={92} fill={COLOR.yellow} step="draft" />
-    <Machine x={898} y={404} w={116} fill={COLOR.lavender} step="merge" />
-    <Crane id="pl-wide-crane" x={738} y={404} w={92} ceiling={186} floor={354} floorBase={392} />
-    <LiftedPage x={864} top={285} beltY={466} w={52} h={69} />
-    <CallLabel x={957.5} y={359} w={137} h={28} size={15} />
-    <g font-size="16" font-weight="700" text-anchor="middle" fill={COLOR.navy}>
-      <text x="524" y="555">Research</text>
-      <text x="662" y="555">Draft</text>
-      <text x="784" y="555">Checks and tests</text>
-      <text x="956" y="555">Merge</text>
+    {MACHINES.map(({ level, x }) =>
+      level === ADDING ? (
+        <Crane id="pl-wide-crane" x={x} base={508} level={level} ceiling={186} floor={322} floorBase={360} />
+      ) : (
+        <Machine x={x} base={508} level={level} />
+      )
+    )}
+    <LiftedPage id="pl-wide-lift" x={985} floor={322} belt={508} w={50} out={1030} />
+    <CallLabel x={921} y={327} w={196} h={28} size={15} />
+    <g font-size="17" font-weight="700" text-anchor="middle" fill={COLOR.navy}>
+      {MACHINES.map(({ x, label, forAgents }) => <CheckLabel x={x + MACHINE.width / 2} y={555} label={label} forAgents={forAgents} />)}
+      <text x="985" y="555">Merge</text>
     </g>
     <rect x="1030" y="166" width="14" height="414" fill={COLOR.blue}></rect>
     <rect x="236" y="564" width="808" height="16" fill={COLOR.blue}></rect>
@@ -126,7 +125,7 @@ const PIPES = [0, 1, 2].map((i) => {
     }
 
     50% {
-      transform: translateX(-15px);
+      transform: translateX(19px);
     }
   }
 </style>
