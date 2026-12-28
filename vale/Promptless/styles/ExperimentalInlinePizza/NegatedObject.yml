@@ -1,30 +1,36 @@
-# Negation on the object: "The proxy performs no parsing" asserts an action and
-# then empties it, so the reader has to undo the verb at the end. With
-# "specify" and "enforce" there are also two readings: "enforces no spaces" can
-# mean that spaces are forbidden or that the tool doesn't check.
+# "Does no parsing" hides the action in a noun. "Enforces no spaces"
+# can mean either a ban or no check. Skip plain statements of absence
+# like "sends no data", where moving "no" adds words without clarity.
 #
-# Only verbs of action are matched. "Has no", "includes no", "requires no" and
-# "found no" state an absence and read in one pass. So does a condition such as
-# "if you pass no value". Those are left out.
-#
-# The complaint about "verbed no X" is from
 # https://news.ycombinator.com/item?id=50929145
-extends: sequence
-message: "'%[1]s %[2]s %[3]s' puts the negation on the object. Negate the verb ('doesn't perform any'), or say what happens instead."
-level: warning
+extends: existence
+message: "Say what the tool skips or forbids. Try 'doesn’t parse' or 'forbids spaces'."
+level: suggestion
 ignorecase: true
+scope: sentence
+nonword: true
 tokens:
-  - tag: VBD|VBZ|VBP
-    pattern: '(?:perform(?:s|ed)?|do|does|did|appl(?:y|ies|ied)|specif(?:y|ies|ied)|enforc(?:e|es|ed)|export(?:s|ed)?|loads?|loaded|sets?|touch(?:es|ed)?|sends?|sent|writes?|wrote|emits?|emitted|calls?|called)'
-  - pattern: "no"
-  - tag: NN|NNS|JJ|VBG|NNP
-    pattern: '(?!(?:longer|more|less|fewer|other|further|matter|one|later|sooner|harm|good|damage)$)[A-Za-z][\w-]*'
+  - '\b(?:do|does|did|perform(?:s|ed)?)\s+no\s+(?:[\w-]+\s+){0,2}(?:[a-z-]*(?:checking|parsing|searching|filtering|processing|logging|tracking|testing|ation|sion)|checks?|tests?|lookups?)\b'
+  - '\benforce[sd]?\s+no\s+(?!more\b|further\b|other\b|longer\b)[a-z]+\b(?!-)'
 tests:
-  - name: negation after the verb
-    input: "The proxy performs no parsing. The rule enforces no spaces."
+  - name: hidden action and uncertain ban
+    input: |
+      The proxy performs no parsing.
+
+      The rule enforces no spaces.
+
+      It does no
+      extension searching. It does no typechecking.
     want: |
-      1:11:ExperimentalInlinePizza.NegatedObject:'performs no parsing' puts the negation on the object. Negate the verb ('doesn't perform any'), or say what happens instead.
-      1:41:ExperimentalInlinePizza.NegatedObject:'enforces no spaces' puts the negation on the object. Negate the verb ('doesn't perform any'), or say what happens instead.
-  - name: ordinary absence
-    input: "The option has no effect. The audit found no errors. If you pass no value, the build requires no configuration. The tags no longer need a prefix. The proxy doesn't parse the body."
+      1:11:ExperimentalInlinePizza.NegatedObject:Say what the tool skips or forbids. Try 'doesn’t parse' or 'forbids spaces'.
+      3:10:ExperimentalInlinePizza.NegatedObject:Say what the tool skips or forbids. Try 'doesn’t parse' or 'forbids spaces'.
+      5:4:ExperimentalInlinePizza.NegatedObject:Say what the tool skips or forbids. Try 'doesn’t parse' or 'forbids spaces'.
+      6:25:ExperimentalInlinePizza.NegatedObject:Say what the tool skips or forbids. Try 'doesn’t parse' or 'forbids spaces'.
+  - name: absence and quantity
+    input: |
+      The option has no effect. The audit found no errors. If you pass no value, the build requires no configuration.
+
+      The tags no longer need a prefix. The proxy doesn't parse the body.
+
+      The client sends no data. The mounts specified no preference. The server enforces no more than two limits. It does no harm.
     want: ""

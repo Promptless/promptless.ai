@@ -1,29 +1,39 @@
-# A paragraph whose subject is a bare "This" or "That", after a paragraph of two
-# or more sentences. The pronoun points back at an idea, but a paragraph break
-# says that the idea is finished. The reader has to cross the break again and
-# decide whether "This" means the last clause, the last sentence, or the whole
-# paragraph. A noun after the pronoun settles it: "This rebuild explains ...".
-#
-# The rule reads the raw file, because it has to see the paragraph before. It
-# skips a paragraph after a list, a table, or a code block, where "This" plainly
-# means the block. It skips "This is" and "This means", which define or explain,
-# and a paragraph that leads into a block with a colon.
+# Bare "This" or "That" after several sentences can point to more than
+# one idea. Look back across a blank line in raw Markdown. Require two
+# sentence endings in one prose paragraph and a likely verb after the break.
 extends: existence
-message: "This paragraph opens with '%s', and the paragraph before it has more than one sentence. Put a noun after the pronoun, or name the thing."
+message: "If '%s' could point to more than one thing, name the action or object you mean."
 level: suggestion
 scope: raw
 nonword: true
 tokens:
-  - '(?<=(?:(?![-*+|>#]+\s|\d+[.)]\s|```|~~~|\{[{%])\S+(?:[ \t]+|\n(?![ \t]*\n)[ \t]*)){24}\S*(?:[a-z\d)*_]|(?<=[^`])`)[.!?][)\"]?[ \t]*\n[ \t]*\n)(?<=[.!?][)\"]?\s+[A-Z`][^\n]*(?:\n(?![ \t]*\n)[^\n]*)*\n[ \t]*\n)(?:This|That)\s+(?!(?:is|was|will be)\s+(?:(?:not|just|only|really|also)\s+)*(?:an?|the|our|my|your|where|what|why|all|because|it|called|known|(?:shown|illustrated|depicted)\s+(?:in|by|below))\b)(?!brings\s+us\b|makes\s+(?:perfect\s+)?sense\b|(?:sounds|seems|looks|feels)\b|(?:may|might|can)\s+(?:seem|feel|sound|look|remind|not\s+make\s+sense)\b)(?!(?:also\s+|always\s+)?means\b)(?!(?:raises|leads|poses|works)\b)(?:will|can|could|may|might|must|should|would|also|(?!changes?\s+(?:is|was|will))[a-z]+(?<![siua])s)\b(?!\s+(?:is|are|was|will|can|has)\b)(?![^\n]*(?:\n[^\n]+)*:[ \t]*\n)'
+  - >-
+    (?x)
+    (?<= (?:\A|\n[\t\x20]*\r?\n)
+    [A-Z`] (?:[^\n|]|\n(?=[A-Za-z`])){1,900}
+    (?<!\b\w) [.!?] (?:[\t\x20]+|\r?\n) [A-Z`]
+    (?:[^\n|]|\n(?=[A-Za-z`])){1,600}
+    [.!?][)"”]? [\t\x20]*\r?\n[\t\x20]*\r?\n )
+    (?:This|That)
+    (?= (?:['’]ll|(?:[\t\x20]+|\r?\n)(?:also\s+)?(?:can|could|will|would|should|may|might|must|does|allows|causes|ensures|explains|gives|includes|makes|provides|removes|requires|affects))\b )
 tests:
-  - name: reported
+  - name: two possible causes
     input: |
-      The cache stores one entry for each user and drops it after an hour. A second worker rebuilds the entry in the background, so most requests never wait for the database at all.
+      The cache drops each entry after an hour. A worker rebuilds it
+      in the background, so requests rarely wait for the database.
 
       This explains the drop in latency.
     want: |
-      3:1:ExperimentalInlinePizza.ParagraphOpensWithThis:This paragraph opens with 'This explains', and the paragraph before it has more than one sentence. Put a noun after the pronoun, or name the thing.
-  - name: left alone
+      4:1:ExperimentalInlinePizza.ParagraphOpensWithThis:If 'This' could point to more than one thing, name the action or object you mean.
+  - name: wrapped verb
+    input: |
+      One worker checks the queue. A second worker restarts failed jobs.
+
+      That
+      could cause delays.
+    want: |
+      3:1:ExperimentalInlinePizza.ParagraphOpensWithThis:If 'That' could point to more than one thing, name the action or object you mean.
+  - name: explicit noun, block, list or single sentence
     input: |
       The cache stores one entry for each user and drops it after an hour. A second worker rebuilds the entry in the background, so most requests never wait for the database at all.
 
@@ -36,4 +46,18 @@ tests:
       ```
 
       This creates the binary.
+
+      A worker starts the server.
+
+      The worker checks whether each of the queued jobs has already been assigned to another worker before it takes any jobs from the shared queue.
+
+      This can cause delays.
+
+      - Choose a queue. Set the maximum number of workers on the queue before you enable the service and start processing new jobs.
+
+      This can prevent delays.
+
+      The server uses a cache. The worker restarts every hour.
+
+      This secrets engine supports two formats.
     want: ""

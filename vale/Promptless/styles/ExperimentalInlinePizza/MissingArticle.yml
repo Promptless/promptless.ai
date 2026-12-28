@@ -1,31 +1,60 @@
-# A singular count noun with no article: "the command returns error", "Page
-# should respect the extension". English needs "a" or "the" there. The article
-# also tells the reader whether the thing is new or already known: "returns
-# error" could mean this error or any error.
-#
-# Vale's tagger can't tell a count noun from a mass noun ("traffic") or a name,
-# so the rule lists common count nouns in three positions: before a verb at the
-# start of a sentence, after a verb, and after a preposition. Headings and
-# tables are clipped on purpose, so they pass. Turn the rule off for changelogs
-# in clipped style.
+# A bare singular like "returns error" leaves readers to infer whether
+# one particular error is meant. Check common count nouns in prose.
+# Skip headings, tables, noun modifiers, class definitions and grouping
+# by user, where the short form can be intentional.
 extends: existence
-message: "'%s' has a singular noun with no article. Add 'a' or 'the', or make the noun plural."
+message: "Add 'a' or 'an' for one of many, or 'the' for a specific one."
 level: warning
 scope: sentence & ~heading & ~table
+ignorecase: true
+nonword: true
 tokens:
-  - '\A(?!(?:Error|String|Object|Function|File|Request|Response|Event|Image|Module|Plugin|Template) (?:is|was|has) (?:an?|the)\b)(?i:error|exception|function|handler|file|server|container|component|object|callback|event|request|response|variable|parameter|directory|folder|page|button|module|warning|script|string|client|template|plugin|image|query|column|worker|endpoint) (?:is|was|has|returns|throws|takes|sets|creates|sends|fails|uses|does|must|should|will|can|cannot|exits|expects|accepts|opens|needs|owns)'
-  - '(?<!\b(?i:the|this|that|each|every|our|your|its|an?) )(?i:returns|throws|throw|creates|sends|adds|removes|deletes|emits|raises|raise|returning|throwing|sending) (?i:error|exception|function|handler|file|container|component|object|callback|event|request|response|variable|parameter|directory|folder|page|button|module|warning|script|promise|array|string|template|plugin|image|query|column|endpoint|flag)(?=[,;)]|\.(?!\w)| (?:if|when|that|which|with|for|in|from|to|on|because|after|before|instead|unless|while)\b)'
-  - '(?<!(?:logged|signed|built|plugged)[ -])(?:(?<!\b(?:group|sort|filter|order|index|partition|split|search|limit|broken|break|count|aggregate|slice|segment|key)\w*(?: [\w-]+){0,4} )by user|(?:in|from) (?:browser|container|registry|client)|(?:on|from) server|(?:in|into|from) (?:registry|repository))(?=[,;)]|\.(?!\w)| (?:if|when|that|which|with|for|in|is|because|after|before|unless|while)\b)'
+  - |-
+    (?x) \A(?!(?-i:Error|String|Object|Function|File|Request|Response|Event|Image|Module|Plugin|Template)
+        \s+(?:is|was|has)\s+(?:an?|the)\b)
+    (?:error|exception|function|handler|file|server|container|component|object|callback|
+       event|request|response|variable|parameter|directory|folder|page|button|module|
+       warning|script|string|client|template|plugin|image|query|column|worker|endpoint)\s+
+    (?:is|was|has|returns|throws|takes|sets|creates|sends|fails|uses|does|must|should|will|
+       can|cannot|exits|expects|accepts|opens|needs|owns|(?:is|was|has|does|should|wo|ca)n['’]t)\b
+  - |-
+    (?x) (?<![\w.-])(?<!\b(?:the|this|that|each|every|our|your|its|an?)\s+)
+    (?:returns|(?<=\A|\b(?:to|can|must|may|should|will)\s+)return|throws?|creates|sends|
+       adds|removes|deletes|emits|raises?|returning|throwing|sending)\s+
+    (?:error|exception|function|handler|file|container|component|object|callback|event|
+       request|response|variable|parameter|directory|folder|page|button|module|warning|
+       script|promise|array|string|template|plugin|image|query|column|endpoint|flag)
+    (?=\z|[,;)]|\.(?!\w)|\s+(?:if|when|that|which|with|for|in|from|to|on|because|after|before|instead|unless|while)\b)
+  - |-
+    (?x) \b(?:
+      (?<=\b(?:moved|set|configured|selected|created|specified|provided|sent|chosen|deleted|
+               edited|used|changed|minimi[sz]ed|maximi[sz]ed|resi[sz]ed|closed|opened|presented)\s+)by\s+user
+      |(?<!(?:logged|signed|built|plugged)[\s-])(?:in|from)\s+(?:browser|container|registry|client)
+      |(?:on|from)\s+server
+      |(?:in|into|from)\s+repository
+      |into\s+registry
+    )
+    (?=\z|[,;)]|\.(?!\w)|\s+(?:if|when|that|which|with|for|in|is|because|after|before|unless|while)\b)
 tests:
-  - name: subject, object, and object of a preposition
-    input: "Page should respect the extension. The command returns error when the container is stopped. The window can be moved by user."
+  - name: a missing article in prose
+    input: |
+      Page should respect the extension. The command returns error when the container is stopped. The window can be moved by user.
+
+      Server doesn’t allow anonymous binds. The app runs in
+      browser.
+
+      The handler may throw exception. Callback can't return a value.
     want: |
-      1:1:ExperimentalInlinePizza.MissingArticle:'Page should' has a singular noun with no article. Add 'a' or 'the', or make the noun plural.
-      1:48:ExperimentalInlinePizza.MissingArticle:'returns error' has a singular noun with no article. Add 'a' or 'the', or make the noun plural.
-      1:117:ExperimentalInlinePizza.MissingArticle:'by user' has a singular noun with no article. Add 'a' or 'the', or make the noun plural.
-  - name: articles, plurals, noun modifiers, class names and a heading
+      1:1:ExperimentalInlinePizza.MissingArticle:Add 'a' or 'an' for one of many, or 'the' for a specific one.
+      1:48:ExperimentalInlinePizza.MissingArticle:Add 'a' or 'an' for one of many, or 'the' for a specific one.
+      1:117:ExperimentalInlinePizza.MissingArticle:Add 'a' or 'an' for one of many, or 'the' for a specific one.
+      3:1:ExperimentalInlinePizza.MissingArticle:Add 'a' or 'an' for one of many, or 'the' for a specific one.
+      3:52:ExperimentalInlinePizza.MissingArticle:Add 'a' or 'an' for one of many, or 'the' for a specific one.
+      6:17:ExperimentalInlinePizza.MissingArticle:Add 'a' or 'an' for one of many, or 'the' for a specific one.
+      6:34:ExperimentalInlinePizza.MissingArticle:Add 'a' or 'an' for one of many, or 'the' for a specific one.
+  - name: articles and other uses of bare nouns
     input: |
       # Client does not connect
 
-      The page should load. The command returns error codes. It removes file and folder permissions. Rows are sorted by user, then by date. Error is the base class. The setting is read from server.json. Traffic is encrypted.
+      The page should load. The command returns error codes. It removes file and folder permissions. Rows are sorted by user, then by date. Error is the base class. The setting is read from server.json. Traffic is encrypted. Fix the assert.throws error in the test. Fix the unchecked return warning from the compiler. Page size is fixed. File issues here. The page is built in browser tools.
     want: ""

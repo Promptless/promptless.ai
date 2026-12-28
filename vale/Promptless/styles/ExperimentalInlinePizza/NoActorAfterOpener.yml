@@ -1,27 +1,48 @@
-# An opening phrase whose verb has no subject ("Before upgrading the cluster",
-# "To avoid downtime"), followed by "it is" or "there are". Grammar sends the
-# reader to the main clause to learn who upgrades, and "it" and "there" stand
-# for nobody. The instruction then arrives late, as an infinitive after an
-# adjective: "it is recommended to run the check".
-#
-# "It is" counts only before an adjective of advice or possibility, because
-# "it" can refer to a noun: "After loading the page, it is cached". An opening
-# clause with its own subject passes: "When caching is enabled, there is a
-# delay".
+# After "When upgrading" or "To avoid downtime", "it is recommended"
+# and "there are" delay the instruction or hide who acts. Limit "it" to
+# advice and possibility so a reference like "it is cached" passes.
+# Stop at the first comma to avoid matching a later clause.
 extends: existence
-message: "'%s' never says who acts. Give the instruction after the comma, or name the actor ('you can')."
+message: "After the comma, give the instruction or say who acts."
 level: warning
 scope: sentence
+ignorecase: true
 nonword: true
 tokens:
-  - '^(?:When|After|Before|By|Once|Upon|Without) (?:\w+ly )?(?!(?:nothing|something|everything|anything|spring|string)\b)\w{2,}ing\b(?! (?:is|are|was|were|has|have|completes?|finishes|fails|succeeds|starts|stops|ends|begins)\b)(?: [^;:]{3,100}?)?, (?:it(?:[’'']s| is| was| will be| can be| may be| might be) (?:\w+ly )?(?:recommended|important|necessary|required|useful|helpful|essential|advisable|suggested|best|a good idea|better|possible|impossible|sufficient|enough|good|crucial|critical|advised|needed|worth|common|easy|easier|hard|difficult|desirable|preferable|wise|safe)|there(?:[’'']s| is| are| was| were| will be| may be| can be| might be))\b'
-  - '^(?:In order to|To) (?!(?:date|this|that|the|me|us|my|our|put it)\b)[^;:]{5,120}?, (?:it(?:[’'']s| is| can be| may be| might be) (?:\w+ly )?(?:recommended|important|necessary|required|useful|helpful|essential|advisable|suggested|best|a good idea|better|sufficient|enough|good|crucial|critical|advised|needed|worth)|there(?:[’'']s| is| are))\b'
+  - |-
+    (?x)
+    \A(?:(?:when|while|after|before|by|once|upon|without)\s+(?:\w+ly\s+)?
+        (?!(?:some|any|every|no)thing\b)\w{2,}ing\b
+        (?![^,;:!?]*\b(?:is|are|was|were|has|have|can|will|completes?|finishes|fails|succeeds|starts|stops|ends|begins)\b)
+      |(?:in\s+order\s+)?to\s+(?!(?:date|this|that|the|me|us|my|our|put\s+it)\b)\w+\b)
+    [^,;:!?]{0,120},\s+
+    (?:it(?:['’]s|\s+(?:is|was|(?:will|can|may|might)\s+be))\s+(?:\w+ly\s+)?
+        (?:recommended|important|necessary|required|useful|helpful|essential|advisable|suggested
+          |best|a\s+good\s+idea|better|possible|sufficient|enough|good|crucial|critical|advised
+          |needed|worth|preferable|wise)
+      |there(?:['’]s|\s+(?:is|are|was|were|(?:will|may|can|might)\s+be)))\b
 tests:
-  - name: nobody to do the opening action
-    input: "Before upgrading the cluster, it is recommended to run the check. To avoid downtime, there are two settings to change."
+  - name: reported
+    input: |
+      Before upgrading the cluster, it is recommended to run the check. To avoid downtime, there are two settings to change.
+
+      While updating the index,
+      it’s best to pause writes.
+
+      To test, it's helpful to use a copy.
+
+      When using the API, it is strongly recommended that you set a timeout.
     want: |
-      1:1:ExperimentalInlinePizza.NoActorAfterOpener:'Before upgrading the cluster, it is recommended' never says who acts. Give the instruction after the comma, or name the actor ('you can').
-      1:67:ExperimentalInlinePizza.NoActorAfterOpener:'To avoid downtime, there are' never says who acts. Give the instruction after the comma, or name the actor ('you can').
-  - name: named actors, real pronouns, and openers with a subject
-    input: "Before upgrading the cluster, run the check. To avoid downtime, you can change two settings. After loading the page, it is cached. When caching is enabled, there is a delay."
+      1:1:ExperimentalInlinePizza.NoActorAfterOpener:After the comma, give the instruction or say who acts.
+      1:67:ExperimentalInlinePizza.NoActorAfterOpener:After the comma, give the instruction or say who acts.
+      3:1:ExperimentalInlinePizza.NoActorAfterOpener:After the comma, give the instruction or say who acts.
+      6:1:ExperimentalInlinePizza.NoActorAfterOpener:After the comma, give the instruction or say who acts.
+      8:1:ExperimentalInlinePizza.NoActorAfterOpener:After the comma, give the instruction or say who acts.
+  - name: left alone
+    input: |
+      Before upgrading the cluster, run the check. To avoid downtime, you can change two settings.
+
+      After loading the page, it is cached. When caching is enabled, there is a delay.
+
+      When something goes wrong, it is important to retry. While testing the API is useful, there are other priorities. To the reader, it is important.
     want: ""

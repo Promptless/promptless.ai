@@ -1,44 +1,49 @@
-# "Them" with two plural nouns to choose from: "The source proves theorems that
-# are not among the 41 published statements; the repository's README lists 62 of
-# them." Both "theorems" and "statements" are plural, so grammar allows either
-# one, and the two readings make different claims. The reader has to guess, and
-# nothing in the sentence says that a guess was needed.
-#
-# Readers usually take a pronoun that opens a clause ("they expire", "some of them
-# expire") as the subject of the clause before, so those forms pass. A quantity
-# that comes after a new subject or verb ("the README lists 62 of them") has no
-# such default, and the rule reports only that form.
-#
-# It needs two plural nouns in one clause and the quantity in a later clause or
-# sentence. It skips two nouns joined by "and" or "or", which "them" can cover
-# together. A regular expression can't tell a plural noun from a verb such as
-# "runs", so the pattern lists common verbs to skip. It also can't tell when only
-# one of the nouns makes sense, which is the usual false alert.
-#
-# The sentence comes from https://news.ycombinator.com/item?id=50926677
+# A count ending in "of them" can refer to either of two groups.
+# Look for plural endings linked by a verb or preposition, then a new
+# clause with a count. Skip lists and clause-initial counts because
+# "them" can cover the whole list or continue the previous subject.
+# https://news.ycombinator.com/item?id=50926677
 extends: existence
-message: "'%s': 'them' could mean either plural noun. Replace 'them' with the noun you mean."
+message: "If 'them' could refer to two groups, name the group you counted."
 level: suggestion
 scope: text
+ignorecase: true
 nonword: true
 tokens:
-  - '(?<![/(] ?)\b(?!(?:is|has|was|does|this|its|as|us|thus|uses|gives|needs|means|makes|takes|gets|sets|shows|runs|allows|lets|provides|contains|returns|works|includes|requires|supports|creates|always|sometimes|perhaps|across|less|unless|various|previous|access|process|status|class|address|https|plus|besides|towards|causes|adds|depends|exists|starts|helps|follows|becomes|specifies|describes|represents|enables|defines|applies|matches|serves|calls|happens|keeps|refers|remains|looks|goes|says|seems|expects|accepts|removes|sends|reads|writes|tells|determines|controls|corresponds|occurs|ensures|appears|assumes|proves|consists|considers|identifies|receives|encodes|encounters|imports|registers|affects|averages|asks|uploads|charges|indicates|selects|forwards|maps|holds|throws|exports|renders|loads|stores|produces|focuses|understands|lists|wins|builds|details|orchestrates|presents|kubernetes|js|css|hours|minutes|seconds|days|times|lots|sorts|kinds|types)\b)(?<!\b(?:it|which|that|who|then|this|he|she) )[a-z][a-z-]{2,}(?<![siu\W])s\b(?!,|(?: and| or| of)\b)(?: (?!and\b|or\b)[^\s.;:?!()/]+){1,14}?(?<!,)(?<!\band)(?<!\bor)(?<!\bas) (?!(?:is|has|was|does|this|its|as|us|thus|uses|gives|needs|means|makes|takes|gets|sets|shows|runs|allows|lets|provides|contains|returns|works|includes|requires|supports|creates|always|sometimes|perhaps|across|less|unless|various|previous|access|process|status|class|address|https|plus|besides|towards|causes|adds|depends|exists|starts|helps|follows|becomes|specifies|describes|represents|enables|defines|applies|matches|serves|calls|happens|keeps|refers|remains|looks|goes|says|seems|expects|accepts|removes|sends|reads|writes|tells|determines|controls|corresponds|occurs|ensures|appears|assumes|proves|consists|considers|identifies|receives|encodes|encounters|imports|registers|affects|averages|asks|uploads|charges|indicates|selects|forwards|maps|holds|throws|exports|renders|loads|stores|produces|focuses|understands|lists|wins|builds|details|orchestrates|presents|kubernetes|js|css|hours|minutes|seconds|days|times|lots|sorts|kinds|types)\b)(?<!\b(?:it|which|that|who|then|this|he|she) )[a-z][a-z-]{2,}(?<![siu\W])s\b(?:[^.;:?!()]{0,80}?(?:[,;:—]|(?= (?:if|when|because|although|though|and|but|so) ))|[^.;:?!()]{0,60}[.;])\s(?:[^\s.;:?!,()]+ ){0,8}?(?!(?i:(?:and|but|so|or|if|when|although|though|because|since|where|while|which|that|then|at|least|only|just|even|how|in|of|on|for|to|with|across|more|than|also|please|now|here)) )[^\s.;:?!,()]+ (?:[^\s.;:?!,()]+ ){0,3}?(?<!\b(?:and|but|so|or) )(?:\d[\d,]*|one|two|three|four|five|six|seven|eight|nine|ten|some|most|many|several|few|all|none|any|each) of them\b'
+  - |-
+    (?x) \b(?!this\b|its\b|thus\b)[a-z][\w-]+(?<!s)s\s+
+    (?:(?:that|which|who)\s+)?
+    (?:are|were|have|had|for|with|in|on|among|contain|include|use|run)\s+
+    (?:(?!(?:and|or|as|is|are|was|were|has)\b)[\w-]+\s+){0,6}?
+    (?!this\b|its\b|thus\b)[a-z][\w-]+(?<!s)s\b
+    (?:\s+(?!and\b|or\b)[\w-]+){0,3}?
+    (?:,\s+[^,.;:!?]{1,32})?(?:[,;:.]\s+|\s+(?=if\b|when\b|but\b|and\b))
+    (?:(?:and|but|so|if|when|because)\s+)?
+    (?!(?:and|but|so|if|when|because)\b)
+    (?:[\w*'’-]+\s+){1,9}?
+    (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|some|most|many|several|few|all|none|any|each)
+    \s+of\s+them\b
 tests:
-  - name: reported
+  - name: two possible groups
     input: |
-      The source proves theorems that are not among the 41 published statements; the repository's README lists 62 of them.
+      The source proves theorems that are not among the 41 published statements; the README lists 62 of them.
 
       Most hosts were running old database servers, so I disabled the checks on ten of them.
+
+      Labels for fields appear in lists, and we changed two of
+      them.
+
+      Keys are status codes, like 200, and the table gives details for each of them.
     want: |
-      1:19:ExperimentalInlinePizza.AmbiguousOfThem:'theorems that are not among the 41 published statements; the repository's README lists 62 of them': 'them' could mean either plural noun. Replace 'them' with the noun you mean.
-      3:6:ExperimentalInlinePizza.AmbiguousOfThem:'hosts were running old database servers, so I disabled the checks on ten of them': 'them' could mean either plural noun. Replace 'them' with the noun you mean.
-  - name: left alone
+      1:19:ExperimentalInlinePizza.AmbiguousOfThem:If 'them' could refer to two groups, name the group you counted.
+      3:6:ExperimentalInlinePizza.AmbiguousOfThem:If 'them' could refer to two groups, name the group you counted.
+      5:1:ExperimentalInlinePizza.AmbiguousOfThem:If 'them' could refer to two groups, name the group you counted.
+      8:1:ExperimentalInlinePizza.AmbiguousOfThem:If 'them' could refer to two groups, name the group you counted.
+  - name: a named group or a shared set
     input: |
-      The source proves theorems that are not among the 41 published statements; the README lists 62 of these theorems.
+      The source proves theorems that are not among the 41 published statements; the README lists 62 theorems.
 
       The queue holds jobs and results, and all of them expire. The job starts three workers, and two of them are idle.
 
-      The jobs run as separate processes, and some of them are idle.
-
-      The tokens identify users; they expire after an hour.
+      The jobs run as separate processes, and some of them are idle. We covered several cases in this post, but we may have missed some of them. The tokens identify users. They expire after an hour.
     want: ""
