@@ -1,0 +1,197 @@
+---
+title: Monitor self-hosted Promptless for Docs
+description: Trace a request to the agent Jobs that handled it, and export logs, traces, and metrics from your installation to your own OpenTelemetry collector.
+id: for-docs-self-hosting-monitor
+slug: docs/for-docs/self-hosting/monitor
+type: how-to
+action: develop
+tags:
+  - self-hosting
+  - deployment
+keywords:
+  - self-hosted Promptless monitoring
+  - OpenTelemetry
+  - OTLP collector
+  - observability
+  - trace a request
+  - investigate.py
+  - agent Job logs
+  - monitoring.otlpEndpoint
+language: en
+audiences:
+  - aud-enterprise-docs-team
+intent: trace a request through a self-hosted Promptless for Docs installation to its agent Jobs, and send the installation's logs, traces, and metrics to a customer-run OpenTelemetry collector
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - deploy:self-hosted
+  - deploy:kubernetes
+  - cloud:aws
+concepts:
+  - self-hosting
+  - helm
+  - kubernetes
+prerequisites:
+  - for-docs-self-hosting-deploy
+related-pages:
+  - for-docs-self-hosting-troubleshoot
+  - for-docs-self-hosting-configuration-reference
+  - for-docs-self-hosting-upgrades
+risks:
+  - read-only
+sample-questions:
+  - How do I find the agent Jobs that handled a Slack request in self-hosted Promptless for Docs?
+  - How do I send self-hosted Promptless for Docs telemetry to my OpenTelemetry collector?
+  - Does self-hosted Promptless for Docs export prompts or tool output to my collector?
+  - How do I stop exporting telemetry from a self-hosted installation?
+sidebar:
+  label: Monitor
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Self-hosted Promptless for Docs keeps its logs and telemetry in your environment. The runtime, the maintenance CronJobs, and the agent Jobs write JSON application logs. When a request doesn't produce the result you expect, the kit's investigation command traces it through the installation database. It finds the agent sessions and Kubernetes Jobs that handled a request, such as a Slack message. For dashboards and alerts, the chart can also export logs, traces, and metrics to an OpenTelemetry (OTLP) collector that you run. Both are in release 0.9.0 and later.
+
+## Before you begin
+
+To trace requests and export telemetry, you need:
+
+- An installation deployed as in [Deploy self-hosted Promptless for Docs](/docs/for-docs/self-hosting/deploy), and the shell variables from its [Before you begin](/docs/for-docs/self-hosting/deploy#before-you-begin) section.
+- The extracted release kit on a workstation with Python 3, `psql`, and a network path to the database, as in [Prepare AWS](/docs/for-docs/self-hosting/prepare-aws).
+- To export telemetry, a collector that accepts OTLP over HTTP with protobuf encoding. The runtime pods, the maintenance CronJobs, and the agent Jobs on the runner nodes must all reach it.
+
+## Find the agent Jobs that handled a request
+
+Trace a request when a Slack message or a source pull request doesn't produce the suggestion or reply you expect. The command `commands/investigate.py` runs one read-only query with a 15-second statement timeout, and prints the matching triggers as JSON with UTC timestamps. It leaves out request bodies, responses, and error text, and it doesn't contact Slack, Kubernetes, or Amazon S3.
+
+<Steps>
+  1. Add a connection service for a read-only database role to `~/.pg_service.conf`. Use the same form as the administrator's service in [Prepare AWS](/docs/for-docs/self-hosting/prepare-aws). The role needs `SELECT` on `public.trigger_events`, `public.agent_messages`, `public.worker_assignments`, `public.agent_sessions`, and `public.agent_runs`. Keep its password in `~/.pgpass`.
+
+  2. Set the service name and your organization ID:
+
+     ```bash
+     export DOCS_DB_READ_SERVICE=<read-only-service>
+     export PILOT_ORG_ID=<organization-id>
+     ```
+
+     The organization ID starts with `org_`. It's the ID you recorded in [Sign in and connect GitHub](/docs/for-docs/self-hosting/deploy#sign-in-and-connect-github). The command reads it from `PILOT_ORG_ID` on every installation.
+
+  3. Run the command with the request's Slack message link, its trigger handle, or its trigger UUID:
+
+     ```bash
+     python3 commands/investigate.py 'https://example.slack.com/archives/C0123456789/p1765000000111222'
+     ```
+
+     A Slack link selects that exact message in your organization. A link to a thread reply selects the reply.
+
+  4. Copy the `pod_selector` of the session you want to inspect, and list its Jobs and pods:
+
+     ```bash
+     export SELECTOR='<pod-selector>'
+     kubectl -n "$NAMESPACE" get jobs,pods -l "$SELECTOR"
+     ```
+
+     Use the selector even when `current_job_id` is empty. Kubernetes can remove a finished Job and its pod before you look.
+
+  5. Read the agent's logs:
+
+     ```bash
+     kubectl -n "$NAMESPACE" logs -l "$SELECTOR" -c runner --timestamps --prefix --tail=200
+     ```
+</Steps>
+
+### Find where the request stopped
+
+Read the output in this order:
+
+- **No match.** The command prints `No matching trigger in this organization.` Check the organization ID and the message. Then check the runtime logs for the webhook delivery and the trigger match. An event that no trigger matched has no row.
+- **`status` and `outcome`.** A trigger can complete with a failed outcome. The `intake` entries show whether the request reached an agent session. An entry that isn't `delivered` is still waiting.
+- **`sessions`.** Each agent session that worked on the request, with its `relations` to the request, such as `recipient` or `assigned_worker`. Check its `status`, `last_heartbeat_at`, `last_tool_call_at`, and `runs`. One session can handle several requests, so compare its activity with the trigger's time window.
+- **`raw_cc_log_s3_key`.** The object in your logs bucket that holds the session's agent transcript. When the key is empty, no upload was recorded. Look for `<org_id>/<session_id>.jsonl` in the bucket instead. Retention or a failed upload can leave no object.
+
+<Aside type="caution" title="Review logs before you share them">
+  Before you share Job logs or transcripts, review them. They can contain credentials, source code, and other people's requests. Keep them in your environment, and send support a summary.
+</Aside>
+
+## Export logs, traces, and metrics to your collector
+
+When you set `monitoring.otlpEndpoint`, the runtime pods, the maintenance CronJobs, and the agent Jobs send logs, traces, and metrics to your collector over OTLP/HTTP. The runtime appends `/v1/traces`, `/v1/logs`, and `/v1/metrics` to the endpoint. Inside each agent pod, the agent sends its own telemetry to a local relay, which applies your content setting before the data leaves the pod. With the endpoint empty, the default, the installation exports nothing.
+
+Exports are best effort. A network failure, a full queue, or a pod that exits abruptly can lose data. Agent Jobs don't wait for the collector before they start work.
+
+<Steps>
+  1. Add the `monitoring` block to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     monitoring:
+       otlpEndpoint: https://collector.example.com:4318
+       environment: production
+       includeContent: false
+     ```
+
+     Set `otlpEndpoint` to the collector's base URL, with an optional port and path prefix. Use HTTPS outside a trusted private network. The chart rejects a URL with credentials, a query string, a fragment, or a signal path such as `/v1/traces`. Configure authentication to your backends on the collector. `environment` labels every signal, as `deployment.environment.name`.
+
+  2. Upgrade the release. If automatic updates are on, pause them first, as in [Upgrade and recover self-hosted Promptless for Docs](/docs/for-docs/self-hosting/upgrades). Resume them after the runtime is ready.
+
+     ```bash
+     commands/apply-release upgrade "$RELEASE"
+     ```
+
+  3. Wait until the runtime is ready:
+
+     ```bash
+     kubectl rollout status deployment/docs --namespace "$NAMESPACE" --timeout=10m
+     ```
+
+     Agent Jobs that started before the upgrade keep the settings they started with. New Jobs export.
+</Steps>
+
+## Check that your collector receives signals
+
+Follow a dashboard request and an agent run into your collector's backend:
+
+<Steps>
+  1. Load a page in the dashboard. In your backend, find a server span in service `promptless-runtime` with the HTTP method, the route template, the status code, and `promptless.request_id`. Search the logs by its trace ID to find the JSON logs for the same request.
+
+  2. Start an agent run, such as by opening a pull request that a trigger watches. Find its sessions with the [investigation command](#find-the-agent-jobs-that-handled-a-request).
+
+  3. Search for the spans `agent.job.launch`, `agent.job.run`, and `agent.tool` by `promptless.session_id`, with the session's `id`. The launch and the run can be in different traces. The run span carries the run's status, and its token totals and cost when they're known.
+
+  4. Search service `promptless-claude-code` by the same `promptless.session_id` for the agent's own events and model calls.
+</Steps>
+
+To build dashboards, graph these metrics. Durations are in seconds. The counters and histograms report deltas, so sum them across pods for each interval. No metric carries a session, request, or organization ID.
+
+| Metric                                                          | Labels                                                                         |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `promptless.http.requests`, `http.server.request.duration`      | `http.request.method`, `http.route`, `http.response.status_code`, `error.type` |
+| `promptless.agent.span.calls`, `promptless.agent.span.duration` | `operation`, `agent_role`, `status` (`ok`, `error`, or `cancelled`)            |
+
+Requests to routes that the runtime doesn't recognize share the `http.route` value `unmatched`. The agent's own counters, such as tokens and cost, appear in service `promptless-claude-code` when the agent reports them.
+
+## Choose whether to export content
+
+`monitoring.includeContent` controls whether the export carries what the agents read and write. Promptless recommends leaving it `false`.
+
+- **`false`, the default.** The export leaves out tool arguments and results. The relay keeps measurements, event types, and the links between spans. Identifiers, usage, and timing still reach the collector, and they can be sensitive.
+- **`true`.** The agent's logs and spans, and the Promptless tool spans, can carry prompts, results, tool inputs, code, personal data, and secrets. Turn it on only for a collector with restricted access and limited retention, and only after your organization approves that data there. It needs `otlpEndpoint`, and the chart rejects it without one.
+
+In both settings, the runtime's own export leaves out request payloads, query strings, formatted log messages, and stack traces.
+
+## Stop exporting
+
+<Steps>
+  1. In `customer-values.yaml`, set `includeContent: false` and `otlpEndpoint: ""`.
+
+  2. Upgrade the release and wait until the runtime is ready, as in [Export logs, traces, and metrics to your collector](#export-logs-traces-and-metrics-to-your-collector).
+
+  3. Let running agent Jobs finish, or drain them as in [Pause intake and drain work](/docs/for-docs/self-hosting/upgrades#pause-intake-and-drain-work). Each Job keeps exporting with the settings it started with, and a long-running agent session can last through several requests.
+</Steps>
+
+Turning off export leaves the data that your log store, collector backends, and backups already hold. Set retention in each of them. The application records in PostgreSQL and the transcripts in your logs bucket follow their own lifecycles. Treat them as customer content, and review them before you attach them to a support request.
+
+## See also
+
+- [Troubleshoot self-hosted Promptless for Docs](/docs/for-docs/self-hosting/troubleshoot), for the cause of a failed stage
+- [Self-hosted Promptless for Docs configuration reference](/docs/for-docs/self-hosting/configuration-reference), for the `monitoring` values and the outbound destinations
+- [Verify a self-hosted Promptless for Docs installation](/docs/for-docs/self-hosting/verify), for an end-to-end check that starts an agent run
