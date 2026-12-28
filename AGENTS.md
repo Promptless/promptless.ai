@@ -212,7 +212,10 @@ There's no list of known failures: fix the page, or change the rule
   house rules: terminology, sentence-case headings, present tense, set
   counts, semicolons) plus `Voices`, `Direct`, and `Moose` vendored from
   hawkeyexl/moose-vale (see `vale/Promptless/NOTICE`). `Promptless` is the
-  one home for house rules; add new ones there, not in a second style. Two
+  one home for house rules; add new ones there, not in a second style.
+  `ExperimentalInlinePizza` holds candidate rules that no repo here enables;
+  its README has the evidence for promoting each one, and
+  `vale/ExperimentalInlinePizza-evidence.csv` lists the hits behind it. Two
   more styles ship in the package but are enabled only by this site's
   `.vale.ini`: `PromptlessDocs` (error-level rules for these docs: product
   names, spelling out Promptless Instruction Governance before PIG, retired
