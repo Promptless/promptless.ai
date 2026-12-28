@@ -17,7 +17,7 @@ Vitess and Helm are popular open-source CNCF projects. Promptless drafts PRs and
 Talk to one of our engineers to see how Promptless can automate your docs workflow. A 14-day free trial is included.
 
 - Embedded booking calendar for a 15-minute discovery call
-- No-JavaScript fallback: [Book a 15-minute demo](https://app.cal.com/team/promptless/15m-discovery-call)
+- No-JavaScript fallback: [Book a 15-minute demo](https://savvycal.com/promptless/discovery)
 - Not ready to book? Leave your email and we'll follow up
 - Work email
 - Send
