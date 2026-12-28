@@ -21,6 +21,7 @@ keywords:
   - native sign-in
   - SAML 2.0
   - OpenID Connect
+  - Google Workspace directory sync
   - automatic updates
   - release supervisor IAM role
 language: en
@@ -59,6 +60,7 @@ sample-questions:
   - Which GitHub App permissions does self-hosted Promptless for Docs request?
   - Which Kubernetes Secrets does the self-hosted Promptless chart read?
   - How do I set up SAML or OIDC sign-in for self-hosted Promptless for Docs?
+  - How do I remove self-hosted Promptless access when someone leaves a Google Workspace group?
   - Which IAM role does the self-hosted Promptless release supervisor need for automatic updates?
 sidebar:
   label: Prepare AWS
@@ -154,7 +156,7 @@ Choose these values first:
 - **Organization ID:** `org_` followed by letters and digits, such as `org_Example`. To move an installation that already uses Clerk, reuse its organization ID. People get new identities when they first sign in with native sign-in, so reissue their personal credentials and review existing assignments after the switch.
 - **Organization name:** the name the dashboard shows.
 - **Groups for each role:** the identity provider groups for the Admin, Editor, and Collaborator roles. A person in several groups gets the highest role, and a person in none of them can't sign in. Map at least one group to the Admin role.
-- **Session length:** how long a dashboard session lasts, from 1 to 480 minutes. The default is 480, which is eight hours. A SAML session that ends sooner also ends the dashboard session.
+- **Session length:** how long a dashboard session lasts, from 1 to 480 minutes. The default is 480, which is eight hours. A SAML session that ends sooner also ends the dashboard session. With [Google Workspace directory sync](#sync-access-with-google-workspace), sessions last longer, and you don't set a length.
 
 <Steps>
   1. Register Promptless with your identity provider. Use your dashboard hostname in place of `docs.example.com`.
@@ -202,7 +204,7 @@ Choose these values first:
          displayNameAttribute: displayName
      ```
 
-     Keep any tenant or application parameters in `loginUrl`, such as the `idpid` parameter of a Google Workspace URL. Promptless adds the SAML request, relay state, and signature parameters itself. Map an email attribute only when your directory controls its value.
+     Keep any tenant or application parameters in `loginUrl`, such as the `idpid` parameter of a Google Workspace URL. Promptless adds the SAML request, relay state, and signature parameters itself. Map an email attribute only when your directory controls its value. With Google Workspace, Promptless can also check each person's access in the Google Directory. See [Sync access with Google Workspace](#sync-access-with-google-workspace).
 
      Add these `saml` values only when your identity provider needs them:
 
@@ -222,6 +224,7 @@ Choose these values first:
 
      - For OIDC, write the client secret from your identity provider to `client_secret`.
      - For SAML, add nothing unless your identity provider requires signed requests. In that case, write the service provider's PEM private key to `sp_private_key`, and set its certificate as `spCertificate` in the `saml` block.
+     - For [Google Workspace directory sync](#sync-access-with-google-workspace), write the service account's JSON key to `google_service_account.json`.
 </Steps>
 
 You create the Secret from these files with the [namespace objects](#create-the-namespace-objects), and turn on native sign-in when you deploy the dashboard.
@@ -256,7 +259,47 @@ For SAML with Entra, use app roles, or limit the groups that Entra sends to thos
 
 The chart puts the `sso` values in a ConfigMap, and only the runtime container mounts the credentials. Anyone who can change that ConfigMap controls which identity provider and groups get access. Allow only your release administrators to write ConfigMaps in the namespace.
 
-A change in your identity provider, such as removing someone from a group, applies at that person's next sign-in. To remove access sooner, remove the group from `sso.groups` and upgrade the release. The runtime uses the new groups on the next request after Kubernetes updates the mounted ConfigMap. To rotate your identity provider's signing certificate, list both certificates in `sso.saml.signingCertificates` before the new one signs, and remove the old one after the switch. To change the identity provider or its credentials, create a new Secret, and change `sso.existingSecret` and the provider settings in the same upgrade. Keep the old Secret for as long as you might roll back.
+A change in your identity provider, such as removing someone from a group, applies at that person's next sign-in. With Google Workspace directory sync, it applies within minutes. Otherwise, to remove access sooner, remove the group from `sso.groups` and upgrade the release. The runtime uses the new groups on the next request after Kubernetes updates the mounted ConfigMap. To rotate your identity provider's signing certificate, list both certificates in `sso.saml.signingCertificates` before the new one signs, and remove the old one after the switch. To change the identity provider or its credentials, create a new Secret, and change `sso.existingSecret` and the provider settings in the same upgrade. Keep the old Secret for as long as you might roll back.
+
+### Sync access with Google Workspace
+
+With Google Workspace as your SAML identity provider, the runtime can check each person's account and groups in the Google Directory. Access then follows changes in Google Workspace without a new sign-in. The runtime checks at sign-in and then about every five minutes. When a check finds a changed role, it applies on the person's next request. When you suspend, archive, or delete the account, or remove the person from their last mapped group, the runtime ends their dashboard sessions. Because access stays current, a dashboard session lasts 30 days after the person last used the dashboard. A session ends 90 days after sign-in, or earlier when the SAML session ends.
+
+<Steps>
+  1. Set up Google Workspace as your SAML identity provider, as in [Set up native sign-in](#set-up-native-sign-in). Use the sign-in URL that Google gives you, which starts with `https://accounts.google.com/o/saml2/idp?`. Map each user's primary email address to the attribute in `emailAttribute`, because the runtime finds the account by that address at sign-in. Use a SAML subject that stays the same for each person and that only administrators can change. The runtime links each subject to one Google account.
+
+  2. In the Google Cloud console, turn on the Admin SDK API, and create a service account that only Promptless uses. Create a JSON key for it.
+
+  3. In the Google Admin console, give the service account [domain-wide delegation](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority) with only these scopes:
+
+     - `https://www.googleapis.com/auth/admin.directory.user.readonly`
+     - `https://www.googleapis.com/auth/admin.directory.group.member.readonly`
+
+  4. Choose the administrator account that the service account acts as. It needs permission to read users and group memberships.
+
+  5. Write the JSON key to `google_service_account.json` with your other sign-in credentials. The key can read the users and group memberships of your whole domain, so protect the sign-in Secret accordingly.
+
+  6. Allow the runtime HTTPS access to `oauth2.googleapis.com` and `admin.googleapis.com`.
+
+  7. In the `sso` block, set `googleWorkspaceAdmin` to the administrator's primary email address, and remove `sessionMinutes`. In `sso.groups`, give each group as its Google group ID or its full email address:
+
+     ```yaml
+     sso:
+       provider: saml
+       googleWorkspaceAdmin: admin@example.com
+       groups:
+         admin: [docs-admins@example.com]
+         editor: [docs-writers@example.com]
+         collaborator: [docs-reviewers@example.com]
+       # existingSecret, organizationId, organizationName, and saml as before
+     ```
+</Steps>
+
+With the sync, each person's role comes from their group memberships in the Google Directory. The runtime ignores the SAML group attribute for roles. The membership check counts nested groups in your domain. People sign in again after you turn the sync on or off. To test it after you deploy, sign in with a test account in two browser tabs. Remove one of its groups and check that the dashboard shows the lower role. Then remove its last mapped group and check that both tabs lose access within a few minutes.
+
+A mapped group that Google can't find grants no access, and the person's other mapped groups still apply. The same holds for a nested membership across domains, which Google can't check. Sometimes the runtime can't reach Google or can't authorize the service account. Existing access then lasts until 10 minutes after the last successful check, and new sign-ins fail. For the log entries, see [Troubleshoot](/docs/for-docs/self-hosting/troubleshoot#cause-the-native-sign-in-configuration-doesnt-load-or-reach-your-identity-provider).
+
+The runtime records each person's Google user ID at their first sign-in with the sync. The same SAML subject can later belong to a different Google account. The runtime then ends the earlier account's sessions and treats the new account as a new person. Review that person's assignments and reissue their personal credentials. Turning the sync off and on again keeps each person's identity, assignments, and personal credentials.
 
 ## Request the release
 
@@ -838,6 +881,7 @@ The chart reads its database CA and every credential from these objects in your 
 | Secret `runtime`         | `RUNTIME_LLM_PROVIDER`, `RUNTIME_LLM_MODEL`, `RUNTIME_CLAUDE_CODE_MODEL`, `RUNTIME_SCREENSHOT_MODEL`                                                                                      | The model settings that the runtime starts with before agent jobs are on                                                        |
 | Secret `dashboard`       | `CLERK_SECRET_KEY`                                                                                                                                                                        | The Clerk secret key Only with Clerk sign-in.                                                                                   |
 | Secret `sso-credentials` | `signing_key`, and `client_secret` for OIDC or `sp_private_key` for SAML signed requests                                                                                                  | Only with native sign-in. The files from [Set up native sign-in](#set-up-native-sign-in). Set its name in `sso.existingSecret`. |
+| Secret `sso-credentials` | `google_service_account.json`                                                                                                                                                             | Only with [Google Workspace directory sync](#sync-access-with-google-workspace).                                                |
 | Secret `license`         | `license.jwt`                                                                                                                                                                             | The license file from the release handoff. To give the Secret another name, set `licenseSecret`.                                |
 
 Both connection strings use TLS with full certificate verification against the mounted CA. URL-encode any special characters in the password:

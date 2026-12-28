@@ -115,6 +115,7 @@ The chart checks its values before it creates any resource. Helm reports an `exe
 | `set browser.apiHostname`                                                                  | Set `browser.apiHostname` to the API hostname built into your dashboard image.                                                                                                                                                                       |
 | `set dashboardUrl`                                                                         | Set `dashboardUrl` to your dashboard origin, such as `https://docs.example.com`.                                                                                                                                                                     |
 | `enable browser for native federation`                                                     | `sso` is set and `browser.enabled` is `false`. Native sign-in runs on the browser listener, so turn it on.                                                                                                                                           |
+| `googleWorkspaceAdmin requires Google SAML and no sessionMinutes`                          | With `sso.googleWorkspaceAdmin`, `sso.sessionMinutes` is set, `sso.provider` isn't `saml`, or `sso.saml.loginUrl` doesn't start with `https://accounts.google.com/o/saml2/idp?`. Remove `sessionMinutes`, and use Google's SAML sign-in URL.         |
 | `set retainClassicIngress to true during DNS migration or false after cutover`             | An upgrade needs `retainClassicIngress` set to a boolean, and any install fails when it's set to anything else, such as the quoted string `"false"`. Set it to an unquoted `false` unless you're moving an installation off Classic Load Balancers.  |
 | `enable browser before enabling Microsoft Teams`                                           | `msteams.enabled` is `true` and `browser.enabled` is `false`. Linking a tenant uses the dashboard, so turn on the browser listener.                                                                                                                  |
 | `set msteams.appId to the bot Entra application UUID`                                      | `msteams.appId` is empty or isn't a UUID. Use the application (client) ID of your bot's Entra application.                                                                                                                                           |
@@ -364,12 +365,14 @@ With native sign-in, the browser shows an error from the runtime instead of your
 | `Cannot start identity provider sign-in`     | For OIDC, the runtime can't reach the issuer's discovery document, or the document lacks an endpoint or offers neither `client_secret_basic` nor `client_secret_post`. For SAML, an `sso.saml` setting is invalid. |
 | `Identity provider unavailable`              | For OIDC, the runtime can't reach your identity provider to finish the sign-in. Without groups in the ID token, that includes UserInfo, or Microsoft Graph for Entra groups overage.                               |
 
+With `sso.googleWorkspaceAdmin`, `Identity provider unavailable` can also mean that the runtime can't get a token for the Google service account or read the Google Directory.
+
 ### Solution: Correct the configuration
 
 <Steps>
   1. Compare your `sso` values with [Set up native sign-in](/docs/for-docs/self-hosting/prepare-aws#set-up-native-sign-in). Check the keys of the Secret that `sso.existingSecret` names, too. To list the keys without their values, run `kubectl get secret <sso-secret> --namespace "$NAMESPACE" -o json | jq -c '.data | keys'`.
 
-  2. For OIDC, check that the runtime can reach your issuer over HTTPS.
+  2. For OIDC, check that the runtime can reach your issuer over HTTPS. With `sso.googleWorkspaceAdmin`, read the runtime log entries `Google Workspace access check failed` and `Google group unavailable for membership check`. They give the operation, error type, HTTP status, and any group. For the `token` operation, check the service account key and its delegation. For a Directory operation, a 403 status means a missing permission, and a 429 status means a Google quota limit. A group that Google can't find needs its ID or address corrected in `sso.groups`. Between sign-ins, the recurring check logs `Retrying Google Directory authorization on the next sweep` when it can't get a token. For any other failure, it logs an error that starts with `Google Directory sweep failed`, with the error type. Until a check succeeds, each person loses access 10 minutes after their last successful check.
 
   3. Correct the Secret, or correct the values and upgrade the release. Wait for Kubernetes to update the mounted files.
 
@@ -380,7 +383,7 @@ When the Secret or one of its keys is missing, the new runtime pod doesn't start
 
 ### Cause: The identity provider's response doesn't admit the person
 
-With native sign-in, the browser shows `Sign-in expired or access denied` after the person signs in at your identity provider. The runtime admits a person only when one of their groups maps to a role in `sso.groups`. It also rejects a response that fails validation, such as a different issuer or an OIDC UserInfo response for another subject. For SAML, the response needs the signature that `sso.saml.signatureRequirement` asks for. With `sso.saml.subjectAttribute`, the attribute must carry exactly one value. With Entra groups overage, a failed Graph lookup denies the sign-in too. A sign-in that isn't finished within five minutes, in the browser that started it, fails too.
+With native sign-in, the browser shows `Sign-in expired or access denied` after the person signs in at your identity provider. The runtime admits a person only when one of their groups maps to a role in `sso.groups`. It also rejects a response that fails validation, such as a different issuer or an OIDC UserInfo response for another subject. For SAML, the response needs the signature that `sso.saml.signatureRequirement` asks for. With `sso.saml.subjectAttribute`, the attribute must carry exactly one value. With Entra groups overage, a failed Graph lookup denies the sign-in too. With `sso.googleWorkspaceAdmin`, the Google account must be active, have the primary email address that the SAML response carries, and belong to a mapped group. A sign-in that isn't finished within five minutes, in the browser that started it, fails too.
 
 ### Solution: Check the groups and sign in again
 
