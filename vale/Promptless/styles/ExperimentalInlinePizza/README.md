@@ -108,8 +108,8 @@ These rules mostly catch wording that says nothing. Their measurement uses diffe
 | `DecorativeEmoji`      | warning    | Emoji around headings and items, styled Unicode letters |   31 |     2 |      6.0 |        17.1 |         0.7 | Candidate                                           |
 | `ChatResidue`          | error      | Chat replies: `Let me know if you'd like me to`         |    1 |     1 |      0.2 |         0.0 |         4.0 | Candidate for its low noise only. No real catch yet |
 | `LeadIns`              | warning    | Announcements: `Let's dive`, `Here's why`               |   30 |    11 |      5.8 |         3.4 |         6.6 | Keep experimental. Too many false hits              |
-| `EmptyEmphasis`        | warning    | Adverbs that insist: `genuinely`, `squarely`            |   11 |     8 |      2.1 |         0.7 |        44.2 | Keep experimental. Often right in human text        |
-| `TrailingSignificance` | warning    | Opinions in a trailing clause: `, fostering trust`      |    9 |     8 |      1.8 |         1.4 |         1.3 | Keep experimental. Mostly false hits                |
+| `EmptyEmphasis`        | warning    | Adverbs that insist: `genuinely`, `squarely`            |   11 |     8 |      2.1 |         0.7 |        44.2 | Keep as a warning, as a word choice                 |
+| `TrailingSignificance` | warning    | Opinions in a trailing clause: `, fostering trust`      |    9 |     8 |      1.8 |         1.4 |         1.3 | Keep as a warning, as a style choice                |
 | `FigurativeNouns`      | warning    | Metaphors for a mechanism: `load-bearing`, `flywheel`   |    0 |       |      0.0 |         0.0 |        26.4 | Keep experimental. No hits in human text to judge   |
 | `StockClosers`         | warning    | Announced summaries and platitudes: `In summary,`       |   13 |       |      2.5 |         8.2 |         0.7 | Keep experimental. Some summaries introduce content |
 | `RestatedLabel`        | suggestion | A bold label repeated by its sentence                   |   39 |       |      7.6 |         0.7 |         3.3 | Keep experimental. Glossaries need the repetition   |
@@ -119,7 +119,7 @@ These rules mostly catch wording that says nothing. Their measurement uses diffe
 | `RhetoricalQuestion`   | warning    | A short question answered at once: `The result?`        |    1 |       |      0.2 |         0.0 |         0.0 | Keep experimental. Few hits                         |
 
 - **Four of these rules changed after the first run** on the new text, so expect slightly worse results elsewhere.
-- **`EmptyEmphasis` and `TrailingSignificance` are mostly false hits.** The limits used for the 38 rules above would drop both, and make `LeadIns` a suggestion.
+- **`EmptyEmphasis` and `TrailingSignificance` are style choices.** The counts show that the limits used for the 38 rules above would drop both. The style keeps them, because it doesn't want these adverbs or an opinion added after a comma. Six of the eight false `EmptyEmphasis` hits are one React sentence with small changes. The same limits would make `LeadIns` a suggestion.
 - **`PromotionalWords` is mostly one word.** 53 of its 73 hits are `seamless` or `seamlessly`.
 - **`ChatResidue` has not caught anything real.** Every hit in the AI-assisted text is a quoted example.
 
