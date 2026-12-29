@@ -7,17 +7,7 @@
 // the sessions, the booth team and what's at the booth, testimonials, the
 // open-source proof carousel, and a closing pitch with a contact email.
 //
-// The hero offers a follow-up video call after LavaCon, booked through a
-// dedicated LavaCon event with
-// availability starting November 2, 2026, through FOLLOW_UP_CAL_LINK.
-// Picking the call swaps in the hero form, which collects
-// name, email, company, and the Manny audit opt-in, then opens that event's
-// Cal.com booking popup with them prefilled. The popup carries the campaign and PostHog
-// ids as booking metadata, so the Cal.com webhook can attribute `demo_booked`
-// to this page, and the lead also goes to Formspark on submit. Without JS the
-// card links straight to the Cal.com booking page. /lavacon/book redirects
-// to the #book anchor on the booking panel.
-//
+// Preserve booth leads in Formspark even if they leave before booking Discovery.
 // All page styles are scoped under .lc-page and the wrapper carries
 // Starlight's `.not-content` opt-out so the docs typography rules leave the
 // landing page alone, and `pl-light-chrome` switches the shared top bar to its
@@ -44,11 +34,7 @@ import { googleCalendarUrl, lavaconSessions as sessions } from '@lib/lavacon-ses
 
 const CAMPAIGN = 'lavacon-2026';
 const FORM_ENDPOINT = 'https://submit-form.com/roBOd2Oxb';
-const FOLLOW_UP_CAL_LINK = 'team/promptless/lavacon-follow-up';
-// Prefill the follow-up call's "What would you like Promptless to manage?"
-// question; this page only sells Promptless for Docs.
-const FOLLOW_UP_CONTENT = 'Customer-facing documentation';
-const FOLLOW_UP_BOOKING_URL = `https://cal.com/${FOLLOW_UP_CAL_LINK}?promptless-content=${encodeURIComponent(FOLLOW_UP_CONTENT)}&metadata[campaign]=${CAMPAIGN}`;
+const FOLLOW_UP_BOOKING_URL = `/meet?utm_campaign=${CAMPAIGN}&content=customer-facing-docs`;
 const CONTACT_EMAIL = 'hello@gopromptless.ai';
 
 // The hero's follow-up call. Picking it retitles the booking form with
@@ -280,7 +266,7 @@ const initials = (name: string) =>
               </p>
             </div>
 
-            <div class="lc-book" id="book" data-book>
+            <div class="lc-book" id="book" data-book data-discovery data-campaign={CAMPAIGN}>
               <div class="lc-choose" data-book-choose>
                 <h2 class="lc-form-title">Book a follow-up after LavaCon</h2>
                 <p class="lc-form-sub">Spend 15 minutes with the Promptless team.</p>
@@ -339,7 +325,6 @@ const initials = (name: string) =>
                     </small>
                   </span>
                 </label>
-                <input type="hidden" name="metadata[campaign]" value={CAMPAIGN} />
                 <button type="submit" class="lc-btn">Pick a time <ArrowRight size={18} aria-hidden="true" /></button>
               </form>
             </div>
@@ -606,45 +591,13 @@ const initials = (name: string) =>
       <p>&copy; {new Date().getFullYear()} Promptless</p>
     </footer>
 
-    <script is:inline define:vars={{ CAMPAIGN, FOLLOW_UP_CAL_LINK, FOLLOW_UP_CONTENT, FORM_ENDPOINT }}>
+    <script>
+      import { mountDiscovery } from '@lib/booking';
+      mountDiscovery();
+      document.addEventListener('astro:page-load', mountDiscovery);
+    </script>
+    <script is:inline define:vars={{ CAMPAIGN, FORM_ENDPOINT }}>
       (() => {
-        // Booking: the visitor picks a follow-up call, then the form collects
-        // the details and opens the Cal.com booking popup with them prefilled,
-        // so the visitor only picks a time. The lead
-        // also goes to Formspark and PostHog on submit, so it is kept even if
-        // the visitor never finishes booking. Without JS the form stays hidden
-        // and the card links straight to the Cal.com booking page.
-        (function (C, A, L) {
-          const p = (a, ar) => a.q.push(ar);
-          const d = C.document;
-          C.Cal = C.Cal || function () {
-            const cal = C.Cal;
-            const ar = arguments;
-            if (!cal.loaded) {
-              cal.ns = {};
-              cal.q = cal.q || [];
-              d.head.appendChild(d.createElement('script')).src = A;
-              cal.loaded = true;
-            }
-            if (ar[0] === L) {
-              const api = function () { p(api, arguments); };
-              const ns = ar[1];
-              api.q = api.q || [];
-              if (typeof ns === 'string') {
-                cal.ns[ns] = cal.ns[ns] || api;
-                p(cal.ns[ns], ar);
-                p(cal, ['initNamespace', ns]);
-              } else p(cal, ar);
-              return;
-            }
-            p(cal, ar);
-          };
-        })(window, 'https://app.cal.com/embed/embed.js', 'init');
-
-        const CAL_NS = 'lavacon-booth';
-        window.Cal('init', CAL_NS, { origin: 'https://app.cal.com' });
-        window.Cal.ns[CAL_NS]('ui', { theme: 'light', layout: 'month_view' });
-
         const book = document.querySelector('[data-book]');
         const choose = book?.querySelector('[data-book-choose]');
         const bookForm = book?.querySelector('[data-booth-form]');
@@ -654,14 +607,13 @@ const initials = (name: string) =>
           const sub = bookForm.querySelector('[data-book-sub]');
 
           // Picking the call swaps the card for the form. Modified clicks
-          // keep the card's link to the Cal.com page.
+          // keep the card's link to Discovery.
           book.querySelectorAll('[data-book-pick]').forEach((pick) => {
             pick.addEventListener('click', (event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              if (!book.dataset.popupReady || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
               title.textContent = pick.dataset.formTitle;
               sub.textContent = pick.dataset.formSub;
-              window.Cal.ns[CAL_NS]('preload', { calLink: FOLLOW_UP_CAL_LINK });
               choose.hidden = true;
               bookForm.hidden = false;
               title.focus();
@@ -684,33 +636,9 @@ const initials = (name: string) =>
             const data = new FormData(bookForm);
             const email = String(data.get('email') || '').trim();
 
-            const params = new URLSearchParams();
-            for (const [key, value] of data.entries()) {
-              const v = String(value).trim();
-              if (!v) continue;
-              // The follow-up call has no company or audit questions, so
-              // those ride along as booking metadata instead.
-              const metadataOnly = key === 'company' || key === 'docs-audit';
-              params.set(metadataOnly ? `metadata[${key}]` : key, v);
-            }
-            params.set('promptless-content', FOLLOW_UP_CONTENT);
-            try {
-              const ph = window.posthog;
-              const distinctId = sessionStorage.getItem('pl_ph_distinct_id') || ph?.get_distinct_id?.();
-              const sessionId = sessionStorage.getItem('pl_ph_session_id') || ph?.get_session_id?.();
-              if (distinctId) params.set('metadata[posthog_distinct_id]', distinctId);
-              if (sessionId) params.set('metadata[posthog_session_id]', sessionId);
-            } catch (_) {}
-
-            window.Cal.ns[CAL_NS]('modal', {
-              calLink: FOLLOW_UP_CAL_LINK + '?' + params.toString(),
-              config: { layout: 'month_view', theme: 'light' },
-            });
-
             // Lead capture is best-effort; it must never block the booking popup.
             try {
               const lead = new URLSearchParams(data);
-              lead.delete('metadata[campaign]');
               lead.set('campaign', CAMPAIGN);
               lead.set('form', 'lavacon_booth');
               lead.set('meeting', meeting);
