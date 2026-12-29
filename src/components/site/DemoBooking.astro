@@ -1,39 +1,15 @@
 ---
+import MeetCalendarInline from './MeetCalendarInline.astro';
 interface Props {
-  /** Campaign slug recorded on the Cal.com booking and the email-capture event. */
+  /** Campaign slug recorded on the Discovery booking and the email-capture event. */
   campaign?: string;
 }
 
 const { campaign } = Astro.props;
 ---
 
-<!--
-  Cal.com booking widget + email capture.
-
-  The Cal.com embed is always visible. Below it, a simple email form lets
-  visitors leave their email if they prefer not to book immediately.
-
-  If the visitor already provided their email (stored in sessionStorage by
-  the homepage hero or blog CTA), it's prefilled into the Cal.com embed.
-
-  A `campaign` prop tags the booking and the email-capture event so bookings
-  from a campaign page can be attributed.
-
-  No-JS fallback: a plain link to the Cal.com booking page via <noscript>.
--->
-
 <div id="book" data-campaign={campaign}>
-  <div id="demo-calendar" class="pl-site-meet-calendar">
-    <div class="pl-site-meet-calendar-mount" id="cal-inline-demo-booking"></div>
-  </div>
-
-  <noscript>
-    <p>
-      <a href="https://app.cal.com/team/promptless/15m-discovery-call">
-        Book a 15-minute demo &rarr;
-      </a>
-    </p>
-  </noscript>
+  <MeetCalendarInline campaign={campaign} />
 
   <div id="demo-email-gate" class="demo-email-gate">
     <p class="demo-email-label">Not ready to book? Leave your email and we'll follow up.</p>
@@ -71,100 +47,20 @@ const { campaign } = Astro.props;
 <script is:inline>
 (() => {
   var EMAIL_KEY = 'pl_demo_email';
-  var CONTENT_PREFILLS = {
-    'customer-facing-docs': 'Customer-facing documentation',
-    'agent-instructions': 'Agent instructions (e.g. Skills and AGENTS.md)',
-  };
-  var pageParams = new URLSearchParams(window.location.search);
-  var contentIntent = CONTENT_PREFILLS[pageParams.get('content')] || null;
   var form = document.getElementById('demo-email-form');
   var statusEl = document.getElementById('demo-email-status');
-  var namespace = 'demo-booking';
-  var elementSelector = '#cal-inline-demo-booking';
   var bookEl = document.getElementById('book');
   var campaign = (bookEl && bookEl.getAttribute('data-campaign')) || '';
-
-  function getStoredEmail() {
-    try { return sessionStorage.getItem(EMAIL_KEY); } catch { return null; }
-  }
 
   function storeEmail(email) {
     try { sessionStorage.setItem(EMAIL_KEY, email); } catch {}
   }
 
-  function bootCal() {
-    var mountEl = document.querySelector(elementSelector);
-    if (!mountEl || mountEl.dataset.calMounted === 'true') return;
-
-    (function (C, A, L) {
-      var p = function (a, ar) { a.q.push(ar); };
-      var d = C.document;
-      C.Cal = C.Cal || function () {
-        var cal = C.Cal;
-        var ar = arguments;
-        if (!cal.loaded) {
-          cal.ns = {};
-          cal.q = cal.q || [];
-          d.head.appendChild(d.createElement('script')).src = A;
-          cal.loaded = true;
-        }
-        if (ar[0] === L) {
-          var api = function () { p(api, arguments); };
-          var ns = ar[1];
-          api.q = api.q || [];
-          if (typeof ns === 'string') {
-            cal.ns[ns] = cal.ns[ns] || api;
-            p(cal.ns[ns], ar);
-            p(cal, ['initNamespace', ns]);
-          } else { p(cal, ar); }
-          return;
-        }
-        p(cal, ar);
-      };
-    })(window, 'https://app.cal.com/embed/embed.js', 'init');
-
-    var calLink = 'team/promptless/15m-discovery-call';
-    var storedEmail = getStoredEmail();
-    var ph = window.posthog;
-    var distinctId = null;
-    var sessionId = null;
-    try { distinctId = sessionStorage.getItem('pl_ph_distinct_id'); } catch (_) {}
-    try { sessionId = sessionStorage.getItem('pl_ph_session_id'); } catch (_) {}
-    try {
-      if (!distinctId && ph && typeof ph.get_distinct_id === 'function') distinctId = ph.get_distinct_id();
-      if (!sessionId && ph && typeof ph.get_session_id === 'function') sessionId = ph.get_session_id();
-    } catch (_) {}
-
-    var params = new URLSearchParams();
-    if (storedEmail) params.set('email', storedEmail);
-    if (contentIntent) params.set('promptless-content', contentIntent);
-    if (campaign) params.set('metadata[campaign]', campaign);
-    if (distinctId) params.set('metadata[posthog_distinct_id]', distinctId);
-    if (sessionId) params.set('metadata[posthog_session_id]', sessionId);
-    var qs = params.toString();
-    if (qs) calLink += '?' + qs;
-
-    window.Cal('init', namespace, { origin: 'https://app.cal.com' });
-    window.Cal.ns[namespace]('inline', {
-      elementOrSelector: elementSelector,
-      config: { layout: 'month_view', useSlotsViewOnSmallScreen: 'true' },
-      calLink: calLink,
-    });
-    window.Cal.ns[namespace]('ui', {
-      hideEventTypeDetails: false,
-      layout: 'month_view',
-    });
-
-    mountEl.dataset.calMounted = 'true';
-  }
-
   // Query param override: ?demo=reset — clear stored email
-  var demoParam = pageParams.get('demo');
+  var demoParam = new URLSearchParams(location.search).get('demo');
   if (demoParam === 'reset') {
     try { sessionStorage.removeItem(EMAIL_KEY); } catch {}
   }
-
-  bootCal();
 
   // Scroll to #book if the URL hash targets it (e.g. /demo#book)
   if (window.location.hash === '#book') {
@@ -217,9 +113,5 @@ const { campaign } = Astro.props;
       form.style.display = 'none';
     });
   }
-
-  document.addEventListener('astro:page-load', function () {
-    bootCal();
-  });
 })();
 </script>
