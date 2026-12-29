@@ -21,6 +21,9 @@ keywords:
   - native sign-in
   - SAML 2.0
   - OpenID Connect
+  - Google Workspace directory sync
+  - automatic updates
+  - release supervisor IAM role
 language: en
 audiences:
   - aud-enterprise-docs-team
@@ -57,6 +60,8 @@ sample-questions:
   - Which GitHub App permissions does self-hosted Promptless for Docs request?
   - Which Kubernetes Secrets does the self-hosted Promptless chart read?
   - How do I set up SAML or OIDC sign-in for self-hosted Promptless for Docs?
+  - How do I remove self-hosted Promptless access when someone leaves a Google Workspace group?
+  - Which IAM role does the self-hosted Promptless release supervisor need for automatic updates?
 sidebar:
   label: Prepare AWS
 ---
@@ -88,15 +93,15 @@ Several resources embed the installation's names, so choose them before you star
 
 | Name               | Example                   | Where it's used                                                                                                                                                                               |
 | ------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Namespace          | `promptless-docs`         | Every Kubernetes object, and the Bedrock role's trust policy                                                                                                                                  |
-| Helm release       | `docs`                    | Object names and the Bedrock role's trust policy. Use `docs`, which the kit's commands and templates assume.                                                                                  |
+| Namespace          | `promptless-docs`         | Every Kubernetes object, and the Bedrock role's trust policy. The namespace holds one installation, because the maintenance CronJob names don't include the release name.                     |
+| Helm release       | `docs`                    | Object names and the Bedrock role's trust policy. The kit's commands take it as `RELEASE`, and these pages use `docs`. Keep the same release name when you upgrade.                           |
 | AWS Region         | `us-east-2`               | The cluster, buckets, database, and certificates                                                                                                                                              |
 | Dashboard hostname | `docs.example.com`        | `dashboardUrl` in your Helm values, the GitHub App, and the optional Slack and Microsoft Teams apps. With native sign-in, also the sign-in URLs that you register with your identity provider |
 | API hostname       | `api.docs.example.com`    | The dashboard image and the GitHub App's sign-in callback                                                                                                                                     |
 | Webhook hostname   | `hooks.docs.example.com`  | GitHub App, GitLab project webhook, Slack, and Microsoft Teams event delivery                                                                                                                 |
 | Bucket prefix      | `example-promptless-docs` | The three bucket names. It must be globally unique, 3 to 50 lowercase letters, digits, or hyphens, and start and end with a letter or digit.                                                  |
 
-The webhook hostname is public, because GitHub and GitLab deliver events to it. The dashboard and API hostnames accept connections only from IPv4 addresses that you list at install time.
+The webhook hostname is public, because GitHub and GitLab deliver events to it. The dashboard and API hostnames accept HTTPS from any network, unless you list the IPv4 addresses that may connect.
 
 <Steps>
   1. Choose a value for each name in the table.
@@ -106,6 +111,7 @@ The webhook hostname is public, because GitHub and GitLab deliver events to it. 
      ```bash
      export AWS_REGION=us-east-2
      export NAMESPACE=promptless-docs
+     export RELEASE=docs
      export CLUSTER_NAME=promptless-docs
      export DASHBOARD_ORIGIN=https://docs.example.com
      export API_ORIGIN=https://api.docs.example.com
@@ -128,97 +134,184 @@ By default, dashboard users sign in through a Clerk application that your organi
 
   2. In the application's settings, turn on **Organizations**.
 
-  3. On the **API keys** page, copy the publishable key. You send it to Promptless when you [request the release](#request-the-release).
+  3. Set [who can sign up](https://clerk.com/docs/guides/secure/restricting-access) to **Invite-only**, and select **Save**. Only people you invite can then register. The dashboard accepts connections from any network by default, so an open sign-up page would let anyone create an account.
 
-  4. On the same page, save the secret key in your secret manager. The dashboard and the runtime both use it.
+  4. On the [**Organization settings**](https://clerk.com/docs/guides/organizations/configure) page, turn off **Allow user-created organizations** and **Create first organization automatically**.
 
-  5. Save the application's public key for session verification, in PEM format, in your secret manager. The runtime verifies dashboard sessions with it.
+  5. Create the organization for this installation. Invite only the people who use the dashboard, and assign their roles. If the application already has users, invitations, or enterprise connections, remove any that shouldn't have access.
+
+  6. On the **API keys** page, copy the publishable key. You send it to Promptless when you [request the release](#request-the-release).
+
+  7. On the same page, save the secret key in your secret manager. The dashboard and the runtime both use it.
+
+  8. Save the application's public key for session verification, in PEM format, in your secret manager. The runtime verifies dashboard sessions with it.
 </Steps>
 
 ## Set up native sign-in
 
-Optional. With native sign-in, the installation signs users in directly through one SAML 2.0 or OIDC identity provider, without Clerk. Your identity provider's groups decide who can open the dashboard, and with which [Promptless role](/docs/for-docs/start-here/security/access-and-permissions#roles-inside-promptless). Dashboard users sign in at your dashboard hostname, from the addresses that the dashboard allows.
+Optional. With native sign-in, the installation signs users in directly through one SAML 2.0 or OIDC identity provider, without Clerk. Your identity provider's groups decide who can open the dashboard, and with which [Promptless role](/docs/for-docs/start-here/security/access-and-permissions#roles-inside-promptless). Dashboard users sign in at your dashboard hostname.
 
 Choose these values first:
 
 - **Organization ID:** `org_` followed by letters and digits, such as `org_Example`. To move an installation that already uses Clerk, reuse its organization ID. People get new identities when they first sign in with native sign-in, so reissue their personal credentials and review existing assignments after the switch.
 - **Organization name:** the name the dashboard shows.
+- **Logo:** optional. A square image, about 64 pixels wide, that the dashboard sidebar shows in place of the first letter of the organization name. Set it as `organizationImageUrl` in the `sso` block, as a base64 `data:image/` URL of a PNG, JPEG, GIF, WebP, or SVG image, up to 32,768 characters. A hosted image URL doesn't work, because the dashboard loads images only from sources fixed in its container image. For a PNG file, run `printf 'data:image/png;base64,%s' "$(base64 < logo.png | tr -d '\n')"` to print the value. When your installation runs a release without this setting, upgrade it first. Then add the logo in another upgrade.
 - **Groups for each role:** the identity provider groups for the Admin, Editor, and Collaborator roles. A person in several groups gets the highest role, and a person in none of them can't sign in. Map at least one group to the Admin role.
-- **Session length:** how long a dashboard session lasts, from 1 to 480 minutes. The default is 60. A SAML session that ends sooner also ends the dashboard session.
+- **Session length:** how long a dashboard session lasts, from 1 to 480 minutes. The default is 480, which is eight hours. A SAML session that ends sooner also ends the dashboard session. With [Google Workspace directory sync](#sync-access-with-google-workspace), sessions last longer, and you don't set a length.
 
 <Steps>
   1. Register Promptless with your identity provider. Use your dashboard hostname in place of `docs.example.com`.
 
-     - For OIDC, create a confidential client with the redirect URL `https://docs.example.com/auth/federation/oidc/callback`. Your issuer must publish an OIDC discovery document and asymmetric signing keys. Send each user's groups in a claim.
-     - For SAML, add a service provider with the entity ID `https://docs.example.com/auth/federation/saml/metadata` and the assertion consumer service URL `https://docs.example.com/auth/federation/saml/callback`, with the HTTP-POST binding. Use a persistent NameID, sign assertions, and send each user's groups in an attribute. After you deploy the dashboard, the entity ID URL also serves the service provider metadata.
+     - For OIDC, create a confidential client with the redirect URL `https://docs.example.com/auth/federation/oidc/callback`. Your issuer must publish an OIDC discovery document and asymmetric signing keys. The client authenticates with `client_secret_basic`, or with `client_secret_post` when your issuer offers only that method. Send each user's groups in a claim of the ID token or the UserInfo response, as a list of strings or as one string. For Microsoft Entra ID, see [Use Microsoft Entra ID groups](#use-microsoft-entra-id-groups).
+     - For SAML, add a service provider with the entity ID `https://docs.example.com/auth/federation/saml/metadata` and the assertion consumer service URL `https://docs.example.com/auth/federation/saml/callback`, with the HTTP-POST binding. Send each user's groups in an attribute. By default, Promptless expects a persistent NameID and a signed assertion. For an identity provider that sends another NameID or signs only the whole response, set the `saml` options in the next step. After you deploy the dashboard, the entity ID URL also serves the service provider metadata.
+     - To let people start from your identity provider's app launcher, point the app at `https://docs.example.com/auth/federation/start`. For a SAML launcher that can only post to a URL other than the assertion consumer service, use `https://docs.example.com/auth/federation/saml/launch`. Both start a new sign-in. Promptless discards an assertion that it didn't request, so an identity provider can't open a session on its own.
 
-  2. Save the sign-in configuration as `config.json` in a new `$STATE_DIR/federation` directory. Set `dashboard_origin` to your dashboard origin, with no path. For OIDC:
+  2. Write the `sso` block for `customer-values.yaml`. Native sign-in needs the browser listener, so you add the block when you [turn on the dashboard](/docs/for-docs/self-hosting/deploy#turn-on-the-dashboard). `existingSecret` names the Secret that holds the sign-in credentials, and the chart builds the sign-in URLs from `dashboardUrl`. For OIDC:
 
-     ```json title="config.json"
-     {
-       "dashboard_origin": "https://docs.example.com",
-       "organization_id": "org_Example",
-       "organization_name": "Example Docs",
-       "session_minutes": 60,
-       "groups": {
-         "admin": ["docs-admins"],
-         "editor": ["docs-writers"],
-         "collaborator": ["docs-reviewers"]
-       },
-       "provider": {
-         "protocol": "oidc",
-         "issuer": "https://login.example.com",
-         "client_id": "promptless",
-         "groups_claim": "groups",
-         "scopes": "openid profile email groups"
-       }
-     }
+     ```yaml
+     sso:
+       provider: oidc
+       existingSecret: sso-credentials
+       organizationId: org_Example
+       organizationName: Example Docs
+       sessionMinutes: 480
+       groups:
+         admin: [docs-admins]
+         editor: [docs-writers]
+         collaborator: [docs-reviewers]
+       oidc:
+         issuer: https://login.example.com
+         clientId: promptless
+         groupsClaim: groups
+         scopes: openid profile email groups
      ```
 
-     Request the scopes that make your identity provider send the groups claim. Promptless uses an email address only when the token also carries `email_verified: true`.
+     Request the scopes that make your identity provider send the groups claim. `groupsClaim` names one claim exactly, even when the name has dots or slashes, such as `https://docs.example.com/roles`. For a claim nested in an object, give the path as a list of keys, such as `[resource_access, docs.example, roles]`. A claim that holds one string counts as one group. When the ID token has no groups claim, the runtime reads the claim from your issuer's UserInfo endpoint. It also fills a missing name or email address from there. Promptless uses an email address only when the same token or response carries `email_verified: true`.
 
-     For SAML, replace the `provider` object. Give your identity provider's entity ID, sign-in URL, and signing certificate, and the names of its group, email, and display name attributes:
+     For SAML, set `provider: saml`, and replace the `oidc` block with a `saml` block. Give your identity provider's entity ID, sign-in URL, and signing certificate, and the names of its group, email, and display name attributes:
 
-     ```json
-     {
-       "protocol": "saml",
-       "entity_id": "https://login.example.com/saml",
-       "login_url": "https://login.example.com/saml/sso",
-       "signing_certificates": ["<identity-provider-certificate-pem>"],
-       "groups_claim": "groups",
-       "email_attribute": "email",
-       "display_name_attribute": "displayName"
-     }
+     ```yaml
+     sso:
+       provider: saml
+       # existingSecret, organizationId, organizationName, sessionMinutes, and groups as for OIDC
+       saml:
+         entityId: https://login.example.com/saml
+         loginUrl: https://login.example.com/saml/sso
+         signingCertificates:
+           - |
+             <identity-provider-certificate-pem>
+         groupsClaim: groups
+         emailAttribute: email
+         displayNameAttribute: displayName
      ```
 
-     Map an email attribute only when your directory controls its value.
+     Keep any tenant or application parameters in `loginUrl`, such as the `idpid` parameter of a Google Workspace URL. Promptless adds the SAML request, relay state, and signature parameters itself. Map an email attribute only when your directory controls its value. With Google Workspace, Promptless can also check each person's access in the Google Directory. See [Sync access with Google Workspace](#sync-access-with-google-workspace).
 
-  3. Generate a signing key into `credentials.json` in the same directory:
+     Add these `saml` values only when your identity provider needs them:
+
+     - `nameIdFormat`: `emailAddress` or `unspecified`, for an identity provider that can't send a persistent NameID. Use `unspecified` for a NameID without a format. Either one needs `subjectAttribute`.
+     - `subjectAttribute`: the name of a signed attribute with exactly one ID for each person that your directory never changes or reassigns. It can't be the group, email, or display name attribute. Promptless identifies people by this ID, so choose it before anyone signs in. A different attribute later gives each person a new identity.
+     - `signatureRequirement: response`, for an identity provider that signs only the whole response. The default, `assertion`, needs a signed assertion. Either way, the signature must verify with `signingCertificates`.
+     - `allowSingleLabelDomains: true`, for an identity provider on an internal hostname without a domain, such as `https://intranet/sso`. The URLs still need HTTPS.
+
+  3. Generate a signing key in a new `$STATE_DIR/federation` directory:
 
      ```bash
-     openssl rand -hex 32 | jq -Rn '{signing_key: input}' > "$STATE_DIR/federation/credentials.json"
+     mkdir -p "$STATE_DIR/federation"
+     openssl rand -hex 32 > "$STATE_DIR/federation/signing_key"
      ```
 
-  4. Add your other credentials to `credentials.json` from your secret manager:
+  4. From your secret manager, write your other credentials to files in the same directory:
 
-     - For OIDC, add the client secret from your identity provider as `client_secret`.
-     - For SAML, add nothing unless your identity provider requires signed requests. In that case, add the service provider's PEM private key as `sp_private_key`, and its certificate as `sp_certificate` in the `provider` object of `config.json`.
+     - For OIDC, write the client secret from your identity provider to `client_secret`.
+     - For SAML, add nothing unless your identity provider requires signed requests. In that case, write the service provider's PEM private key to `sp_private_key`, and set its certificate as `spCertificate` in the `saml` block.
+     - For [Google Workspace directory sync](#sync-access-with-google-workspace), write the service account's JSON key to `google_service_account.json`.
 </Steps>
 
 You create the Secret from these files with the [namespace objects](#create-the-namespace-objects), and turn on native sign-in when you deploy the dashboard.
 
-A change in your identity provider, such as removing someone from a group, applies at that person's next sign-in. To remove access sooner, remove the group from `config.json`. A change to `config.json` applies to the next request after Kubernetes updates the mounted Secret. To rotate your identity provider's signing certificate, list both certificates in `signing_certificates` before the new one signs, and remove the old one after the switch.
+### Use Microsoft Entra ID groups
+
+With Microsoft Entra ID as an OIDC provider, you can map app roles. You can also map groups. For app roles, set `groupsClaim: roles`, and put the role values in `sso.groups`. For groups, set Entra to send group object IDs, and put those IDs in `sso.groups`.
+
+A person in many groups can get a [groups overage claim](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference#groups-overage-claim) in place of the group list, and then can't sign in. To look up their groups in Microsoft Graph instead, turn on the Graph lookup. It works with one directory in the Microsoft public cloud:
+
+<Steps>
+  1. In Entra, grant the application the delegated Microsoft Graph `User.Read` permission.
+
+  2. Allow the runtime HTTPS access to `graph.microsoft.com`.
+
+  3. In the `oidc` block, use your directory's issuer and turn on the lookup. Leave `groupsClaim` unset or set to `groups`:
+
+     ```yaml
+     oidc:
+       issuer: https://login.microsoftonline.com/<directory-id>/v2.0
+       clientId: <application-id>
+       membershipSource: entra
+       scopes: openid profile email https://graph.microsoft.com/User.Read
+     ```
+
+  4. In `sso.groups`, list only group object IDs, in lowercase with hyphens, such as `6ce4495a-3057-404b-a8eb-f85c6862b932`. Helm rejects group names and malformed IDs.
+</Steps>
+
+When a token reports overage, the runtime confirms the token's directory and user with Graph, and then asks only about the group IDs in `sso.groups`. The lookup counts nested group memberships, so turn it on only when a nested membership should grant the role. A failed lookup stops the sign-in. When you map another group ID, a person whose last sign-in used the lookup gets it at their next sign-in. A removed group stops granting its role once the runtime reads the updated values.
+
+For SAML with Entra, use app roles, or limit the groups that Entra sends to those assigned to the application. The Graph lookup works only with OIDC.
+
+The chart puts the `sso` values in a ConfigMap, and only the runtime container mounts the credentials. Anyone who can change that ConfigMap controls which identity provider and groups get access. Allow only your release administrators to write ConfigMaps in the namespace.
+
+A change in your identity provider, such as removing someone from a group, applies at that person's next sign-in. With Google Workspace directory sync, it applies within minutes. Otherwise, to remove access sooner, remove the group from `sso.groups` and upgrade the release. The runtime uses the new groups on the next request after Kubernetes updates the mounted ConfigMap. To rotate your identity provider's signing certificate, list both certificates in `sso.saml.signingCertificates` before the new one signs, and remove the old one after the switch. To change the identity provider or its credentials, create a new Secret, and change `sso.existingSecret` and the provider settings in the same upgrade. Keep the old Secret for as long as you might roll back.
+
+### Sync access with Google Workspace
+
+With Google Workspace as your SAML identity provider, the runtime can check each person's account and groups in the Google Directory. Access then follows changes in Google Workspace without a new sign-in. The runtime checks at sign-in and then about every five minutes. When a check finds a changed role, it applies on the person's next request. When you suspend, archive, or delete the account, or remove the person from their last mapped group, the runtime ends their dashboard sessions. Because access stays current, a dashboard session lasts 30 days after the person last used the dashboard. A session ends 90 days after sign-in, or earlier when the SAML session ends.
+
+<Steps>
+  1. Set up Google Workspace as your SAML identity provider, as in [Set up native sign-in](#set-up-native-sign-in). Use the sign-in URL that Google gives you, which starts with `https://accounts.google.com/o/saml2/idp?`. Map each user's primary email address to the attribute in `emailAttribute`, because the runtime finds the account by that address at sign-in. Use a SAML subject that stays the same for each person and that only administrators can change. The runtime links each subject to one Google account.
+
+  2. In the Google Cloud console, turn on the Admin SDK API, and create a service account that only Promptless uses. Create a JSON key for it.
+
+  3. In the Google Admin console, give the service account [domain-wide delegation](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority) with only these scopes:
+
+     - `https://www.googleapis.com/auth/admin.directory.user.readonly`
+     - `https://www.googleapis.com/auth/admin.directory.group.member.readonly`
+
+  4. Choose the administrator account that the service account acts as. It needs permission to read users and group memberships.
+
+  5. Write the JSON key to `google_service_account.json` with your other sign-in credentials. The key can read the users and group memberships of your whole domain, so protect the sign-in Secret accordingly.
+
+  6. Allow the runtime HTTPS access to `oauth2.googleapis.com` and `admin.googleapis.com`.
+
+  7. In the `sso` block, set `googleWorkspaceAdmin` to the administrator's primary email address, and remove `sessionMinutes`. In `sso.groups`, give each group as its Google group ID or its full email address:
+
+     ```yaml
+     sso:
+       provider: saml
+       googleWorkspaceAdmin: admin@example.com
+       groups:
+         admin: [docs-admins@example.com]
+         editor: [docs-writers@example.com]
+         collaborator: [docs-reviewers@example.com]
+       # existingSecret, organizationId, organizationName, and saml as before
+     ```
+</Steps>
+
+With the sync, each person's role comes from their group memberships in the Google Directory. The runtime ignores the SAML group attribute for roles. The membership check counts nested groups in your domain. People sign in again after you turn the sync on or off. To test it after you deploy, sign in with a test account in two browser tabs. Remove one of its groups and check that the dashboard shows the lower role. Then remove its last mapped group and check that both tabs lose access within a few minutes.
+
+A mapped group that Google can't find grants no access, and the person's other mapped groups still apply. The same holds for a nested membership across domains, which Google can't check. Sometimes the runtime can't reach Google or can't authorize the service account. Existing access then lasts until 10 minutes after the last successful check, and new sign-ins fail. For the log entries, see [Troubleshoot](/docs/for-docs/self-hosting/troubleshoot#cause-the-native-sign-in-configuration-doesnt-load-or-reach-your-identity-provider).
+
+The runtime records each person's Google user ID at their first sign-in with the sync. The same SAML subject can later belong to a different Google account. The runtime then ends the earlier account's sessions and treats the new account as a new person. Review that person's assignments and reissue their personal credentials. Turning the sync off and on again keeps each person's identity, assignments, and personal credentials.
 
 ## Request the release
 
-Promptless delivers each release through an AWS IAM download role that only your importer can assume. The importer is the IAM role in your account that your operators use to download releases.
+Promptless delivers each release through an AWS IAM download role that only roles you name can assume. The importer is the IAM role in your account that your operators use to download releases. For automatic updates, you later name a second role, for the [release supervisor](#create-the-supervisor-role).
 
 <Steps>
   1. Choose or create the importer role in the installation's AWS account.
 
   2. Send your Promptless contact your dashboard and API origins, your AWS account ID, and the importer role's ARN. For Clerk, include your Clerk publishable key. For native sign-in, ask for a native sign-in build.
 
-  3. Wait for the release handoff. It contains the download role ARN, its Region, the kit bucket, the release version, and the digests of the runtime and dashboard images.
+  3. Wait for the release handoff, which Promptless sends through a channel separate from the kit bucket. It contains the download role ARN, its Region, the kit bucket, and the release version. It also contains the SHA-256 checksum of the kit archive, the digests of the runtime and dashboard images, and the installation's license file, `license.jwt`.
 
   4. Save this policy as `download-policy.json`, with the download role ARN from the handoff:
 
@@ -247,7 +340,7 @@ The dashboard image works only with the API hostname, the sign-in method, and th
 
 ## Download the kit and mirror the images
 
-The installation runs from copies of the release images in your own Amazon ECR. The kit archive `promptless-docs-<version>.tar.gz` contains the Helm chart, the image references in `images.yaml`, an example values file, and the helper scripts and templates that the installation uses.
+The installation runs from copies of the release images in your own Amazon ECR. The kit archive `promptless-docs-<version>.tar.gz` contains the Helm chart and the image references in `images.yaml`. It also holds the kit's `INSTALL.md` runbook, helper commands in `commands/`, AWS templates in `infrastructure/`, and example files, such as the example values file, in `examples/`.
 
 You need an AWS CLI profile for the importer role and a profile that can push to ECR repositories in your account. The commands call them `<importer-profile>` and `<publisher-profile>`.
 
@@ -268,30 +361,29 @@ You need an AWS CLI profile for the importer role and a profile that can push to
      aws --profile <publisher-profile> ecr create-repository --region "$AWS_REGION" --repository-name promptless-docs/dashboard
      ```
 
-  3. In a new, empty working directory, set the handoff values and the mirror repository URIs. Each digest includes its `sha256:` prefix.
+  3. In a new, empty working directory, set the handoff values and the mirror repository URIs. Each image digest includes its `sha256:` prefix. `kit_sha256` is the 64-character kit checksum from the handoff. Take it from the handoff, not from the bucket.
 
      ```bash
      version=<version>
      bucket=<kit-bucket>
      release_region=<release-region>
+     kit_sha256=<kit-sha256>
      runtime_digest=<runtime-digest>
      dashboard_digest=<dashboard-digest>
      runtime_mirror=<account-id>.dkr.ecr.$AWS_REGION.amazonaws.com/promptless-docs/runtime
      dashboard_mirror=<account-id>.dkr.ecr.$AWS_REGION.amazonaws.com/promptless-docs/dashboard
      ```
 
-  4. Download the kit and its checksum, and verify the archive:
+  4. Download the kit, and check its checksum against the handoff:
 
      ```bash
      kit="promptless-docs-$version.tar.gz"
-     for file in "$kit" "$kit.sha256"; do
-       aws --profile docs-download s3api get-object --region "$release_region" --bucket "$bucket" \
-         --key "releases/$version/$file" "$file" >/dev/null
-     done
-     shasum -a 256 -c "$kit.sha256"
+     aws --profile docs-download s3api get-object --region "$release_region" --bucket "$bucket" \
+       --key "releases/$version/$kit" "$kit" >/dev/null
+     test "$(shasum -a 256 "$kit" | awk '{print $1}')" = "$kit_sha256"
      ```
 
-     The check prints `promptless-docs-<version>.tar.gz: OK`. Stop if it reports a mismatch.
+     Stop if the `test` command fails.
 
   5. Extract the kit and check that its image references match the handoff digests:
 
@@ -338,7 +430,7 @@ Run the remaining AWS setup commands and the commands in the [deployment guide](
 
 ## Create the EKS cluster
 
-The kit's eksctl configuration, `tools/self-hosted-docs/cluster.yaml`, creates a dedicated VPC with one NAT gateway and an EKS control plane. Its public API endpoint accepts only the address you give it. It also creates an IAM OIDC provider for workload identity and two managed node groups on private subnets:
+The kit's eksctl configuration, `infrastructure/cluster.yaml`, creates a dedicated VPC with one NAT gateway and an EKS control plane. Its public API endpoint accepts only the address you give it. It also creates an IAM OIDC provider for workload identity and two managed node groups on private subnets:
 
 | Node group    | Instances                                                          | Runs                                                                      |
 | ------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
@@ -360,7 +452,7 @@ Both node groups turn off IMDSv1 and block pod access to the instance metadata s
      export VPC_CIDR=10.84.0.0/16
      yq '.metadata.name = strenv(CLUSTER_NAME) | .metadata.region = strenv(AWS_REGION) |
          .vpc.cidr = strenv(VPC_CIDR) | .vpc.publicAccessCIDRs = [strenv(OPERATOR_CIDR)]' \
-       tools/self-hosted-docs/cluster.yaml > "$STATE_DIR/cluster.yaml"
+       infrastructure/cluster.yaml > "$STATE_DIR/cluster.yaml"
      ```
 
   3. Create the cluster and write its kubeconfig to a dedicated file:
@@ -386,7 +478,7 @@ Both node groups turn off IMDSv1 and block pod access to the instance metadata s
   6. Grant the node groups' IAM role pull access to the two mirror repositories, if it doesn't have it.
 </Steps>
 
-The cluster, NAT gateway, load balancers, and database incur charges while they run. To remove an installation, uninstall the Helm release and wait for its load balancers to disappear. Then delete the database and its security group, and run `eksctl delete cluster --config-file "$STATE_DIR/cluster.yaml" --wait`. Also delete the `promptless-docs-storage` and `promptless-docs-bedrock` CloudFormation stacks, the two mirror repositories, the ACM certificates and their validation records, and the buckets, which CloudFormation retains. GitHub repositories and app registrations stay until you delete them.
+The cluster, NAT gateway, load balancers, and database incur charges while they run. To remove an installation with automatic updates on, first [pause the supervisor](/docs/for-docs/self-hosting/upgrades#pause-automatic-updates), wait for its Jobs to finish, and run `helm uninstall supervisor --namespace supervisor`. Then uninstall the Helm release and wait for its load balancers to disappear. Then delete the database and its security group, and run `eksctl delete cluster --config-file "$STATE_DIR/cluster.yaml" --wait`. Also delete the `promptless-docs-storage` and `promptless-docs-bedrock` CloudFormation stacks, the two mirror repositories, the ACM certificates and their validation records, and the buckets, which CloudFormation retains. Delete the supervisor role too, if you created one. GitHub repositories and app registrations stay until you delete them.
 
 ## Install the load balancer controller and create the namespace
 
@@ -510,7 +602,7 @@ The instance is private, so run the `psql` commands from a machine that can reac
      ```
 </Steps>
 
-The default privileges in the grant step cover objects that `docs_migrator` creates in `public`. The chart's migration Job grants the application role access to the `screenshots_service` schema after each migration. The application role gets no access to the audit schema. Run the grant block again before each upgrade.
+The default privileges in the grant step cover objects that `docs_migrator` creates in `public`. The chart's migration Job grants the application role access to the `screenshots_service` and `people_service` schemas after each migration. The application role gets no access to the audit schema. Run the grant block again before each upgrade.
 
 ## Create the buckets and Bedrock role
 
@@ -560,13 +652,13 @@ A cross-Region inference profile can route each request to any AWS Region it lis
      done | tr '\t' '\n' | sort -u | paste -sd, -)
      ```
 
-  5. Deploy the role stack with your namespace and the `docs` release name:
+  5. Deploy the role stack with your namespace and release name:
 
      ```bash
      issuer=$(aws eks describe-cluster --name "$CLUSTER_NAME" --query cluster.identity.oidc.issuer --output text)
      aws cloudformation deploy --stack-name promptless-docs-bedrock \
-       --template-file tools/self-hosted-docs/bedrock-role.yaml --capabilities CAPABILITY_IAM \
-       --parameter-overrides IssuerHostPath="${issuer#https://}" Namespace="$NAMESPACE" Release=docs \
+       --template-file infrastructure/bedrock-role.yaml --capabilities CAPABILITY_IAM \
+       --parameter-overrides IssuerHostPath="${issuer#https://}" Namespace="$NAMESPACE" Release="$RELEASE" \
        Profiles="$PROFILE_ARNS" FoundationModels="$MODEL_ARNS"
      ```
 
@@ -582,7 +674,7 @@ A cross-Region inference profile can route each request to any AWS Region it lis
 
      ```bash
      aws cloudformation deploy --stack-name promptless-docs-storage \
-       --template-file tools/self-hosted-docs/storage.yaml --capabilities CAPABILITY_IAM \
+       --template-file infrastructure/storage.yaml --capabilities CAPABILITY_IAM \
        --parameter-overrides BucketPrefix="$BUCKET_PREFIX" SupervisorRoleName="${role##*/}"
      ```
 </Steps>
@@ -597,6 +689,106 @@ The role trusts the `docs-web`, `docs-runner`, and `docs-runner-aws` service acc
 
 Each bucket blocks public access and uses S3-managed encryption. CloudFormation retains the buckets when you delete the stack. Your administrators control their retention and access.
 
+## Create the supervisor role
+
+Optional. With automatic updates, a release supervisor upgrades the installation for you. It runs as a CronJob in its own `supervisor` namespace. Every five minutes, it checks the `stable` channel for a release that Promptless signed for your installation. When it finds one, it copies the release images into your mirror repositories and upgrades the Helm release. The supervisor's service account uses an IAM role to assume the download role, read the release images, and push them to your mirrors. Create the role now, because Promptless must trust it on your download role before the supervisor can read a release. You install the supervisor when you [turn on automatic updates](/docs/for-docs/self-hosting/deploy#turn-on-automatic-updates). Skip this section to upgrade manually.
+
+These permissions are for releases that Promptless delivers. To sign and publish each release yourself instead, follow the customer approval steps in the kit's `guides/supervisor.md`. Those steps grant the role read access to your own release bucket.
+
+<Steps>
+  1. Read the cluster's OIDC issuer without its `https://` prefix, such as `oidc.eks.us-east-2.amazonaws.com/id/EXAMPLE`:
+
+     ```bash
+     aws eks describe-cluster --name "$CLUSTER_NAME" --query cluster.identity.oidc.issuer --output text | sed 's|^https://||'
+     ```
+
+  2. Save this trust policy as `supervisor-trust-policy.json`, with your account ID and the issuer from the previous step. It lets only the `supervisor` service account in the `supervisor` namespace assume the role.
+
+     ```json title="supervisor-trust-policy.json"
+     {
+       "Version": "2012-10-17",
+       "Statement": [
+         {
+           "Effect": "Allow",
+           "Principal": {
+             "Federated": "arn:aws:iam::<account-id>:oidc-provider/<oidc-issuer>"
+           },
+           "Action": "sts:AssumeRoleWithWebIdentity",
+           "Condition": {
+             "StringEquals": {
+               "<oidc-issuer>:aud": "sts.amazonaws.com",
+               "<oidc-issuer>:sub": "system:serviceaccount:supervisor:supervisor"
+             }
+           }
+         }
+       ]
+     }
+     ```
+
+  3. Create the role. The command prints the role's ARN.
+
+     ```bash
+     aws iam create-role --role-name PromptlessDocsSupervisor \
+       --assume-role-policy-document file://supervisor-trust-policy.json --query Role.Arn --output text
+     ```
+
+  4. Save this permissions policy as `supervisor-policy.json`, with the download role ARN from the handoff, and your account ID and Region in the two mirror repository ARNs:
+
+     ```json title="supervisor-policy.json"
+     {
+       "Version": "2012-10-17",
+       "Statement": [
+         {
+           "Effect": "Allow",
+           "Action": "sts:AssumeRole",
+           "Resource": "<download-role-arn>"
+         },
+         {
+           "Effect": "Allow",
+           "Action": "ecr:GetAuthorizationToken",
+           "Resource": "*"
+         },
+         {
+           "Effect": "Allow",
+           "Action": [
+             "ecr:BatchGetImage",
+             "ecr:GetDownloadUrlForLayer",
+             "ecr:BatchCheckLayerAvailability",
+             "ecr:InitiateLayerUpload",
+             "ecr:UploadLayerPart",
+             "ecr:CompleteLayerUpload",
+             "ecr:PutImage"
+           ],
+           "Resource": [
+             "arn:aws:ecr:<region>:<account-id>:repository/promptless-docs/runtime",
+             "arn:aws:ecr:<region>:<account-id>:repository/promptless-docs/dashboard"
+           ]
+         }
+       ]
+     }
+     ```
+
+  5. Attach the policy to the role:
+
+     ```bash
+     aws iam put-role-policy --role-name PromptlessDocsSupervisor \
+       --policy-name PromptlessDocsSupervisor --policy-document file://supervisor-policy.json
+     ```
+
+  6. Turn on immutable tags in both mirror repositories:
+
+     ```bash
+     for repository in promptless-docs/runtime promptless-docs/dashboard; do
+       aws --profile <publisher-profile> ecr put-image-tag-mutability --region "$AWS_REGION" \
+         --repository-name "$repository" --image-tag-mutability IMMUTABLE
+     done
+     ```
+
+  7. Send the role ARN to your Promptless contact.
+
+     Promptless adds the role to your download role's trust policy. It then sends the release public key and the URIs of the two source repositories in its release registry. These arrive through the same channel as the handoff. You set them when you turn on automatic updates.
+</Steps>
+
 ## Register the GitHub App
 
 The installation connects to GitHub.com through a private GitHub App that your organization registers and owns. Skip this section if you [install without GitHub.com](/docs/for-docs/self-hosting/deploy#install-without-githubcom). The kit's `register_github_app.py` helper registers it from a manifest. The helper serves the manifest on a loopback address, and a GitHub organization owner completes the form in a browser on the same machine. GitHub then issues the App's private key, webhook secret, and OAuth credentials, and the helper saves them to a file only you can read.
@@ -608,6 +800,7 @@ The manifest registers the App with these settings:
 | Visibility             | Private to your organization                                                                       |
 | Webhook URL            | `<webhook-origin>/integrations/github/events`                                                      |
 | Callback URL           | `<api-origin>/integrations/github/callback`, with user authorization requested during installation |
+| Second callback URL    | `<dashboard-origin>/settings/people/link/github`, for linking members' GitHub accounts             |
 | Repository permissions | Contents, pull requests, and issues: read and write                                                |
 | Events                 | `push`, `pull_request`, `issue_comment`, `pull_request_review`, and `pull_request_review_comment`  |
 
@@ -615,7 +808,7 @@ The manifest registers the App with these settings:
   1. Run the helper with your GitHub organization login and an App name. GitHub App names are unique across GitHub.
 
      ```bash
-     python3 tools/self-hosted-docs/register_github_app.py \
+     python3 commands/register_github_app.py \
        --organization <github-organization> --name '<app-name>' \
        --dashboard "$DASHBOARD_ORIGIN" --api "$API_ORIGIN" --hooks "$WEBHOOK_ORIGIN" \
        --output "$STATE_DIR/github-app.json"
@@ -633,6 +826,8 @@ The manifest registers the App with these settings:
 </Steps>
 
 Registering the App doesn't give it access to any repository. An owner of your GitHub organization installs it on your repositories during [installation](/docs/for-docs/self-hosting/deploy#sign-in-and-connect-github).
+
+The second callback URL lets members link their own GitHub accounts in [Who's Who](/docs/for-docs/connect/people#link-your-own-accounts). An App registered from an earlier kit can list only the API callback. To check, open the App's settings on GitHub. If **Callback URL** lists only `<api-origin>/integrations/github/callback`, add `<dashboard-origin>/settings/people/link/github` after it, and save the changes. Keep the API callback first, because GitHub uses the first callback URL for any request that doesn't name one.
 
 ## Request the certificates
 
@@ -677,22 +872,26 @@ The chart reads its database CA and every credential from these objects in your 
 
 | Object                   | Keys                                                                                                                                                                                      | Value                                                                                                                           |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| ConfigMap `docs-db-ca`   | `ca.pem`                                                                                                                                                                                  | The CA bundle from [the database procedure](#create-the-postgresql-database). The chart mounts it at `/etc/pilot/db/ca.pem`.    |
-| Secret `docs-migration`  | `RUNTIME_POSTGRES_CONN_PSYCOPG`, `DOCS_APPLICATION_ROLE`                                                                                                                                  | The migration role's connection string, and the application role's name, such as `docs_app`                                     |
-| Secret `docs-runtime`    | `RUNTIME_POSTGRES_CONN_PSYCOPG`                                                                                                                                                           | The application role's connection string                                                                                        |
-| Secret `docs-runtime`    | `RUNTIME_MODEL_CREDENTIAL_ENCRYPTION_KEY`, `RUNTIME_GITHUB_OAUTH_STATE_SECRET`                                                                                                            | A new Fernet key, and a new random secret that signs GitHub sign-in state                                                       |
-| Secret `docs-runtime`    | `RUNTIME_GITHUB_APP_SLUG`, `RUNTIME_GITHUB_APP_ID`, `RUNTIME_GITHUB_PRIVATE_KEY`, `RUNTIME_GITHUB_APP_CLIENT_ID`, `RUNTIME_GITHUB_APP_CLIENT_SECRET`, `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` | The GitHub App credentials from registration. Leave them out when you install without GitHub.com.                               |
-| Secret `docs-runtime`    | `RUNTIME_CLERK_SECRET_KEY`, `RUNTIME_CLERK_PUBLIC_KEY`                                                                                                                                    | The Clerk secret key, and the application's public key for session verification, in PEM format Only with Clerk sign-in.         |
-| Secret `docs-runtime`    | `RUNTIME_DOC_ASSET_BUCKET`, `RUNTIME_TRIGGER_ATTACHMENT_BUCKET`, `RUNTIME_AGENT_LOGS_S3_BUCKET`, `RUNTIME_DOC_ASSET_REGION`, `RUNTIME_BEDROCK_REGION`                                     | The three bucket names, the buckets' Region, and the Bedrock invocation Region                                                  |
-| Secret `docs-runtime`    | `RUNTIME_LLM_PROVIDER`, `RUNTIME_LLM_MODEL`, `RUNTIME_CLAUDE_CODE_MODEL`, `RUNTIME_SCREENSHOT_MODEL`                                                                                      | The model settings that the runtime starts with before agent jobs are on                                                        |
-| Secret `docs-dashboard`  | `CLERK_SECRET_KEY`                                                                                                                                                                        | The Clerk secret key Only with Clerk sign-in.                                                                                   |
-| Secret `docs-federation` | `config.json`, `credentials.json`                                                                                                                                                         | Only with native sign-in. The files from [Set up native sign-in](#set-up-native-sign-in). You can give the Secret another name. |
+| ConfigMap `db-ca`        | `ca.pem`                                                                                                                                                                                  | The CA bundle from [the database procedure](#create-the-postgresql-database). The chart mounts it at `/etc/pilot/db/ca.pem`.    |
+| Secret `migration`       | `RUNTIME_POSTGRES_CONN_PSYCOPG`, `DOCS_APPLICATION_ROLE`                                                                                                                                  | The migration role's connection string, and the application role's name, such as `docs_app`                                     |
+| Secret `runtime`         | `RUNTIME_POSTGRES_CONN_PSYCOPG`                                                                                                                                                           | The application role's connection string                                                                                        |
+| Secret `runtime`         | `RUNTIME_MODEL_CREDENTIAL_ENCRYPTION_KEY`, `RUNTIME_GITHUB_OAUTH_STATE_SECRET`                                                                                                            | A new Fernet key, and a new random secret that signs GitHub sign-in state                                                       |
+| Secret `runtime`         | `RUNTIME_GITHUB_APP_SLUG`, `RUNTIME_GITHUB_APP_ID`, `RUNTIME_GITHUB_PRIVATE_KEY`, `RUNTIME_GITHUB_APP_CLIENT_ID`, `RUNTIME_GITHUB_APP_CLIENT_SECRET`, `RUNTIME_GITHUB_APP_WEBHOOK_SECRET` | The GitHub App credentials from registration. Leave them out when you install without GitHub.com.                               |
+| Secret `runtime`         | `RUNTIME_CLERK_SECRET_KEY`, `RUNTIME_CLERK_PUBLIC_KEY`                                                                                                                                    | The Clerk secret key, and the application's public key for session verification, in PEM format Only with Clerk sign-in.         |
+| Secret `runtime`         | `RUNTIME_DOC_ASSET_BUCKET`, `RUNTIME_TRIGGER_ATTACHMENT_BUCKET`, `RUNTIME_AGENT_LOGS_S3_BUCKET`, `RUNTIME_DOC_ASSET_REGION`, `RUNTIME_BEDROCK_REGION`                                     | The three bucket names, the buckets' Region, and the Bedrock invocation Region                                                  |
+| Secret `runtime`         | `RUNTIME_LLM_PROVIDER`, `RUNTIME_LLM_MODEL`, `RUNTIME_CLAUDE_CODE_MODEL`, `RUNTIME_SCREENSHOT_MODEL`                                                                                      | The model settings that the runtime starts with before agent jobs are on                                                        |
+| Secret `dashboard`       | `CLERK_SECRET_KEY`                                                                                                                                                                        | The Clerk secret key Only with Clerk sign-in.                                                                                   |
+| Secret `sso-credentials` | `signing_key`, and `client_secret` for OIDC or `sp_private_key` for SAML signed requests                                                                                                  | Only with native sign-in. The files from [Set up native sign-in](#set-up-native-sign-in). Set its name in `sso.existingSecret`. |
+| Secret `sso-credentials` | `google_service_account.json`                                                                                                                                                             | Only with [Google Workspace directory sync](#sync-access-with-google-workspace).                                                |
+| Secret `license`         | `license.jwt`                                                                                                                                                                             | The license file from the release handoff. To give the Secret another name, set `licenseSecret`.                                |
 
 Both connection strings use TLS with full certificate verification against the mounted CA. URL-encode any special characters in the password:
 
 ```text
 postgresql+psycopg://docs_app:<password>@<database-host>:5432/docs?sslmode=verify-full&sslrootcert=/etc/pilot/db/ca.pem
 ```
+
+Without a valid license, the installation is read-only. Users can sign in and read existing tasks and suggestions, but the runtime rejects edits, publishing, and webhook deliveries. To replace the license later, see [Install a renewed license](/docs/for-docs/self-hosting/upgrades#install-a-renewed-license).
 
 For each key, and the optional keys for Git backfill, Slack, and Microsoft Teams, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference).
 
@@ -702,15 +901,15 @@ If you don't use a secret manager, create the objects from local files. Write ea
   1. Create the CA ConfigMap:
 
      ```bash
-     kubectl create configmap docs-db-ca --namespace "$NAMESPACE" --from-file=ca.pem="$STATE_DIR/ca.pem"
+     kubectl create configmap db-ca --namespace "$NAMESPACE" --from-file=ca.pem="$STATE_DIR/ca.pem"
      ```
 
   2. Create a private directory for each Secret, and change to the runtime directory. `kit_dir` records the kit directory to return to.
 
      ```bash
      kit_dir=$PWD
-     mkdir -p "$STATE_DIR"/secrets/docs-migration "$STATE_DIR"/secrets/docs-runtime "$STATE_DIR"/secrets/docs-dashboard
-     cd "$STATE_DIR/secrets/docs-runtime"
+     mkdir -p "$STATE_DIR"/secrets/migration "$STATE_DIR"/secrets/runtime "$STATE_DIR"/secrets/dashboard
+     cd "$STATE_DIR/secrets/runtime"
      ```
 
   3. Generate the encryption key and the state-signing secret:
@@ -742,15 +941,15 @@ If you don't use a secret manager, create the objects from local files. Write ea
      printf '%s' us.anthropic.claude-sonnet-5-5 > RUNTIME_LLM_MODEL
      printf '%s' 'us.anthropic.claude-opus-5-5[1m]' > RUNTIME_CLAUDE_CODE_MODEL
      printf '%s' us.anthropic.claude-sonnet-5-5 > RUNTIME_SCREENSHOT_MODEL
-     printf '%s' docs_app > ../docs-migration/DOCS_APPLICATION_ROLE
+     printf '%s' docs_app > ../migration/DOCS_APPLICATION_ROLE
      ```
 
-  6. From your secret manager, write the remaining values into the matching directories. These are both connection strings, and for Clerk sign-in, `RUNTIME_CLERK_SECRET_KEY`, `RUNTIME_CLERK_PUBLIC_KEY`, and `CLERK_SECRET_KEY` for the dashboard. With native sign-in, leave out the Clerk keys. The `docs-dashboard` Secret then has no keys, and the chart doesn't read it.
+  6. From your secret manager, write the remaining values into the matching directories. These are both connection strings, and for Clerk sign-in, `RUNTIME_CLERK_SECRET_KEY`, `RUNTIME_CLERK_PUBLIC_KEY`, and `CLERK_SECRET_KEY` for the dashboard. With native sign-in, leave out the Clerk keys. The `dashboard` Secret then has no keys, and the chart doesn't read it.
 
   7. Create the three Secrets:
 
      ```bash
-     for secret in docs-migration docs-runtime docs-dashboard; do
+     for secret in migration runtime dashboard; do
        kubectl create secret generic "$secret" --namespace "$NAMESPACE" --from-file="$STATE_DIR/secrets/$secret"
      done
      ```
@@ -758,20 +957,26 @@ If you don't use a secret manager, create the objects from local files. Write ea
   8. For native sign-in, create the sign-in Secret from the files you prepared:
 
      ```bash
-     kubectl create secret generic docs-federation --namespace "$NAMESPACE" \
-       --from-file=config.json="$STATE_DIR/federation/config.json" \
-       --from-file=credentials.json="$STATE_DIR/federation/credentials.json"
+     kubectl create secret generic sso-credentials --namespace "$NAMESPACE" --from-file="$STATE_DIR/federation"
      ```
 
-  9. List each Secret's keys without printing values, and compare them with the table:
+  9. Create the license Secret from the `license.jwt` file in the release handoff. If you set `licenseSecret` to another name, first set `LICENSE_SECRET` to that name.
 
      ```bash
-     for secret in docs-migration docs-runtime docs-dashboard; do
-       kubectl get secret "$secret" --namespace "$NAMESPACE" -o json | jq -c '.data | keys'
-     done
+     kubectl create secret generic "${LICENSE_SECRET:-license}" --namespace "$NAMESPACE" \
+       --from-file=license.jwt=<license-file> --dry-run=client -o yaml | \
+       kubectl apply --namespace "$NAMESPACE" -f -
      ```
 
-  10. Delete the local credential files:
+  10. List each Secret's keys without printing values, and compare them with the table:
+
+      ```bash
+      for secret in migration runtime dashboard "${LICENSE_SECRET:-license}"; do
+        kubectl get secret "$secret" --namespace "$NAMESPACE" -o json | jq -c '.data | keys'
+      done
+      ```
+
+  11. Delete the local credential files:
 
       ```bash
       cd "$kit_dir" && rm -r "$STATE_DIR/secrets" "$STATE_DIR/github-app.json"

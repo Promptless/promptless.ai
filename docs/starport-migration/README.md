@@ -98,7 +98,8 @@ in place, before any template scaffolding lands.
 ## How the work is split
 
 Phased, per-increment migration — the same shape as the IA cut-over
-(`docs/content_strategy/information_architecture/implementation-plan.md`), which
+([the IA implementation plan](https://github.com/Promptless/promptless.ai/blob/088fae3f742e639d03205bbd55bdde303713b049/docs/content_strategy/information_architecture/implementation-plan.md),
+since removed), which
 this repo has already run successfully. Each phase is one or a few PRs a
 reviewer can evaluate in isolation, and **each phase must produce zero
 content/IA/URL diff before it merges** (verified per §Definition of done). No
