@@ -173,7 +173,6 @@ const forDocsTeach = group('Teach Promptless your docs', [
     { slug: 'docs/for-docs/teach/custom-tasks/analytics-docs-gaps' },
     { slug: 'docs/for-docs/teach/custom-tasks/review-inbound-doc-prs' },
     { slug: 'docs/for-docs/teach/custom-tasks/request-source-author-review' },
-    { slug: 'docs/for-docs/teach/custom-tasks/audit-broken-links' },
   ]),
 ]);
 
@@ -218,6 +217,7 @@ const forDocsImprove = group('Improve your docs set', [
     { slug: 'docs/for-docs/improve/docs-platform-analytics' },
     { slug: 'docs/for-docs/improve/pylon' },
     { slug: 'docs/for-docs/improve/doc-detective' },
+    { slug: 'docs/for-docs/improve/broken-links' },
     { slug: 'docs/for-docs/improve/restructure-or-merge-sites' },
   ]),
   group('Move to a new docs platform', [
