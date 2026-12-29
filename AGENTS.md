@@ -17,7 +17,6 @@ docs/
 +-- README.md           # Meta-docs: how to maintain the docs/ folder
 +-- analytics.md        # PostHog setup, event catalog, tracking gaps and recommendations
 +-- events.md           # Marketing event glossary: canonical reference for every PostHog event
-+-- content_strategy/   # Audience/persona/CUJ/IA strategy (see "Docs & Audience Strategy" below)
 +-- starport-migration/ # Plan + ADRs for the completed migration onto the Starport Starlight template
 ```
 
@@ -213,7 +212,10 @@ There's no list of known failures: fix the page, or change the rule
   house rules: terminology, sentence-case headings, present tense, set
   counts, semicolons) plus `Voices`, `Direct`, and `Moose` vendored from
   hawkeyexl/moose-vale (see `vale/Promptless/NOTICE`). `Promptless` is the
-  one home for house rules; add new ones there, not in a second style. Two
+  one home for house rules; add new ones there, not in a second style.
+  `ExperimentalInlinePizza` holds candidate rules that no repo here enables;
+  its README has the evidence for promoting each one, and
+  `vale/ExperimentalInlinePizza-evidence.csv` lists the hits behind it. Two
   more styles ship in the package but are enabled only by this site's
   `.vale.ini`: `PromptlessDocs` (error-level rules for these docs: product
   names, spelling out Promptless Instruction Governance before PIG, retired
@@ -379,16 +381,21 @@ Each `.mmd` file supports optional rendering directives in comments at the top:
 
 ## Docs & Audience Strategy
 
-Audience, persona, journey (CUJ), and proposed Docs-tab IA definitions live in
-`docs/content_strategy/` (internal; not built into the site). Read the relevant file on demand —
-do not inline. Derived from customer/prospect call evidence.
+The docs' reader model and IA notes live in the Promptless organization's
+Agent Knowledge Base, not in this repository:
 
-- `docs/content_strategy/README.md` — index + how the IDs link (start here)
-- `docs/content_strategy/audiences/` — 6 target segments (`aud-*`), incl. a cross-cutting brownfield segment
-- `docs/content_strategy/personas/` — 1 minimal persona per audience (`persona-*`)
-- `docs/content_strategy/journeys/` — 16 critical user journeys (`cuj-*`), steps → `/docs/for-docs/...`
-- `docs/content_strategy/information_architecture/` — CUJ-driven Docs-tab IA + gap analysis
+- `content-strategy/`: the docs' goals, audiences, personas and critical user
+  journeys, one file each in `goals/`, `audiences/`, `personas/` and
+  `journeys/`. The `personas` and `journeys` ids in `docs.metadata.yaml` are
+  these files' ids.
+- `collection_analyses/promptless_promptless_ai_63eb882f/information-architecture.md`:
+  how these docs are organized since the December 2026 docs rebase, and where
+  new content belongs.
 
-When planning docs IA, page types, or content priorities, consult `proposed-ia.md` and
-`ia-gap-analysis.md`, and make Promptless for Docs content changes under
-`src/content/docs/docs/for-docs/`.
+Promptless agents have the Knowledge Base checked out (`$KB_REPO` in a
+Promptless session). Without it, a member of Promptless's organization can
+read or clone it in the [Promptless dashboard](https://app.gopromptless.ai):
+**Settings** > **Knowledge Base**. Read the files a task needs; don't copy them
+here. Read the IA notes before planning IA, page types or content priorities.
+The IA changes only by team decision, so treat a request to change it as a
+proposal to discuss, not a plan.
