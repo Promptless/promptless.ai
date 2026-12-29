@@ -17,6 +17,7 @@ keywords:
   - task status API
   - term base API
   - GET /v1/people/find
+  - POST /v1/people-changes
   - CI/CD documentation updates
 language: en
 audiences:
@@ -107,6 +108,8 @@ Submit a documentation task with `POST /v1/triggers`. For the full request and r
 ### Base URL and versioning
 
 All requests use the base URL `https://api.gopromptless.ai`. The current API version is `/v1`. Use `POST /v1/triggers`. The unversioned `POST /triggers` path runs the same operation, for callers built before versioning.
+
+On self-hosted Promptless for Docs, use your installation's API hostname, such as `https://api.docs.example.com`, as the base URL. The installation serves the `/v1` endpoints that its [configuration reference](/docs/for-docs/self-hosting/configuration-reference#inbound-endpoints) lists. Create keys in that installation's dashboard. To turn the API on there, see [Turn on the API](/docs/for-docs/self-hosting/deploy#turn-on-the-api).
 
 ### Endpoint
 
@@ -200,7 +203,7 @@ Each operation in the [Promptless API reference](/docs/for-docs/automate/api/) l
 
 ## Read suggestions, finished tasks, and account data
 
-The `/v1` API also exposes read endpoints. They cover a connection check, the list of your doc collections, and a lookup in your people directory. A suggestion lifecycle feed and a finished-task feed serve polling integrations. All take the same bearer token and return JSON. Each returns `401` when the key is missing, invalid, or revoked, and `503` when the read store is temporarily unavailable.
+The `/v1` API also exposes read endpoints. They cover a connection check and the list of your doc collections. A suggestion lifecycle feed and a finished-task feed serve polling integrations. All take the same bearer token and return JSON. Each returns `401` when the key is missing, invalid, or revoked, and `503` when the read store is temporarily unavailable.
 
 ### Account
 
@@ -386,13 +389,33 @@ Poll this feed the way you poll the [Suggestions](#suggestions) feed, ordered by
 - Page through a large result set with `limit` and `offset`. A response with fewer than `limit` tasks means you have reached the end of the current set.
 - A task finishing mid-poll moves rows to a higher offset, so a walk by `offset` returns it on a later page.
 
-### People
+<span id="people" />
+
+## Find and correct people
+
+Your agents and scripts can look people up in your organization's [people directory](/docs/for-docs/connect/people) and correct it. For example, an agent can find the Slack member behind a GitHub login, or merge two records that its research ties to one person. These endpoints take the same bearer token and return JSON. For each operation's parameters and responses, see the [Promptless API reference](/docs/for-docs/automate/api/). To call them from a terminal or a coding agent, run `who-is-who` from the [Promptless CLI](/docs/for-docs/automate/cli).
+
+| Endpoint                                | What it does                                                     |
+| --------------------------------------- | ---------------------------------------------------------------- |
+| `GET /v1/people/find`                   | Finds the people who hold one account.                           |
+| `GET /v1/people/{person}`               | Returns one person and their accounts.                           |
+| `GET /v1/people-duplicates`             | Lists people who may be one person, strongest match first.       |
+| `GET /v1/people-changes`                | Lists changes to the directory, newest first.                    |
+| `POST /v1/people-changes/link`          | Links an account to a person.                                    |
+| `POST /v1/people-changes/unlink`        | Removes an account from a person.                                |
+| `POST /v1/people-changes/merge`         | Merges one person's record into another's.                       |
+| `POST /v1/people-changes/split`         | Separates a merged record and marks the two as different people. |
+| `POST /v1/people-changes/not-same`      | Marks two records as different people.                           |
+| `POST /v1/people-changes/{change}/undo` | Reverses a change.                                               |
+| `POST /v1/people-changes/{change}/redo` | Applies an undone change again.                                  |
+
+The endpoints name a person by handle, such as `person-overly-actually-only-partly-sought-eft`, and a change by a handle that starts with `change-`.
+
+### Find people by account
 
 ```http
 GET /v1/people/find
 ```
-
-Finds the people in your organization's [people directory](/docs/for-docs/connect/people) who hold one account, with every other account the directory links to each of them. Use it to find, for example, the Slack member behind a GitHub login. Any of your organization's API keys works.
 
 Pass both query parameters. `system` is the system the account is in, such as `slack`, `github`, `jira`, or `email`. `id` is the account in that system, such as a Slack member ID or a GitHub login. To look someone up by full name, set `system=name`. A GitHub or GitLab login matches regardless of case or a leading `@`, and a name matches regardless of case.
 
@@ -406,13 +429,16 @@ curl "https://api.gopromptless.ai/v1/people/find?system=slack&id=U0123ABCD" \
   "matches": [
     {
       "person_id": "7c1f0e9a-2b3d-4e5f-8a9b-0c1d2e3f4a5b",
+      "person": "person-overly-actually-only-partly-sought-eft",
       "display_name": "Ada Lovelace",
+      "dashboard_role": "admin",
       "accounts": [
         {
           "system": "slack",
           "id": "U0123ABCD",
           "shown_as": "ada",
           "confirmed": true,
+          "link_status": "verified",
           "active": true
         },
         {
@@ -420,15 +446,46 @@ curl "https://api.gopromptless.ai/v1/people/find?system=slack&id=U0123ABCD" \
           "id": "5b10ac8d82e05b22cc7d4ef5",
           "shown_as": "Ada Lovelace",
           "confirmed": false,
+          "link_status": "inferred",
           "active": true
         }
-      ]
+      ],
+      "merged_records": []
     }
   ]
 }
 ```
 
-Each account says whether it's verified (`confirmed`) and still active (`active`). A login or a name can match more than one person. When nobody holds the account, `matches` is empty. A missing or unknown `system`, or an `id` that isn't an account of that system, such as a Jira account given by name, returns `422`.
+Each account's `link_status` is `inferred` or `verified`, and `active` is `false` for an account its system deactivated. `confirmed` is `true` when `link_status` is `verified`. `dashboard_role` is the person's role in the Promptless dashboard, such as `admin`. It's `null` when they have no verified dashboard account, or when an agent or an organization API key merged records into them. It's `unknown` when Promptless couldn't read the roles. `merged_records` holds the handles of the records merged into the person.
+
+A login or a name can match more than one person. When nobody holds the account, `matches` is empty and `hint` says what to try next. A missing or unknown `system`, or an `id` that isn't an account of that system, such as a Jira account given by name, returns `422`.
+
+### Correct the directory
+
+Each `POST /v1/people-changes/<kind>` request body carries `evidence_url` and `reason`. `evidence_url` links to the page that shows the change is right, and `reason` says in a sentence or two why it does. The change applies at once, with no approval step. The response holds the `outcome`, the person after the change, and the logged change and its handle. A link that changes nothing still returns `200`, with an `outcome` and a `meaning` that says what to do next.
+
+```bash
+curl -X POST "https://api.gopromptless.ai/v1/people-changes/link" \
+  -H "Authorization: Bearer sk-pl-your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "person": "person-overly-actually-only-partly-sought-eft",
+    "system": "github",
+    "id": "ada-lovelace",
+    "evidence_url": "https://github.com/ada-lovelace",
+    "reason": "Her GitHub profile lists the same work email as her Slack profile."
+  }'
+```
+
+To reverse a change, pass its handle to `POST /v1/people-changes/{change}/undo`. Admins can also review and undo merges in [Who's Who](/docs/for-docs/connect/people#merge-duplicate-records).
+
+What a key can change depends on the kind of key:
+
+| API key                                                                                                                                 | What it can do                                                                                                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An organization key, from [**Settings > API Access**](#create-an-api-key)                                                               | Makes changes the way a Promptless agent does. It can't merge two people that someone marked as different. It can't undo a change that a person made in Who's Who. It redoes only changes it undid. The accounts it links stay inferred until an Admin confirms them. |
+| The personal key of a member with the Admin role, the key that [`promptless login`](/docs/for-docs/automate/cli#promptless-login) saves | Makes changes as that Admin, the same changes they can make in Who's Who. The accounts it links are verified.                                                                                                                                                         |
+| The personal key of any other member                                                                                                    | Looks people up and lists possible duplicates. Changes and `GET /v1/people-changes` return `403`.                                                                                                                                                                     |
 
 ## Follow a task and send it a message
 
