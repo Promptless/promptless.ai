@@ -156,6 +156,7 @@ export default defineConfig({
         starlightSignedIn(),
         starlightSearch({
           assistant: ASSISTANT_ENABLED,
+          assistantTelemetry: './src/lib/assistant-telemetry.ts',
           starterLinks: {
             en: [
               { title: 'Quickstart', url: '/docs/for-docs/start-here/quickstart/', description: 'Connect your first integrations and start updating docs.' },
