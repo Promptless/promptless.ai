@@ -7,7 +7,7 @@ command sections by hand.
 
 | File | Role |
 | --- | --- |
-| `src/data/cli/reference.json` | The committed snapshot: the package, its version, and each command's name, summary, help text, and subcommands. [Promptless/promptless-cli](https://github.com/Promptless/promptless-cli)'s `npm run export:reference` writes it. |
+| `src/data/cli/reference.json` | The committed snapshot: the package, its version, and each command's name, summary, help text, and subcommands. The package's other executables, such as `promptless-terms`, are listed the same way under `executables`. [Promptless/promptless-cli](https://github.com/Promptless/promptless-cli)'s `npm run export:reference` writes it. |
 | `generate.ts` | Renders the snapshot into the page's `commands` and `command-details` regions. With `--check`, it fails when a region is stale or missing. |
 
 ## Refresh the reference
