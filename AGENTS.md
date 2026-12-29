@@ -192,6 +192,7 @@ vale src/content/docs src/content/changelog   # prose lint, as CI runs it (CI fa
 npm run lint:a11y        # manni: axe-core accessibility crawl (needs `npm run build && npm run preview` running)
 npx manni meta derive    # stamp created / owner after adding or moving a docs page
 npx manni check          # run every manni check set up here (or pass pages); never restamps
+npx manni cite check     # citations in docs.citations.yaml against their source lines
 ```
 
 ## Docs linting gates
@@ -348,6 +349,18 @@ There's no list of known failures: fix the page, or change the rule
   `/docs/for-docs/start-here/how-promptless-works` are excluded because their
   findings are inside third-party embeds. See
   [ADR 0008](adrs/0008-adopt-manni-a11y.md).
+- **manni cite** (pilot; `docs.citations.yaml`, joined to pages by `id` in
+  `manni.config.yaml`) pins a page's claims to the source lines that back
+  them. When the cited code changes, the check flags the page. The pilot
+  covers `starport/access-control.mdx`, with citations into
+  `packages/starlight-signed-in`. No CI job runs it yet, but
+  `npx manni check` does. After editing a cited page or a cited source, run
+  `npx manni cite check` on the page. When only a claim's line moved, run
+  `npx manni cite update <page>`. When a claim or its source changed, check
+  the sentence against the source, then run
+  `npx manni cite update --accept --only <id> <page>`. Mint a citation with
+  `npx manni cite add <page>:<line> <source>:<lines> --id <id>`. Don't edit
+  `docs.citations.yaml` by hand: each entry holds hashes of the lines it pins.
 
 ## Doc Detective
 
