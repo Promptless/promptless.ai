@@ -696,6 +696,707 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - bearerAuth: []
+  /v1/people/find:
+    get:
+      tags:
+      - Read endpoints
+      summary: Find people by account
+      description: 'Find the people in your organization''s people directory who hold one account, with
+        every other account the directory links to each of them: for example the Slack member behind a
+        GitHub login. A GitHub or GitLab login matches without case or a leading `@`, and a name matches
+        a person''s name without case. A login or a name can match several people. When nobody holds the
+        account, `matches` is empty.'
+      operationId: findPeople
+      parameters:
+      - name: system
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - slack
+          - jira
+          - github
+          - gitlab
+          - email
+          - dashboard
+          - linear
+          - name
+        description: The system the account is in. `name` is a person's name.
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: \S
+        description: 'The account in `system`: a Slack member id such as U0123ABCD or a <@U0123ABCD> mention;
+          a Jira account id; a GitHub or GitLab login; an email address; a Promptless dashboard user id,
+          user_…; a Linear user id, a UUID; or, with `system=name`, a full name.'
+      responses:
+        '200':
+          description: The people holding the account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleMatchesResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: '`system` is missing or not one of its listed values, `id` is missing or blank,
+            or `id` is not an account of `system`, such as a Jira account given by name.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
+  /v1/people/{person}:
+    get:
+      tags:
+      - Read endpoints
+      summary: Get a person
+      description: Get the person a handle names, with every account the people directory links to them
+        and the records merged into them. A merged record's handle names the person it was merged into.
+      operationId: getPerson
+      parameters:
+      - name: person
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The person's handle, `person-` and six words, as `person` in a match or a change.
+      responses:
+        '200':
+          description: The person.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LookedUpPerson'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - bearerAuth: []
+  /v1/people-duplicates:
+    get:
+      tags:
+      - Read endpoints
+      summary: List possible duplicates
+      description: List the people who may be one human, strongest lead first, with what matched them
+        and how far to trust it. A lead is something to research, not a finding. People marked as different
+        humans are left out.
+      operationId: listPeopleDuplicates
+      parameters:
+      - name: person
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: \S
+        description: Only the leads that name this person, by handle.
+      responses:
+        '200':
+          description: The leads.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleDuplicatesResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - bearerAuth: []
+  /v1/people-changes:
+    get:
+      tags:
+      - Read endpoints
+      summary: List directory changes
+      description: 'List the logged changes to who holds an account and who is one human, newest first:
+        who or what made each, its evidence and reason, and whether it is undone. The log is for an org-level
+        key and an org admin''s personal key, as it is for admins on the People page.'
+      operationId: listPeopleChanges
+      parameters:
+      - name: own
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: 'Only the changes this caller made or undid: this API key''s, or its owner''s.'
+      - name: person
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: \S
+        description: Only the changes that name this person, by handle.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 50
+        description: The most changes to list.
+      responses:
+        '200':
+          description: The changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleChangesResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '403':
+          description: The API key belongs to a member of the organization who is not an admin, so it
+            changes nothing and reads no change log (`forbidden`). Use an org admin's key or an org-level
+            key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - bearerAuth: []
+  /v1/people-changes/link:
+    post:
+      tags:
+      - Write endpoints
+      summary: Link an account to a person
+      description: Link an account to a person when what you read shows it is theirs. An account another
+        person holds is left with them, and `outcome` says so. A link from an org-level key is inferred
+        until an admin confirms it. A link from an org admin's personal key is verified. The change applies
+        at once and is logged with the evidence and reason given. An org-level key's change is logged
+        as the key's. An org admin's personal key's change is logged as that admin's, and the key has
+        the admin's authority in the dashboard.
+      operationId: linkPersonAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkAccountRequest'
+        required: true
+      responses:
+        '200':
+          description: What the change did.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleChangeResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '403':
+          description: The API key belongs to a member of the organization who is not an admin, so it
+            changes nothing and reads no change log (`forbidden`). Use an org admin's key or an org-level
+            key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: 'The directory rules the change out (`conflict`): for example the two are already
+            one person, or an org-level key asks to merge two people someone marked as different. The
+            message says which.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: The body or a parameter is malformed, or an account is not in the form its system
+            takes (`invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
+  /v1/people-changes/unlink:
+    post:
+      tags:
+      - Write endpoints
+      summary: Remove an account from a person
+      description: Remove an account from a person who does not hold it. Promptless's own matching won't
+        link it to them again. The change applies at once and is logged with the evidence and reason given.
+        An org-level key's change is logged as the key's. An org admin's personal key's change is logged
+        as that admin's, and the key has the admin's authority in the dashboard.
+      operationId: unlinkPersonAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnlinkAccountRequest'
+        required: true
+      responses:
+        '200':
+          description: What the change did.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleChangeResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '403':
+          description: The API key belongs to a member of the organization who is not an admin, so it
+            changes nothing and reads no change log (`forbidden`). Use an org admin's key or an org-level
+            key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: 'The directory rules the change out (`conflict`): for example the two are already
+            one person, or an org-level key asks to merge two people someone marked as different. The
+            message says which.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: The body or a parameter is malformed, or an account is not in the form its system
+            takes (`invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
+  /v1/people-changes/merge:
+    post:
+      tags:
+      - Write endpoints
+      summary: Merge two people
+      description: 'Merge two records of one human: `person` is absorbed into `into`, which keeps its
+        name and takes every account and assignment. An org-level key cannot merge two people someone
+        marked as different. An org admin''s personal key can. The change applies at once and is logged
+        with the evidence and reason given. An org-level key''s change is logged as the key''s. An org
+        admin''s personal key''s change is logged as that admin''s, and the key has the admin''s authority
+        in the dashboard.'
+      operationId: mergePeople
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergePeopleRequest'
+        required: true
+      responses:
+        '200':
+          description: What the change did.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleChangeResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '403':
+          description: The API key belongs to a member of the organization who is not an admin, so it
+            changes nothing and reads no change log (`forbidden`). Use an org admin's key or an org-level
+            key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: 'The directory rules the change out (`conflict`): for example the two are already
+            one person, or an org-level key asks to merge two people someone marked as different. The
+            message says which.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: The body or a parameter is malformed, or an account is not in the form its system
+            takes (`invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
+  /v1/people-changes/split:
+    post:
+      tags:
+      - Write endpoints
+      summary: Split a merged record
+      description: Separate a merged record from the person it was merged into, with its own accounts,
+        and mark the two as different people. The change applies at once and is logged with the evidence
+        and reason given. An org-level key's change is logged as the key's. An org admin's personal key's
+        change is logged as that admin's, and the key has the admin's authority in the dashboard.
+      operationId: splitPerson
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SplitPersonRequest'
+        required: true
+      responses:
+        '200':
+          description: What the change did.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleChangeResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '403':
+          description: The API key belongs to a member of the organization who is not an admin, so it
+            changes nothing and reads no change log (`forbidden`). Use an org admin's key or an org-level
+            key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: 'The directory rules the change out (`conflict`): for example the two are already
+            one person, or an org-level key asks to merge two people someone marked as different. The
+            message says which.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: The body or a parameter is malformed, or an account is not in the form its system
+            takes (`invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
+  /v1/people-changes/not-same:
+    post:
+      tags:
+      - Write endpoints
+      summary: Mark two people as different
+      description: Mark two people as different humans, so they stop being listed as duplicates and Promptless's
+        own matching never merges them. The change applies at once and is logged with the evidence and
+        reason given. An org-level key's change is logged as the key's. An org admin's personal key's
+        change is logged as that admin's, and the key has the admin's authority in the dashboard.
+      operationId: markPeopleNotSame
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkNotSameRequest'
+        required: true
+      responses:
+        '200':
+          description: What the change did.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleChangeResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '403':
+          description: The API key belongs to a member of the organization who is not an admin, so it
+            changes nothing and reads no change log (`forbidden`). Use an org admin's key or an org-level
+            key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: 'The directory rules the change out (`conflict`): for example the two are already
+            one person, or an org-level key asks to merge two people someone marked as different. The
+            message says which.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: The body or a parameter is malformed, or an account is not in the form its system
+            takes (`invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+      security:
+      - bearerAuth: []
+  /v1/people-changes/{change}/undo:
+    post:
+      tags:
+      - Write endpoints
+      summary: Undo a directory change
+      description: Reverse a logged change. An org-level key undoes what an agent, an org-level key, or
+        Promptless's own matching did, and leaves a person's change to that person or an admin. An org
+        admin's personal key undoes any change. Answers `conflict`, with the reason, when a later change
+        made the undo unsafe.
+      operationId: undoPeopleChange
+      parameters:
+      - name: change
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The change's handle, `change-` and six words, as `change` in a logged change.
+      responses:
+        '200':
+          description: The change after the reversal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReversedChangeResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '403':
+          description: The API key belongs to a member of the organization who is not an admin, so it
+            changes nothing and reads no change log (`forbidden`). Use an org admin's key or an org-level
+            key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: 'The directory rules the change out (`conflict`): for example the two are already
+            one person, or an org-level key asks to merge two people someone marked as different. The
+            message says which.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - bearerAuth: []
+  /v1/people-changes/{change}/redo:
+    post:
+      tags:
+      - Write endpoints
+      summary: Redo a directory change
+      description: Apply again a change that is undone. An org-level key redoes only what it undid itself.
+        An org admin's personal key redoes any change. Answers `conflict`, with the reason, when a later
+        change made the redo unsafe.
+      operationId: redoPeopleChange
+      parameters:
+      - name: change
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The change's handle, `change-` and six words, as `change` in a logged change.
+      responses:
+        '200':
+          description: The change after the reversal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReversedChangeResponse'
+        '401':
+          description: The API key is missing, invalid, or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '403':
+          description: The API key belongs to a member of the organization who is not an admin, so it
+            changes nothing and reads no change log (`forbidden`). Use an org admin's key or an org-level
+            key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '404':
+          description: The organization has no such person, record, or change (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '409':
+          description: 'The directory rules the change out (`conflict`): for example the two are already
+            one person, or an org-level key asks to merge two people someone marked as different. The
+            message says which.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '503':
+          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTriggerErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - bearerAuth: []
   /v1/triggers:
     post:
       tags:
@@ -1147,70 +1848,6 @@ paths:
                 $ref: '#/components/schemas/ApiTriggerErrorResponse'
       security:
       - bearerAuth: []
-  /v1/people/find:
-    get:
-      tags:
-      - Read endpoints
-      summary: Find people by account
-      description: 'Find the people in your organization''s people directory who hold one account, with
-        every other account the directory links to each of them: for example the Slack member behind a
-        GitHub login. A GitHub or GitLab login matches without case or a leading `@`, and a name matches
-        a person''s name without case. A login or a name can match several people. When nobody holds the
-        account, `matches` is empty.'
-      operationId: findPeople
-      parameters:
-      - name: system
-        in: query
-        required: true
-        schema:
-          type: string
-          enum:
-          - slack
-          - jira
-          - github
-          - gitlab
-          - email
-          - dashboard
-          - linear
-          - name
-        description: The system the account is in. `name` is a person's name.
-      - name: id
-        in: query
-        required: true
-        schema:
-          type: string
-          pattern: \S
-        description: 'The account in `system`: a Slack member id such as U0123ABCD or a <@U0123ABCD> mention;
-          a Jira account id; a GitHub or GitLab login; an email address; a Promptless dashboard user id,
-          user_…; a Linear user id, a UUID; or, with `system=name`, a full name.'
-      responses:
-        '200':
-          description: The people holding the account.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PeopleMatchesResponse'
-        '401':
-          description: The API key is missing, invalid, or revoked.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiTriggerErrorResponse'
-        '422':
-          description: '`system` is missing or not one of its listed values, `id` is missing or blank,
-            or `id` is not an account of `system`, such as a Jira account given by name.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-        '503':
-          description: The read store is temporarily unavailable (`runtime_store_unavailable`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiTriggerErrorResponse'
-      security:
-      - bearerAuth: []
   /agent-signups:
     post:
       tags:
@@ -1236,7 +1873,8 @@ paths:
                 $ref: '#/components/schemas/CreateAgentSignupResponse'
         '422':
           description: The request body doesn't match the schema, such as an empty `organization_name`
-            or one longer than 100 characters (`invalid_payload`). `fields` names the fields to correct.
+            or one longer than 100 characters, or the account service doesn't accept the name (`invalid_payload`).
+            `fields` names the fields to correct.
           content:
             application/json:
               schema:
@@ -1268,6 +1906,29 @@ paths:
                 $ref: '#/components/schemas/AgentSignupErrorResponse'
 components:
   schemas:
+    AccountHolding:
+      properties:
+        person:
+          anyOf:
+          - $ref: '#/components/schemas/ChangedPersonRef'
+          - type: 'null'
+        link_status:
+          type: string
+          title: Link Status
+          examples:
+          - inferred
+        source:
+          type: string
+          title: Source
+          examples:
+          - agent
+      type: object
+      required:
+      - person
+      - link_status
+      - source
+      title: AccountHolding
+      description: Who held an account, and how, on one side of a change.
     AccountResponse:
       properties:
         org_id:
@@ -1398,6 +2059,59 @@ components:
       - instructions
       title: ApiTriggerIntakeRequest
       description: JSON request body for API-triggered task intake.
+    ChangeUndo:
+      properties:
+        at:
+          type: string
+          format: date-time
+          title: At
+        by:
+          $ref: '#/components/schemas/DirectoryChangeActor'
+      type: object
+      required:
+      - at
+      - by
+      title: ChangeUndo
+      description: When a change was undone, and by whom.
+    ChangedAccount:
+      properties:
+        kind:
+          type: string
+          title: Kind
+          examples:
+          - atlassian_account
+        value:
+          type: string
+          title: Value
+        label:
+          type: string
+          title: Label
+          description: How the account is shown.
+      type: object
+      required:
+      - kind
+      - value
+      - label
+      title: ChangedAccount
+      description: The account a link, move, unlink, or confirmation changed.
+    ChangedPersonRef:
+      properties:
+        handle:
+          type:
+          - string
+          - 'null'
+          title: Handle
+          description: The person's handle; null when the record no longer exists.
+        id:
+          type: string
+          format: uuid
+          title: Id
+      type: object
+      required:
+      - handle
+      - id
+      title: ChangedPersonRef
+      description: A person a logged change names.
     CreateAgentSignupRequest:
       properties:
         organization_name:
@@ -1502,6 +2216,213 @@ components:
       - deleted_at
       title: DeletedTerm
       description: The words and scope recorded when an entry was deleted.
+    DirectoryAccount:
+      properties:
+        system:
+          type: string
+          enum:
+          - slack
+          - jira
+          - github
+          - gitlab
+          - email
+          - dashboard
+          - linear
+          - name
+          description: The system the account is in.
+          examples:
+          - slack
+          title: System
+        id:
+          type: string
+          title: Id
+          description: 'The account in its system: a Slack member id, a Jira account id, a GitHub or GitLab
+            user id, an email address, a dashboard user id, a Linear user id, or a name.'
+          examples:
+          - U0123ABCD
+        shown_as:
+          type:
+          - string
+          - 'null'
+          title: Shown As
+          description: How the system shows the account, such as a GitHub login or a Slack name; null
+            when unknown.
+          examples:
+          - Tom Rivera
+        link_status:
+          type: string
+          title: Link Status
+          description: '`verified` when a person, a sign-in, or an exact match established the link; `inferred`
+            when software or an agent guessed it.'
+          examples:
+          - verified
+        active:
+          type: boolean
+          title: Active
+          description: False when the account is no longer active in its system.
+      type: object
+      required:
+      - system
+      - id
+      - shown_as
+      - link_status
+      - active
+      title: DirectoryAccount
+      description: One account the people directory links to a person.
+    DirectoryChangeActor:
+      properties:
+        kind:
+          type: string
+          title: Kind
+          description: '`inference` for Promptless''s own matching, `admin` or `member` for a person,
+            `agent` for a Promptless agent session, or `api_key` for an org-level API key.'
+          examples:
+          - api_key
+        user_id:
+          type:
+          - string
+          - 'null'
+          title: User Id
+          description: The person, for `admin` and `member`.
+        agent_session_id:
+          type:
+          - string
+          - 'null'
+          title: Agent Session Id
+          description: The agent session, for `agent`.
+        api_key_id:
+          type:
+          - string
+          - 'null'
+          title: Api Key Id
+          description: The API key, for `api_key`.
+        reason:
+          type:
+          - string
+          - 'null'
+          title: Reason
+          description: Why the actor made the change, for `agent`, `api_key`, and an `admin` acting through
+            their key.
+        evidence_url:
+          type:
+          - string
+          - 'null'
+          title: Evidence Url
+          description: The page the actor cited, for `agent`, `api_key`, and an `admin` acting through
+            their key.
+      type: object
+      required:
+      - kind
+      title: DirectoryChangeActor
+      description: Who made or undid a change. The fields beyond `kind` depend on it.
+    DirectoryChangeRecord:
+      properties:
+        change:
+          type: string
+          title: Change
+          description: The change's handle, `change-` and six words. Undo and redo name a change by it.
+          examples:
+          - change-mostly-gladly-truly-fairly-fond-koi
+        kind:
+          type: string
+          title: Kind
+          description: '`link`, `move`, `unlink`, `confirm`, `merge`, `split`, or `not_same`.'
+          examples:
+          - merge
+        state:
+          type: string
+          title: State
+          description: '`applied`, or `undone` once someone undid it.'
+          examples:
+          - applied
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        actor:
+          $ref: '#/components/schemas/DirectoryChangeActor'
+        person:
+          anyOf:
+          - $ref: '#/components/schemas/ChangedPersonRef'
+          - type: 'null'
+          description: The account's holder, the merge survivor, the person split from, or one of two
+            marked different.
+        other_person:
+          anyOf:
+          - $ref: '#/components/schemas/ChangedPersonRef'
+          - type: 'null'
+          description: The person merged in, split off, or marked different; null for an account change.
+        account:
+          anyOf:
+          - $ref: '#/components/schemas/ChangedAccount'
+          - type: 'null'
+          description: The account, for an account change; null otherwise.
+        before:
+          anyOf:
+          - $ref: '#/components/schemas/AccountHolding'
+          - type: 'null'
+          description: Who held the account before; null when nobody did.
+        after:
+          anyOf:
+          - $ref: '#/components/schemas/AccountHolding'
+          - type: 'null'
+          description: Who holds the account after; null when nobody does.
+        undone:
+          anyOf:
+          - $ref: '#/components/schemas/ChangeUndo'
+          - type: 'null'
+          description: Null while the change is applied.
+      type: object
+      required:
+      - change
+      - kind
+      - state
+      - created_at
+      - actor
+      - person
+      - other_person
+      - account
+      - before
+      - after
+      - undone
+      title: DirectoryChangeRecord
+      description: One logged change to who holds an account or who is one human.
+    DirectoryPerson:
+      properties:
+        person:
+          type: string
+          title: Person
+          description: The person's handle, `person-` and six words. The other people operations name
+            a person by it.
+          examples:
+          - person-overly-actually-only-partly-sought-eft
+        display_name:
+          type: string
+          title: Display Name
+          examples:
+          - Tom Rivera
+        accounts:
+          items:
+            $ref: '#/components/schemas/DirectoryAccount'
+          type: array
+          title: Accounts
+        merged_records:
+          items:
+            type: string
+          type: array
+          title: Merged Records
+          description: The handles of the records merged into the person. Splitting one separates it again.
+          examples:
+          - - person-barely-kindly-quite-nearly-known-ram
+      type: object
+      required:
+      - person
+      - display_name
+      - accounts
+      - merged_records
+      title: DirectoryPerson
+      description: A person in the organization's people directory, with every account the directory links
+        to them.
     DocCollection:
       properties:
         id:
@@ -1566,6 +2487,12 @@ components:
           - 'null'
           title: Request
           description: A one-line summary of the submitted request.
+        review_item_url:
+          type:
+          - string
+          - 'null'
+          title: Review Item Url
+          description: Link to the proposed change when delivered as a Review Item.
         outcome:
           type:
           - string
@@ -1601,6 +2528,7 @@ components:
       - trigger_event_id
       - source
       - request
+      - review_item_url
       - outcome
       - resolution
       - submitted_at
@@ -1629,6 +2557,240 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
+    LinkAccountRequest:
+      properties:
+        evidence_url:
+          type: string
+          minLength: 1
+          format: uri
+          title: Evidence Url
+          description: A link to what shows the change is right, such as the message where someone says
+            the account is theirs. Whoever reviews the change opens it.
+        reason:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Reason
+          description: One or two sentences on why the evidence settles it. A similar name alone settles
+            nothing.
+        person:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Person
+          description: A person's handle, `person-` and six words.
+        system:
+          type: string
+          enum:
+          - slack
+          - jira
+          - github
+          - gitlab
+          - email
+          - dashboard
+          - linear
+          - name
+          description: The system the account is in. `dashboard` is the Promptless dashboard.
+          title: System
+        id:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Id
+          description: 'The account in `system`: a Slack member id such as U0123ABCD; a Jira account id;
+            a GitHub login; an email address; or a Promptless dashboard user id, user_….'
+      additionalProperties: false
+      type: object
+      required:
+      - evidence_url
+      - reason
+      - person
+      - system
+      - id
+      title: LinkAccountRequest
+      description: An account to link to a person.
+    LookedUpPerson:
+      properties:
+        person:
+          type: string
+          title: Person
+          description: The person's handle, `person-` and six words. The other people operations name
+            a person by it.
+          examples:
+          - person-overly-actually-only-partly-sought-eft
+        display_name:
+          type: string
+          title: Display Name
+          examples:
+          - Tom Rivera
+        accounts:
+          items:
+            $ref: '#/components/schemas/DirectoryAccount'
+          type: array
+          title: Accounts
+        merged_records:
+          items:
+            type: string
+          type: array
+          title: Merged Records
+          description: The handles of the records merged into the person. Splitting one separates it again.
+          examples:
+          - - person-barely-kindly-quite-nearly-known-ram
+        dashboard_role:
+          type:
+          - string
+          - 'null'
+          title: Dashboard Role
+          description: 'The person''s current role in your organization''s Promptless dashboard: `admin`,
+            `editor`, `member`, `collaborator`, or a custom role''s key; the highest when they have several
+            accounts. Null when they have no verified dashboard account that is a member, or when an agent
+            or an org-level API key merged records into them. `unknown` when the roles could not be read;
+            try again in a few minutes.'
+          examples:
+          - admin
+      type: object
+      required:
+      - person
+      - display_name
+      - accounts
+      - merged_records
+      - dashboard_role
+      title: LookedUpPerson
+      description: A person as a lookup shows them, with their role in the Promptless dashboard.
+    MarkNotSameRequest:
+      properties:
+        evidence_url:
+          type: string
+          minLength: 1
+          format: uri
+          title: Evidence Url
+          description: A link to what shows the change is right, such as the message where someone says
+            the account is theirs. Whoever reviews the change opens it.
+        reason:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Reason
+          description: One or two sentences on why the evidence settles it. A similar name alone settles
+            nothing.
+        person:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Person
+          description: A person's handle, `person-` and six words.
+        other:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Other
+          description: The other person's handle.
+      additionalProperties: false
+      type: object
+      required:
+      - evidence_url
+      - reason
+      - person
+      - other
+      title: MarkNotSameRequest
+      description: Two people to mark as different humans.
+    MergePeopleRequest:
+      properties:
+        evidence_url:
+          type: string
+          minLength: 1
+          format: uri
+          title: Evidence Url
+          description: A link to what shows the change is right, such as the message where someone says
+            the account is theirs. Whoever reviews the change opens it.
+        reason:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Reason
+          description: One or two sentences on why the evidence settles it. A similar name alone settles
+            nothing.
+        person:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Person
+          description: The handle of the person merged in, whose record is absorbed.
+        into:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Into
+          description: The handle of the person kept.
+      additionalProperties: false
+      type: object
+      required:
+      - evidence_url
+      - reason
+      - person
+      - into
+      title: MergePeopleRequest
+      description: Two records of one human to merge.
+    PeopleChangeResponse:
+      properties:
+        outcome:
+          type: string
+          title: Outcome
+          description: '`attached`, `unlinked`, `merged`, `split`, or `marked_not_same` when the directory
+            changed. A link that changed nothing answers `already_linked`, `owned_by_other`, `blocked_not_same`,
+            or `rejected`.'
+          examples:
+          - merged
+        meaning:
+          type:
+          - string
+          - 'null'
+          title: Meaning
+          description: For a link, what the outcome means and what to do next.
+        person:
+          anyOf:
+          - $ref: '#/components/schemas/DirectoryPerson'
+          - type: 'null'
+          description: The person after the change; absent for `marked_not_same`.
+        split_off:
+          anyOf:
+          - $ref: '#/components/schemas/DirectoryPerson'
+          - type: 'null'
+          description: For a split, the record that was separated.
+        change:
+          anyOf:
+          - $ref: '#/components/schemas/DirectoryChangeRecord'
+          - type: 'null'
+          description: The logged change; absent when nothing changed.
+      type: object
+      required:
+      - outcome
+      title: PeopleChangeResponse
+      description: What a change to the people directory did.
+    PeopleChangesResponse:
+      properties:
+        changes:
+          items:
+            $ref: '#/components/schemas/DirectoryChangeRecord'
+          type: array
+          title: Changes
+      type: object
+      required:
+      - changes
+      title: PeopleChangesResponse
+      description: Logged changes, newest first.
+    PeopleDuplicatesResponse:
+      properties:
+        duplicates:
+          items:
+            $ref: '#/components/schemas/PossibleDuplicateLead'
+          type: array
+          title: Duplicates
+      type: object
+      required:
+      - duplicates
+      title: PeopleDuplicatesResponse
+      description: The people who may be one human, strongest lead first.
     PeopleMatchesResponse:
       properties:
         matches:
@@ -1637,6 +2799,12 @@ components:
           type: array
           title: Matches
           description: The people holding the account; empty when nobody does.
+        hint:
+          type:
+          - string
+          - 'null'
+          title: Hint
+          description: What to do next when nobody holds the account; absent when someone does.
       type: object
       required:
       - matches
@@ -1675,32 +2843,40 @@ components:
             when unknown.
           examples:
           - Tom Rivera
-        confirmed:
-          type: boolean
-          title: Confirmed
-          description: True when a person, a sign-in, or an exact match established the link; false when
-            it was inferred.
+        link_status:
+          type: string
+          title: Link Status
+          description: '`verified` when a person, a sign-in, or an exact match established the link; `inferred`
+            when software or an agent guessed it.'
+          examples:
+          - verified
         active:
           type: boolean
           title: Active
           description: False when the account is no longer active in its system.
+        confirmed:
+          type: boolean
+          title: Confirmed
+          description: True when `link_status` is `verified`.
       type: object
       required:
       - system
       - id
       - shown_as
-      - confirmed
+      - link_status
       - active
+      - confirmed
       title: PersonAccount
-      description: One account the people directory links to a person.
+      description: One account of a person that a lookup by account found.
     PersonMatch:
       properties:
-        person_id:
+        person:
           type: string
-          format: uuid
-          title: Person Id
+          title: Person
+          description: The person's handle, `person-` and six words. The other people operations name
+            a person by it.
           examples:
-          - 0b6f1c9e-2d4a-4e8b-9f3c-5a7d1e2b3c4d
+          - person-overly-actually-only-partly-sought-eft
         display_name:
           type: string
           title: Display Name
@@ -1711,14 +2887,91 @@ components:
             $ref: '#/components/schemas/PersonAccount'
           type: array
           title: Accounts
+        merged_records:
+          items:
+            type: string
+          type: array
+          title: Merged Records
+          description: The handles of the records merged into the person. Splitting one separates it again.
+          examples:
+          - - person-barely-kindly-quite-nearly-known-ram
+        dashboard_role:
+          type:
+          - string
+          - 'null'
+          title: Dashboard Role
+          description: 'The person''s current role in your organization''s Promptless dashboard: `admin`,
+            `editor`, `member`, `collaborator`, or a custom role''s key; the highest when they have several
+            accounts. Null when they have no verified dashboard account that is a member, or when an agent
+            or an org-level API key merged records into them. `unknown` when the roles could not be read;
+            try again in a few minutes.'
+          examples:
+          - admin
+        person_id:
+          type: string
+          format: uuid
+          title: Person Id
+          examples:
+          - 0b6f1c9e-2d4a-4e8b-9f3c-5a7d1e2b3c4d
       type: object
       required:
-      - person_id
+      - person
       - display_name
       - accounts
+      - merged_records
+      - dashboard_role
+      - person_id
       title: PersonMatch
-      description: A person in the organization's people directory, with every account the directory links
+      description: A person holding the account that was looked up, with every account the directory links
         to them.
+    PossibleDuplicateLead:
+      properties:
+        match:
+          type: string
+          title: Match
+          description: 'What matched them: `shared_account`, `email`, `name`, `nickname`, `login`, or
+            `first_name`.'
+          examples:
+          - email
+        meaning:
+          type: string
+          title: Meaning
+          description: How far the match goes, in words.
+        evidence:
+          type: string
+          title: Evidence
+          description: The shared account or the reason for the match; empty for `email`.
+        conflict_kind:
+          type:
+          - string
+          - 'null'
+          title: Conflict Kind
+          description: For a `shared_account` lead, the kind of account each person holds a different
+            confirmed one of, which points to two humans; null otherwise.
+        people:
+          items:
+            $ref: '#/components/schemas/DirectoryPerson'
+          type: array
+          title: People
+          description: The two people.
+      type: object
+      required:
+      - match
+      - meaning
+      - evidence
+      - conflict_kind
+      - people
+      title: PossibleDuplicateLead
+      description: Two people who may be one human. A lead to research, not a finding.
+    ReversedChangeResponse:
+      properties:
+        change:
+          $ref: '#/components/schemas/DirectoryChangeRecord'
+      type: object
+      required:
+      - change
+      title: ReversedChangeResponse
+      description: A change after an undo or a redo.
     SendTaskMessageRequest:
       properties:
         message:
@@ -1752,6 +3005,36 @@ components:
       - deduplicated
       title: SendTaskMessageResponse
       description: Response body returned when a task message is stored or replayed.
+    SplitPersonRequest:
+      properties:
+        evidence_url:
+          type: string
+          minLength: 1
+          format: uri
+          title: Evidence Url
+          description: A link to what shows the change is right, such as the message where someone says
+            the account is theirs. Whoever reviews the change opens it.
+        reason:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Reason
+          description: One or two sentences on why the evidence settles it. A similar name alone settles
+            nothing.
+        record:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Record
+          description: The handle of the merged record, one of a person's `merged_records`.
+      additionalProperties: false
+      type: object
+      required:
+      - evidence_url
+      - reason
+      - record
+      title: SplitPersonRequest
+      description: A merged record to separate.
     Suggestion:
       properties:
         id:
@@ -1852,8 +3135,6 @@ components:
           enum:
           - dashboard_review
           - docs_pr_webhook
-          - heretto_review
-          - contentful_review
           - stale_archive
           - agent_supersede
           - empty_after_edit
@@ -2030,6 +3311,12 @@ components:
           - 'null'
           title: Resolution
           description: A note that explains how the task ended. Read it after finished is true.
+        review_item_url:
+          type:
+          - string
+          - 'null'
+          title: Review Item Url
+          description: Link to the proposed change when delivered as a Review Item.
         outcome:
           type:
           - string
@@ -2071,6 +3358,7 @@ components:
       - source
       - request
       - resolution
+      - review_item_url
       - outcome
       - suggestions
       - status_guidance
@@ -2763,6 +4051,58 @@ components:
       - entries
       title: TermUndoResponse
       description: What undoing a write did to each entry it touched, ordered by term ID.
+    UnlinkAccountRequest:
+      properties:
+        evidence_url:
+          type: string
+          minLength: 1
+          format: uri
+          title: Evidence Url
+          description: A link to what shows the change is right, such as the message where someone says
+            the account is theirs. Whoever reviews the change opens it.
+        reason:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Reason
+          description: One or two sentences on why the evidence settles it. A similar name alone settles
+            nothing.
+        person:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Person
+          description: A person's handle, `person-` and six words.
+        system:
+          type: string
+          enum:
+          - slack
+          - jira
+          - github
+          - gitlab
+          - email
+          - dashboard
+          - linear
+          - name
+          description: The system the account is in. `dashboard` is the Promptless dashboard.
+          title: System
+        id:
+          type: string
+          minLength: 1
+          pattern: \S
+          title: Id
+          description: 'The account in `system`: a Slack member id such as U0123ABCD; a Jira account id;
+            a GitHub login; an email address; or a Promptless dashboard user id, user_….'
+      additionalProperties: false
+      type: object
+      required:
+      - evidence_url
+      - reason
+      - person
+      - system
+      - id
+      title: UnlinkAccountRequest
+      description: An account to remove from the person who holds it.
     ValidationError:
       properties:
         loc:
