@@ -11,9 +11,8 @@ hidden-labels:
 - documentation collection
 - docs collection
 definition: >-
-  A set of documentation that Promptless maintains and publishes updates to. It is a Git repository, or
-  a folder or space in a supported component content management system (CCMS). Each doc collection has
-  its own settings, such as its default branch and path scope.
+  A set of documentation that Promptless maintains and publishes updates to. It is a Git repository on
+  GitHub or GitLab. Each doc collection has its own settings, such as its default branch and path scope.
 related-terms:
 - context source
 - docs PR
@@ -25,7 +24,8 @@ related-terms:
 - docs goal
 scope-note: >-
   Where updates land. One repository can also be a trigger source and supply code context, but those are
-  separate setups. Wikis and drives such as Notion are context sources only.
+  separate setups. Wikis and drives such as Notion are context sources only. A configuration can also
+  list Heretto and Contentful collections, which get no suggestions.
 project-subsets:
 - Promptless for Docs
 sources:
