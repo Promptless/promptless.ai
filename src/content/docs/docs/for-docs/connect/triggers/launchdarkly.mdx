@@ -1,0 +1,144 @@
+---
+title: LaunchDarkly trigger
+description: Start Promptless documentation work when a LaunchDarkly feature flag changes in a project, environment, or flag you choose.
+id: for-docs-connect-triggers-launchdarkly
+slug: docs/for-docs/connect/triggers/launchdarkly
+type: how-to
+action: develop
+tags:
+  - connect
+  - triggers
+  - reference
+keywords:
+  - LaunchDarkly flag trigger
+  - launchdarkly_flag
+  - feature flag change
+  - flag_key
+  - environment_key
+language: en
+audiences:
+  - aud-engineer-owned-docs
+  - aud-scaleup-docs-team
+intent: configure a LaunchDarkly flag trigger so a matching feature flag change starts Promptless documentation work
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+  - integration:launchdarkly
+concepts:
+  - trigger
+  - launchdarkly
+prerequisites:
+  - for-docs-reference-integrations-launchdarkly
+related-pages:
+  - for-docs-connect-triggers
+  - for-docs-reference-configuration-reference
+risks:
+  - privileged
+  - open-world
+sample-questions:
+  - How do I start Promptless documentation work when a LaunchDarkly flag changes?
+  - What flag-change data does Promptless receive from LaunchDarkly?
+  - Can I backfill suggestions for LaunchDarkly flag triggers?
+sidebar:
+  hidden: false
+  order: 13.75
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import LaunchDarklyConnect from '@partials/integrations/launchdarkly-connect.mdx';
+
+A LaunchDarkly flag trigger starts Promptless documentation work when a matching feature flag changes, such as a flag turned on in production. Use it when your team releases features by changing flags, so documentation work starts at rollout.
+
+Connecting LaunchDarkly sets up flag-change delivery to Promptless. A LaunchDarkly flag trigger then chooses which flag changes start documentation work.
+
+<Aside type="note">
+  The LaunchDarkly integration and this trigger are in beta. For how Promptless verifies webhook deliveries and what disconnecting removes, see the [LaunchDarkly integration](/docs/for-docs/connect/integrations/launchdarkly) page.
+</Aside>
+
+## Before you start
+
+To add a LaunchDarkly trigger, you need:
+
+- LaunchDarkly connected to Promptless. If it isn't connected yet, [connect it](#connect-launchdarkly) first.
+- An Admin role in your Promptless organization, to add triggers. See [Account management](/docs/for-docs/connect/account-management).
+
+## Connect LaunchDarkly
+
+Skip this section if LaunchDarkly is already connected on the [Integrations page](https://app.gopromptless.ai/integrations).
+
+<LaunchDarklyConnect />
+
+## Add a LaunchDarkly flag trigger
+
+<Steps>
+  1. On the [Configuration page](https://app.gopromptless.ai/configuration), open the **Triggers** tab.
+
+  2. Select **Add an automatic or scheduled trigger**.
+
+  3. Under **Product & releases**, select **A LaunchDarkly flag**.
+
+  4. Enter keys in at least one of **Projects**, **Environments**, and **Feature flags**. See [Match a flag change](#match-a-flag-change).
+
+  5. **Optional:** To also match a different scope, select **Add another rule** and fill in its fields.
+
+  6. Select **Add trigger**.
+</Steps>
+
+For example, a trigger can have several rules. The first rule sets `checkout` under **Projects**, `production` under **Environments**, and `express-checkout` under **Feature flags**. It matches only a change to that flag in the `checkout` project's `production` environment. The second rule sets `billing` under **Projects** alone, so it matches any flag change in the `billing` project. A change that matches either rule starts documentation work.
+
+A [backfill](/docs/for-docs/connect/triggers/backfill) runs only pull request and merge request triggers. A flag change from before you added a LaunchDarkly flag trigger starts no documentation work.
+
+### Set the trigger in YAML
+
+To manage triggers as configuration, select **YAML** on the Configuration page and add a `launchdarkly_flag` trigger to the `triggers` section. Each rule on the **Triggers** tab is one match clause. This trigger holds the rules from the example:
+
+```yaml
+triggers:
+  launchdarkly-checkout-flags:
+    trigger_type: launchdarkly_flag
+    match:
+      - project_key: [checkout]
+        environment_key: [production]
+        flag_key: [express-checkout]
+      - project_key: [billing]
+```
+
+The trigger map key, such as `launchdarkly-checkout-flags`, is yours to name. The `trigger_type` value `launchdarkly_flag` is a fixed type identifier.
+
+## Match a flag change
+
+A LaunchDarkly flag trigger matches on three optional fields:
+
+| Field             | YAML field        | What it watches            |
+| ----------------- | ----------------- | -------------------------- |
+| **Projects**      | `project_key`     | The LaunchDarkly projects. |
+| **Environments**  | `environment_key` | The environments.          |
+| **Feature flags** | `flag_key`        | The individual flags.      |
+
+Each rule must set at least one of these fields, and Promptless rejects an empty rule. Within a rule, a flag change matches when it satisfies every field you set. A change that matches any rule starts work. A field you leave empty matches every value, so a rule with only **Projects** matches any flag change in those projects.
+
+Promptless matches each key exactly as you enter it and doesn't check it against your LaunchDarkly account. A misspelled project, environment, or flag key saves as valid configuration but never matches a real flag change, so copy keys from LaunchDarkly.
+
+### What Promptless receives
+
+When a matching flag changes, Promptless receives this context from the flag-change webhook LaunchDarkly delivers:
+
+- The flag key, project key, and environment key.
+- The action taken and the event title.
+- The email of the member who made the change.
+
+The webhook carries no before and after flag values or targeting-rule details. When Promptless researches the change, it can read the flag's current targeting in one environment, such as production. It reads the flag from LaunchDarkly with the service token you connected.
+
+## Example
+
+A team runs a `checkout` project in LaunchDarkly and gates its new express-checkout flow behind the `express-checkout` flag. They add a LaunchDarkly flag trigger with `checkout` under **Projects**, `production` under **Environments**, and `express-checkout` under **Feature flags**.
+
+When an engineer turns `express-checkout` on in production, LaunchDarkly delivers the change to Promptless. The trigger matches, and Promptless starts a documentation run for the change. Following the run's publishing policy, Promptless drafts the express-checkout documentation and opens a docs pull request (PR) or leaves a draft suggestion. It then sends the usual Slack or Microsoft Teams notification.
+
+To confirm afterward that a flag rollout started a run, check the events Promptless lists in the docs PR description. See [Trigger events in docs PRs and MRs](/docs/for-docs/connect/triggers#trigger-events-in-docs-prs-and-mrs).
+
+## See also
+
+- [LaunchDarkly integration](/docs/for-docs/connect/integrations/launchdarkly), for webhook verification and what disconnecting removes
+- [Triggers](/docs/for-docs/connect/triggers), for how triggers work and how to follow what one did
+- [Configuration file reference (promptless.yaml)](/docs/for-docs/teach/configuration-reference#triggers), for every trigger field

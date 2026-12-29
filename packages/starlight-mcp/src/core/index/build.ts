@@ -30,6 +30,13 @@ export interface BuildIndexOptions {
   base?: string;
   /** Starlight locales, normalized. */
   locales: LocaleDef[];
+  /** Optional rewrite of each page's raw body (after frontmatter) before indexing. */
+  transformContent?: (content: string, file: string) => string;
+  /**
+   * Whether a route path is signed-in beyond its own frontmatter, such as a
+   * translation of a page that another language marks `access: signed-in`.
+   */
+  isSignedInPath?: (path: string) => boolean;
 }
 
 const DOC_EXTENSIONS = new Set(['.md', '.mdx', '.markdown']);
@@ -98,7 +105,7 @@ function slugifySegment(seg: string): string {
 }
 
 export function buildDocsIndex(opts: BuildIndexOptions): DocEntry[] {
-  const { docsDir, site, base = '/', locales } = opts;
+  const { docsDir, site, base = '/', locales, transformContent, isSignedInPath } = opts;
   const rootLocale = locales.find((l) => l.isRoot);
   const localeByKey = new Map(locales.filter((l) => !l.isRoot).map((l) => [l.key, l]));
   const basePrefix = base === '/' ? '' : base.replace(/\/+$/, '');
@@ -120,6 +127,7 @@ export function buildDocsIndex(opts: BuildIndexOptions): DocEntry[] {
       continue;
     }
     if (data.draft === true) continue;
+    if (transformContent) content = transformContent(content, file);
 
     // A frontmatter `slug` replaces the file-derived route entirely (Starlight
     // uses it verbatim, no slugification). Locale detection runs on the route
@@ -148,7 +156,7 @@ export function buildDocsIndex(opts: BuildIndexOptions): DocEntry[] {
       ? data.title.trim()
       : (segments[segments.length - 1] ?? 'Untitled');
 
-    const access: AccessLevel = data.access === 'internal' ? 'internal' : 'public';
+    const access: AccessLevel = data.access === 'signed-in' || isSignedInPath?.(path) ? 'signed-in' : 'public';
     const groups = Array.isArray(data.groups) ? data.groups.map((g) => String(g)) : [];
 
     const url = site

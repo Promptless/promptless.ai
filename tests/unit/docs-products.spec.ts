@@ -23,7 +23,7 @@ test('documentation product metadata is complete and centrally badges the new pr
       },
       {
         id: 'agent_instructions',
-        label: 'Promptless for Agent Instructions',
+        label: 'Promptless Instruction Governance',
         href: '/docs/governance',
         description: 'Govern and improve your AI workforce.',
         icon: 'agent_instructions',
@@ -35,9 +35,9 @@ test('documentation product metadata is complete and centrally badges the new pr
 
 test('active documentation product follows canonical route prefixes only', () => {
   assert.equal(getActiveDocsProduct('/docs/for-docs/start-here/welcome')?.id, 'for_docs');
-  assert.equal(getActiveDocsProduct('/docs/for-docs/api/operations/submitapitrigger/')?.id, 'for_docs');
+  assert.equal(getActiveDocsProduct('/docs/for-docs/automate/api/operations/submitapitrigger/')?.id, 'for_docs');
   assert.equal(getActiveDocsProduct('/docs/governance/')?.id, 'agent_instructions');
   assert.equal(getActiveDocsProduct('/docs/media-kit'), undefined);
-  assert.equal(getActiveDocsProduct('/docs/marketing-images'), undefined);
+  assert.equal(getActiveDocsProduct('/docs/internal/component-fixtures'), undefined);
   assert.equal(getActiveDocsProduct('/docs'), undefined);
 });

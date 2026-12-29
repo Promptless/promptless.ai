@@ -24,8 +24,8 @@ export const DOCS_PRODUCTS: readonly DocsProduct[] = [
   },
   {
     id: 'agent_instructions',
-    label: 'Promptless for Agent Instructions',
-    switcherLabel: 'for Agent Instructions',
+    label: 'Promptless Instruction Governance',
+    switcherLabel: 'Instruction Governance',
     href: '/docs/governance',
     description: 'Govern and improve your AI workforce.',
     icon: 'agent_instructions',

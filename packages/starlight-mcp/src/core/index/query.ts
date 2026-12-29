@@ -20,8 +20,8 @@ export interface SearchResult {
 /** Whether `entry` is visible to `identity`. The single gating decision point. */
 export function visibleTo(entry: DocEntry, identity: Identity): boolean {
   if (entry.access === 'public') return true;
-  // `internal` pages require a user identity whose groups intersect the page's
-  // groups (an `internal` page with no groups is visible to any authenticated user).
+  // `signed-in` pages require a user identity whose groups intersect the page's
+  // groups (a `signed-in` page with no groups is visible to any authenticated user).
   if (identity.kind === 'user') {
     return entry.groups.length === 0 || entry.groups.some((g) => identity.groups.includes(g));
   }

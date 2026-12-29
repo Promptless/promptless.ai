@@ -1,0 +1,33 @@
+{
+  "specId": "improve-integrations-analytics-cards",
+  "description": "Guards the Integrations page cards that the connect procedures in improve/docs-platform-analytics.mdx ('## Connect Fluid Topics', '## Connect GitBook', '## Connect Mintlify') and improve/pylon.mdx ('## Connect Pylon') name, against UI drift. Each procedure tells the reader to select Connect Fluid Topics, Connect GitBook Analytics, Connect Mintlify Analytics or Connect Pylon, and later Check access or the Disconnect control on the card. Non-destructive: it reads labels and never selects a connect, check or disconnect control. Validate only until the test-login question is settled.",
+  "tests": [
+    {
+      "testId": "improve-integrations-analytics-cards-labels",
+      "description": "Each of the four cards shows either its Connect label (not connected) or its Disconnect control, by aria-label, with Check access on the page (connected). The probe reports which state each card is in, so a renamed label fails whichever state the test organization is in.",
+      "before": "login.spec.json",
+      "steps": [
+        {
+          "description": "Open the Integrations page that each connect procedure links to",
+          "goTo": "https://app.gopromptless.ai/integrations"
+        },
+        {
+          "description": "Wait for the integration cards to load. The Active integrations and Add integrations headings always render, so a timeout means the page didn't load.",
+          "find": {
+            "selector": "h3",
+            "elementText": "/^(Active integrations|Add integrations)$/",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Each card carries the label its procedure quotes: Connect <name> when not connected, or a Disconnect <name> control and Check access when connected. Nothing is selected.",
+          "runBrowserScript": {
+            "script": "const norm = (t) => (t || '').replace(/\\s+/g, ' ').replace(/\\u2019/g, \"'\").trim(); const own = (el) => norm(Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ')); const visible = (el) => !!(el.offsetParent || el.getClientRects().length); const shown = (t) => Array.from(document.querySelectorAll('body *')).some((el) => visible(el) && own(el) === t); const button = (t) => Array.from(document.querySelectorAll('button')).find((b) => visible(b) && norm(b.textContent) === t); const link = (t) => Array.from(document.querySelectorAll('a')).find((a) => visible(a) && norm(a.textContent) === t); const labelled = (t) => Array.from(document.querySelectorAll('[aria-label]')).find((el) => visible(el) && el.getAttribute('aria-label') === t); const card = (key, name) => { if (button('Connect ' + name)) return key + '=connect'; if (labelled('Disconnect ' + name) && button('Check access')) return key + '=connected'; return key + '=missing'; }; return [card('fluidTopics', 'Fluid Topics'), card('gitbookAnalytics', 'GitBook Analytics'), card('mintlifyAnalytics', 'Mintlify Analytics'), card('pylon', 'Pylon')].join(' ');",
+            "output": "/^fluidTopics=(connect|connected) gitbookAnalytics=(connect|connected) mintlifyAnalytics=(connect|connected) pylon=(connect|connected)$/",
+            "timeout": 15000
+          }
+        }
+      ]
+    }
+  ]
+}

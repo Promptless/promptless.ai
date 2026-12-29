@@ -55,7 +55,7 @@ thinking disabled for concise answers. Without a key, only search is shown.
 Pass generated artifacts to the existing Vercel adapter through `includeFiles`. Replace Pagefind's PostHog
 observer with the plugin event bridge; keep `site_searched` and document the
 additional events. Configure server conversation capture through
-[the PostHog tracing integration](0004-assistant-tracing.md).
+[the PostHog tracing integration](0016-assistant-tracing.md).
 
 ### Consequences
 

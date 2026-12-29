@@ -1,0 +1,138 @@
+{
+  "specId": "pig-findings-dashboard",
+  "description": "Guards the PIG dashboard labels that the procedures in governance/findings/remediate.mdx (Remediate findings) tell readers to use, against UI drift: the Findings, Fixes and Impact pages and the repository switches in PIG settings. Non-destructive: it opens pages and reads labels, and never selects Use repository, Close finding, Reopen finding or a switch. Validate only until the test-login question is settled, and it needs a test organization with PIG.",
+  "tests": [
+    {
+      "testId": "pig-findings-dashboard-findings",
+      "description": "Choose a destination repository (steps 1 to 2) and Close or reopen a finding (steps 1 to 2) in governance/findings/remediate.mdx start on the Findings page. With findings, each card shows Instruction sources and fix destination, Close finding or Reopen finding, and an Open or Closed state. Without findings, the page says none were reported. The probe reports which state the test organization is in. Use repository appears only after a reader loads the sources of a finding that needs a destination, so it isn't asserted.",
+      "before": "login.spec.json",
+      "steps": [
+        {
+          "description": "Open https://app.gopromptless.ai/pig/findings, the dashboard page the docs link to. Opening it changes nothing.",
+          "goTo": "https://app.gopromptless.ai/pig/findings"
+        },
+        {
+          "description": "The page's heading is Findings",
+          "find": {
+            "selector": "h2",
+            "elementText": "Findings",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Let the list load",
+          "wait": 3000
+        },
+        {
+          "description": "Read the labels the procedure names. No control is pressed.",
+          "runBrowserScript": {
+            "script": "const norm = (t) => (t || '').replace(/\\s+/g, ' ').replace(/\\u2019/g, \"'\").trim(); const visible = (el) => !!(el.offsetParent || el.getClientRects().length); const button = (t) => Array.from(document.querySelectorAll('button')).find((b) => visible(b) && norm(b.textContent) === t); const text = norm(document.body.innerText); if (text.includes('No findings have been reported.')) return 'state=empty'; const src = button('Instruction sources and fix destination'); const life = button('Close finding') || button('Reopen finding'); const pill = Array.from(document.querySelectorAll('body *')).some((el) => visible(el) && el.children.length === 0 && ['Open', 'Closed'].includes(norm(el.textContent))); return 'state=findings sources=' + (src ? 'ok' : 'missing') + ' lifecycle=' + (life ? 'ok' : 'missing') + ' status=' + (pill ? 'ok' : 'missing');",
+            "output": "/^state=(empty|findings sources=ok lifecycle=ok status=ok)$/",
+            "timeout": 15000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "pig-findings-dashboard-fixes",
+      "description": "Review a remediation pull request and Measure what a remediation recovered in governance/findings/remediate.mdx name the Fixes page, which lists every remediation with its impact status. With remediations, each card shows one of Awaiting merge, Collecting after data, More data needed or 30-day comparison ready. Without, the page says none were proposed. The probe reports which state.",
+      "before": "login.spec.json",
+      "steps": [
+        {
+          "description": "Open https://app.gopromptless.ai/pig/remediations, the dashboard page the docs link to. Opening it changes nothing.",
+          "goTo": "https://app.gopromptless.ai/pig/remediations"
+        },
+        {
+          "description": "The page's heading is Fixes",
+          "find": {
+            "selector": "h2",
+            "elementText": "Fixes",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Let the list load",
+          "wait": 3000
+        },
+        {
+          "description": "Read the labels the procedure names. No control is pressed.",
+          "runBrowserScript": {
+            "script": "const norm = (t) => (t || '').replace(/\\s+/g, ' ').replace(/\\u2019/g, \"'\").trim(); const visible = (el) => !!(el.offsetParent || el.getClientRects().length); const button = (t) => Array.from(document.querySelectorAll('button')).find((b) => visible(b) && norm(b.textContent) === t); const text = norm(document.body.innerText); const statuses = ['Awaiting merge', 'Collecting after data', 'More data needed', '30-day comparison ready']; if (text.includes('No remediations have been proposed.')) return 'state=empty'; const seen = statuses.filter((s) => text.includes(s)); return 'state=remediations status=' + (seen.length ? 'ok' : 'missing');",
+            "output": "/^state=(empty|remediations status=ok)$/",
+            "timeout": 15000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "pig-findings-dashboard-impact",
+      "description": "Measure what a remediation recovered in governance/findings/remediate.mdx says the Impact page lists merged remediations with an impact status, and that a remediation's title opens it on the Fixes page. With shipped fixes, each row shows a status and a title link to the Fixes page (not followed). Without, the page says no fixes have shipped. The probe reports which state.",
+      "before": "login.spec.json",
+      "steps": [
+        {
+          "description": "Open https://app.gopromptless.ai/pig/impact, the dashboard page the docs link to. Opening it changes nothing.",
+          "goTo": "https://app.gopromptless.ai/pig/impact"
+        },
+        {
+          "description": "The page's heading is Impact",
+          "find": {
+            "selector": "h2",
+            "elementText": "Impact",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "The Shipped fixes list is on the page",
+          "find": {
+            "selector": "h2",
+            "elementText": "Shipped fixes",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Let the list load",
+          "wait": 3000
+        },
+        {
+          "description": "Read the labels the procedure names. No control is pressed.",
+          "runBrowserScript": {
+            "script": "const norm = (t) => (t || '').replace(/\\s+/g, ' ').replace(/\\u2019/g, \"'\").trim(); const visible = (el) => !!(el.offsetParent || el.getClientRects().length); const button = (t) => Array.from(document.querySelectorAll('button')).find((b) => visible(b) && norm(b.textContent) === t); const text = norm(document.body.innerText); const statuses = ['Awaiting merge', 'Collecting after data', 'More data needed', '30-day comparison ready']; if (text.includes('No fixes have shipped yet.')) return 'state=empty'; const seen = statuses.filter((s) => text.includes(s)); const toFixes = Array.from(document.querySelectorAll('a')).some((a) => (a.getAttribute('href') || '').startsWith('/pig/remediations')); return 'state=shipped status=' + (seen.length ? 'ok' : 'missing') + ' fixesLink=' + (toFixes ? 'ok' : 'missing');",
+            "output": "/^state=(empty|shipped status=ok fixesLink=ok)$/",
+            "timeout": 15000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "pig-findings-dashboard-repository-switches",
+      "description": "Before you start in governance/findings/remediate.mdx asks for Create Repo Issues and Propose Remediations turned on for the destination repository. Both switches are on the Instruction repositories card of the PIG Workers settings page, one pair per repository. With repositories, the probe finds both switches by their labels without toggling them. Without, the card asks for a repository. The probe reports which state.",
+      "before": "login.spec.json",
+      "steps": [
+        {
+          "description": "Open https://app.gopromptless.ai/pig/settings/workers, the dashboard page the docs link to. Opening it changes nothing.",
+          "goTo": "https://app.gopromptless.ai/pig/settings/workers"
+        },
+        {
+          "description": "The page's heading is Instruction repositories",
+          "find": {
+            "selector": "h2",
+            "elementText": "Instruction repositories",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Let the list load",
+          "wait": 3000
+        },
+        {
+          "description": "Read the labels the procedure names. No control is pressed.",
+          "runBrowserScript": {
+            "script": "const norm = (t) => (t || '').replace(/\\s+/g, ' ').replace(/\\u2019/g, \"'\").trim(); const visible = (el) => !!(el.offsetParent || el.getClientRects().length); const button = (t) => Array.from(document.querySelectorAll('button')).find((b) => visible(b) && norm(b.textContent) === t); const text = norm(document.body.innerText); if (text.includes('Add a repository to start analyzing its instructions.') || text.includes('An organization admin can add instruction repositories.')) return 'state=empty'; const has = (p) => Array.from(document.querySelectorAll('[aria-label]')).some((el) => (el.getAttribute('aria-label') || '').startsWith(p)); return 'state=repositories issues=' + (has('Create Repo Issues for ') ? 'ok' : 'missing') + ' remediations=' + (has('Propose Remediations for ') ? 'ok' : 'missing');",
+            "output": "/^state=(empty|repositories issues=ok remediations=ok)$/",
+            "timeout": 15000
+          }
+        }
+      ]
+    }
+  ]
+}

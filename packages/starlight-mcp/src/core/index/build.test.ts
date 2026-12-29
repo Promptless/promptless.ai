@@ -154,6 +154,25 @@ test('draft pages are excluded', () => {
   );
 });
 
+test('a translation the site gates is signed-in even without its own access field', () => {
+  const locales: LocaleDef[] = [...ROOT_ONLY, { key: 'es', lang: 'es', isRoot: false }];
+  withDocs(
+    { 'guides/a.md': `---\ntitle: A\naccess: signed-in\n---\n\nx\n`, 'es/guides/a.md': page('A es'), 'guides/b.md': page('B') },
+    (dir) => {
+      const gated = new Set(['/guides/a/', '/es/guides/a/']);
+      const index = buildDocsIndex({ docsDir: dir, base: '/', locales, isSignedInPath: (path) => gated.has(path) });
+      assert.deepEqual(
+        index.map((e) => [e.path, e.access]),
+        [
+          ['/es/guides/a/', 'signed-in'],
+          ['/guides/a/', 'signed-in'],
+          ['/guides/b/', 'public'],
+        ],
+      );
+    },
+  );
+});
+
 test('the production docs tree indexes both product namespaces', () => {
   const docsDir = join(process.cwd(), 'src', 'content', 'docs');
   const entries = buildDocsIndex({
@@ -165,6 +184,6 @@ test('the production docs tree indexes both product namespaces', () => {
   const paths = new Set(entries.map((entry) => entry.path));
 
   assert(paths.has('/docs/for-docs/start-here/welcome/'));
-  assert(paths.has('/docs/for-docs/api/') === false, 'OpenAPI pages are injected separately.');
+  assert(paths.has('/docs/for-docs/automate/api/') === false, 'OpenAPI pages are injected separately.');
   assert(paths.has('/docs/governance/'));
 });

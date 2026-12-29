@@ -1,10 +1,16 @@
 /**
  * Generate route-manifest.json from content files.
  *
- * This script scans src/content/{docs,blog,changelog} directories,
+ * This script scans src/content/{docs,blog,changelog,customers} directories,
  * reads frontmatter from each .mdx file, and generates:
  *   - route-manifest.json, used by the [...slug].md.ts endpoint to serve
- *     markdown versions.
+ *     markdown versions, by the llms.txt indexes, and by the OG cards.
+ *
+ * Signed-in docs pages (`access: signed-in`) are left out, so none of those
+ * generators publishes them. The script first derives the signed-in list from
+ * frontmatter. When the committed signed-in-paths.ts differs, it rewrites that
+ * file and fails before writing anything else, so `npm run dev` and
+ * `npm run build` never put a newly gated page into a generated file.
  *
  * The docs navigation is no longer generated here. As of the Starport
  * migration (Phase 3, ADR 0003) the Starlight sidebar is built by
@@ -20,9 +26,18 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import matter from 'gray-matter';
 import type { ContentType, RouteManifestEntry } from '../src/lib/route-manifest';
+import { writeManifest } from '../packages/starlight-signed-in/src/manifest.js';
+import { collectSignedInPaths } from '../packages/starlight-signed-in/src/pages.js';
+import { createPathClassifier } from '../packages/starlight-signed-in/src/paths.js';
 
 const CONTENT_ROOT = path.join(process.cwd(), 'src', 'content');
 const OUTPUT_PATH = path.join(process.cwd(), 'src', 'lib', 'generated', 'route-manifest.json');
+const SIGNED_IN_PATHS_FILE = path.join(process.cwd(), 'signed-in-paths.ts');
+
+// The site has one language and Astro `base` `/` (astro.config.mjs), so this is
+// the list the starlight-signed-in plugin derives too.
+const signedInPaths = collectSignedInPaths({ docsDir: path.join(CONTENT_ROOT, 'docs'), localePrefixes: [''], base: '/' });
+const classifySignedInPath = createPathClassifier(signedInPaths);
 
 interface DocsFrontmatter {
   title: string;
@@ -54,6 +69,7 @@ interface BlogFrontmatter {
 interface ChangelogFrontmatter {
   title: string;
   subtitle?: string;
+  description?: string;
   date?: string;
   hidden?: boolean;
 }
@@ -121,13 +137,16 @@ async function processDocsContent(): Promise<RouteManifestEntry[]> {
         continue;
       }
 
+      const routePath = `/${fm.slug}`;
+      if (classifySignedInPath(routePath) !== 'public') continue;
+
       const relativePath = path.relative(docsDir, filePath);
       const sourcePath = `src/content/docs/docs/${relativePath}`;
 
       entries.push({
         sourcePath,
         contentType: 'docs' as ContentType,
-        routePath: `/${fm.slug}`,
+        routePath,
         title: fm.title,
         hidden: fm.sidebar?.hidden ?? false,
         order: fm.sidebar?.order ?? 999,
@@ -217,6 +236,7 @@ async function processChangelogContent(): Promise<RouteManifestEntry[]> {
         order: 999, // Changelog entries are sorted by date
         section: 'Changelogs',
         tab: 'changelog',
+        ...(fm.description && { description: fm.description }),
         ...(fm.date && { date: fm.date }),
       });
     } catch (err) {
@@ -227,22 +247,70 @@ async function processChangelogContent(): Promise<RouteManifestEntry[]> {
   return entries;
 }
 
+async function processCustomersContent(): Promise<RouteManifestEntry[]> {
+  const entries: RouteManifestEntry[] = [];
+  const customersDir = path.join(CONTENT_ROOT, 'customers');
+  const files = await getAllFiles(customersDir, '.mdx');
+
+  for (const filePath of files) {
+    try {
+      const content = await readFile(filePath, 'utf8');
+      const { data } = matter(content);
+      const fm = data as { title?: string; description?: string; published?: string | Date; hidden?: boolean };
+
+      if (!fm.title) {
+        console.warn(`Skipping ${filePath}: missing title`);
+        continue;
+      }
+
+      const relativePath = path.relative(customersDir, filePath);
+      const routeSlug = relativePath.replace(/\.mdx$/, '');
+      const published = fm.published instanceof Date ? fm.published.toISOString().slice(0, 10) : fm.published;
+
+      entries.push({
+        sourcePath: `src/content/customers/${relativePath}`,
+        contentType: 'customers' as ContentType,
+        routePath: `/customers/${routeSlug}`,
+        title: fm.title,
+        hidden: fm.hidden ?? false,
+        order: 999, // Case studies are sorted by publication date
+        section: 'Case studies',
+        tab: 'customers',
+        ...(fm.description && { description: fm.description }),
+        ...(published && { date: published }),
+      });
+    } catch (err) {
+      console.error(`Error processing ${filePath}:`, err);
+    }
+  }
+
+  return entries;
+}
+
 async function main() {
+  if (writeManifest(SIGNED_IN_PATHS_FILE, signedInPaths)) {
+    throw new Error(
+      'signed-in-paths.ts was stale and has been regenerated. Commit it and run the command again: ' +
+        'the deployed middleware reads the committed file.',
+    );
+  }
+
   console.log('Generating route manifest...');
 
-  const [docsEntries, blogEntries, changelogEntries] = await Promise.all([
+  const [docsEntries, blogEntries, changelogEntries, customersEntries] = await Promise.all([
     processDocsContent(),
     processBlogContent(),
     processChangelogContent(),
+    processCustomersContent(),
   ]);
 
   // Sort all entries by order (for docs) and then alphabetically
-  const allEntries = [...docsEntries, ...blogEntries, ...changelogEntries];
+  const allEntries = [...docsEntries, ...blogEntries, ...changelogEntries, ...customersEntries];
 
   // Sort docs by order, then blog/changelog by date (newest first)
   allEntries.sort((a, b) => {
     // Group by content type first
-    const typeOrder: Record<ContentType, number> = { docs: 0, blog: 1, changelog: 2 };
+    const typeOrder: Record<ContentType, number> = { docs: 0, blog: 1, changelog: 2, customers: 3 };
     const typeCompare = typeOrder[a.contentType] - typeOrder[b.contentType];
     if (typeCompare !== 0) return typeCompare;
 
@@ -251,7 +319,7 @@ async function main() {
       return a.order - b.order;
     }
 
-    // Within blog/changelog, sort by date (newest first)
+    // Within blog, changelog and customers, sort by date (newest first)
     if (a.date && b.date) {
       return new Date(b.date).getTime() - new Date(a.date).getTime();
     }
@@ -270,6 +338,7 @@ async function main() {
   console.log(`  - Docs: ${docsEntries.length}`);
   console.log(`  - Blog: ${blogEntries.length}`);
   console.log(`  - Changelog: ${changelogEntries.length}`);
+  console.log(`  - Customers: ${customersEntries.length}`);
   console.log(`Output: ${OUTPUT_PATH}`);
 }
 

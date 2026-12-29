@@ -2,10 +2,13 @@ import { defineCollection, z } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { docsLoader } from '@astrojs/starlight/loaders';
 import { docsSchema } from '@astrojs/starlight/schema';
+import { accessSchema } from '../packages/starlight-signed-in/src/schema.js';
 
+// The docs schema declares `access` so an invalid value fails the build (see
+// packages/starlight-signed-in).
 const docs = defineCollection({
   loader: docsLoader(),
-  schema: docsSchema(),
+  schema: docsSchema({ extend: accessSchema }),
 });
 
 // Astro 7 removes the legacy `type: 'content'` collections API. These four
@@ -60,9 +63,28 @@ const websiteMarkdown = defineCollection({
   }),
 });
 
+// Customer case studies (ADR 0013): one story per file at /customers/<slug>.
+// The fields mirror schemas/meta/promptless-case-study.schema.json, which manni
+// checks. `highlights` are the figures the homepage card and the /customers
+// listing repeat. They carry no date, and neither does docs prose.
+const customers = defineCollection({
+  loader: glob({ base: './src/content/customers', pattern: '**/*.mdx' }),
+  schema: z.object({
+    title: z.string(),
+    description: z.string(),
+    type: z.literal('case-study'),
+    action: z.literal('appraise'),
+    customer: z.string(),
+    published: z.coerce.date(),
+    highlights: z.array(z.object({ figure: z.string(), label: z.string() })).max(2).default([]),
+    hidden: z.boolean().optional().default(false),
+  }),
+});
+
 export const collections = {
   docs,
   blog,
+  customers,
   changelog,
   website,
   websiteMarkdown,

@@ -1,0 +1,846 @@
+---
+title: Configuration file reference (promptless.yaml)
+description: Every field in promptless.yaml, the file that sets your doc collections, triggers, context sources, policies, and style rules, and how to edit it.
+id: for-docs-reference-configuration-reference
+slug: docs/for-docs/teach/configuration-reference
+type: reference
+action: remember
+tags:
+  - teach
+  - reference
+keywords:
+  - promptless.yaml
+  - configuration editor
+  - doc_collections
+  - trigger_type
+  - policies
+  - auto_merge
+  - context_sources
+  - built-in triggers
+  - Heretto
+  - Contentful
+language: en
+audiences:
+  - aud-scaleup-docs-team
+  - aud-engineer-owned-docs
+  - aud-enterprise-docs-team
+intent: look up the promptless.yaml fields for doc collections, context sources, triggers, and policies and edit them in the Configuration page
+lifecycle: published
+applies-to:
+  - promptless-for-docs
+concepts:
+  - promptless.yaml
+  - doc collection
+  - trigger
+  - context source
+  - notifications
+related-pages:
+  - for-docs-get-the-most-out-ask-promptless-to-update-config
+  - for-docs-connect-triggers
+  - for-docs-connect-triggers-github-commits
+  - for-docs-connect-triggers-launchdarkly
+  - for-docs-tune-notifications
+risks:
+  - privileged
+sample-questions:
+  - What fields does a github_pr trigger match clause accept in promptless.yaml?
+  - How do I send one doc collection's notifications to a different Slack channel?
+  - What is the difference between omitting msteams_channel and setting it to null?
+  - Why doesn't my Slack mention trigger appear in promptless.yaml?
+  - Which fields does a Heretto or Contentful doc collection need?
+sidebar:
+  hidden: false
+  order: 61
+  label: Configuration file reference
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+All Promptless configuration lives in a single `promptless.yaml` file in your organization's [Agent Knowledge Base](/docs/for-docs/teach/agent-knowledge-base). This file defines your doc collections, triggers, context sources, publishing policies, and where your style rules live. Edit it on the Configuration page, ask Promptless to change it, or [push it with Git](/docs/for-docs/teach/agent-knowledge-base#clone-the-knowledge-base-with-git).
+
+These rules apply to the whole file. The schema is strict, so a key it doesn't define, at any level, fails validation. A trigger you configure starts work only when one of its match clauses matches an event. [Built-in triggers](#built-in-triggers), such as Slack mentions, are always on and never appear in the file.
+
+## Configuration editor
+
+View and edit your configuration in the dashboard at [app.gopromptless.ai/configuration](https://app.gopromptless.ai/configuration). The page opens in the **Form** editor, which groups your configuration into tabs: **Doc collections**, **Triggers**, **Context sources**, and **Policies**. Each tab shows the fields for that section, so you can manage most settings without editing YAML.
+
+You can also ask Promptless to make these changes for you in Slack, Microsoft Teams, or on New Task. See [Ask Promptless to update your configuration](/docs/for-docs/teach/ask-promptless-to-update-config).
+
+The **Form** editor saves one item at a time. When you add or change a doc collection, trigger, or context source, you save that item on its own. Promptless commits the change to your Agent Knowledge Base right away. Policies save as a single section. Each save is its own commit.
+
+When you need precise control over the file format, switch to the **YAML** editor with the toggle at the top of the page. It's the raw file, with syntax highlighting and inline validation errors. Use it to copy configurations between environments or edit the file directly. It also sets what the **Form** editor doesn't offer: `trigger_on: updated`, `escalation.email`, and a Slack channel the picker doesn't list.
+
+In the **Form** editor, Promptless fills in fields from your connected integrations. You don't pick the doc collection platform, such as GitHub, GitLab, or Heretto. It comes from the integration that reaches the repository or content. The repository, Slack channel, and Jira, Confluence, Linear, and Notion pickers autocomplete from what each integration can see.
+
+The **Form** editor also keeps references consistent for you. Renaming a doc collection updates every trigger and policy rule that points at it in the same save. It also warns you if the new name is already taken. Deleting a doc collection or trigger that a policy rule depends on removes those rules too. Deleting the doc collection that `style.rules_collection` names clears that setting. Every rule and setting then points at something that exists.
+
+### Provider connection and trigger availability
+
+In the **Form** editor, a trigger type whose provider isn't connected is disabled, with a link to connect it on the Integrations page. Schedule triggers need no integration and are always available.
+
+A saved trigger whose provider is disconnected shows as inactive. Its match fields are locked, but you can still remove it. It reactivates when you reconnect the provider.
+
+Saving an added, renamed, or modified trigger while its provider is disconnected fails, and nothing is committed to your `promptless.yaml`. Reconnect the provider, then save again. See [Connect a provider before you add its triggers](/docs/for-docs/connect/triggers#triggers-that-need-a-connected-provider).
+
+### Set notifications, escalations, and publishing in the Form editor
+
+On the [Policies](#policies) tab, each policy has these groups: **Notifications**, **Escalations**, and **Publishing**. A policy is either the default policy or a rule.
+
+| Group         | Purpose                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Notifications | Announces a new doc suggestion.                                                                                  |
+| Escalations   | Routes an item that needs a person, such as a question about a change or an integration Promptless cannot reach. |
+| Publishing    | Controls a doc update after it is ready.                                                                         |
+
+Notifications and Escalations each have a **Slack channel** select and a **Microsoft Teams channel** select. The selects in both groups use the same labels. The group heading above a select is the only thing that identifies it. Always check the heading before you choose a channel.
+
+The Notifications selects write the singular `notification` key.
+
+| Select                      | YAML field                     |
+| --------------------------- | ------------------------------ |
+| **Slack channel**           | `notification.slack_channel`   |
+| **Microsoft Teams channel** | `notification.msteams_channel` |
+
+On a rule, each channel select maps to the tri-state resolution described in [Policy fields](#policy-fields).
+
+| Action                   | Option on a rule                         | Option on the default policy                              |
+| ------------------------ | ---------------------------------------- | --------------------------------------------------------- |
+| Inherit the channel      | `Inherit from default` (omits the field) | Not available. The default policy has nothing to inherit. |
+| Stop Slack notifications | `Disabled — no Slack notifications`      | `No Slack notifications`                                  |
+| Stop Teams notifications | `Disabled — no Teams notifications`      | `No Teams notifications`                                  |
+| Stop Slack escalations   | `Disabled — no Slack escalations`        | `No Slack escalations`                                    |
+| Stop Teams escalations   | `Disabled — no Teams escalations`        | `No Teams escalations`                                    |
+| Route to a channel       | Pick the channel name.                   | Pick the channel name.                                    |
+
+The disable options write `null`. Selecting one stops announcements or escalations on that platform.
+
+On a policy that routes nothing for a group, the selects are hidden and an **Add notifications** or **Add escalations** button appears instead. Select the button to show the two selects. On a rule, both default to `Inherit from default`.
+
+- You pick from a list. You do not type a channel name.
+- The Slack selects list the channels the Slack integration can see.
+- The Teams selects list the channels Promptless has seen activity in.
+- When no Teams channels are available, the **Microsoft Teams channel** select under **Notifications** lets you paste a channel's conversation ID instead.
+- On a rule, the paste fallback under **Escalations** adds a **Turn off Teams escalations** switch. Turning it on writes `msteams_channel: null` under `escalation`.
+
+On the default policy, each **Publishing** flag is a switch. On a rule, each flag is a segmented control with **Inherit**, **On**, and **Off**. A rule can force a flag on or off against an inherited value. The switch and the segmented control write the same YAML keys. Each label that says pull request (PR) also covers a merge request (MR) on GitLab.
+
+| Control                                       | YAML field (under `publishing:`) |
+| --------------------------------------------- | -------------------------------- |
+| **Open a pull request automatically**         | `auto_create_pr`                 |
+| **Merge the pull request automatically**      | `auto_merge`                     |
+| **Skip the comment on the source PR**         | `suppress_source_pr_comments`    |
+| **Skip Promptless extras in PR descriptions** | `suppress_pr_description_extras` |
+
+### Permissions and conflict detection
+
+Every organization member can view the configuration, but only members with the Admin role can edit and save changes. Other members see a read-only view. If your organization's only Admin has left, see [When your only Admin leaves](/docs/for-docs/connect/account-management#when-your-only-admin-leaves).
+
+The editor uses compare-and-swap to avoid overwriting concurrent changes. If someone else modifies the configuration while you're editing, you see a conflict warning and can reload to get the latest version.
+
+<Aside type="note">
+  Changes saved in the Configuration page take effect right away. Policies resolve when a suggestion publishes, so an edit made while Promptless works on a suggestion applies when that suggestion publishes.
+</Aside>
+
+## Initial configuration from onboarding
+
+When you finish setup, Promptless creates your `promptless.yaml` from the integrations you connected:
+
+| Connected integration        | Generated trigger                                              | Generated context source                    |
+| ---------------------------- | -------------------------------------------------------------- | ------------------------------------------- |
+| GitHub (docs or trigger app) | `github_pr` (opened, first\_approval, merge) with `repos: all` | None                                        |
+| GitLab                       | `gitlab_mr` (opened, merge) with `repos: all`                  | None                                        |
+| Jira / Confluence            | None                                                           | Unscoped `jira` and/or `confluence` entries |
+| Linear                       | None                                                           | Unscoped `linear` entry                     |
+| Notion                       | None                                                           | Unscoped `notion` entry                     |
+| Google Drive                 | None                                                           | Unscoped `google_drive` entry               |
+| Slite                        | None                                                           | Unscoped `slite` entry                      |
+
+Onboarding adds pull request (PR) and merge request triggers only. To watch commits as well, see [Add a commit trigger](#add-a-commit-trigger).
+
+Onboarding also sets `auto_create_pr: true` in `policies.default.publishing`, so Promptless opens a docs PR on GitHub, or a docs MR on GitLab, for each suggestion. To keep suggestions as drafts, turn off **Open a pull request automatically** on the default policy. See [`publishing`](#publishing).
+
+The one exception is the suggestion Promptless drafts when you finish setup. It stays in the dashboard whatever `auto_create_pr` says. See [Review your first suggestion](/docs/for-docs/start-here/quickstart#review-your-first-suggestion).
+
+Onboarding doesn't overwrite a trigger type or context source that you configured yourself. The same applies when you connect Jira, Confluence, Linear, or Notion after onboarding. Promptless adds an unscoped context source for that tool only if you don't have one.
+
+To narrow these defaults, edit your configuration. For example, limit a trigger to specific repositories or a context source to specific projects.
+
+### Add a commit trigger
+
+A commit trigger (`github_commit`) activates when commits are pushed to a branch you monitor, whether or not a pull request carried them. Without a `branches` filter, it watches only the repository's default branch. Add one when you want Promptless to react to commits directly:
+
+```yaml
+triggers:
+  default-branch-commits:
+    trigger_type: github_commit
+    match:
+      - repos:
+          - acme/backend
+        branches:
+          - main          # omit to match only the default branch
+        trigger_directories:
+          - src/
+```
+
+In a typical pull request workflow, this overlaps with your pull request triggers. Merging a pull request also pushes a merge commit to the default branch, so the commit trigger activates alongside the `github_pr` merge event. A commit trigger earns its place when changes reach a branch without a pull request. Hotfixes or commits pushed straight to the default branch are examples. With a commit trigger, Promptless still documents those changes. See [GitHub Commits](/docs/for-docs/connect/triggers/github-commits) for the full workflow.
+
+## File structure
+
+`promptless.yaml` has five top-level sections:
+
+| Section           | Defines                                                              | Details                             |
+| ----------------- | -------------------------------------------------------------------- | ----------------------------------- |
+| `doc_collections` | Documentation repositories where Promptless publishes updates        | [Doc collections](#doc-collections) |
+| `context_sources` | Limits on what Promptless reads from connected integrations          | [Context sources](#context-sources) |
+| `triggers`        | Events that start documentation work                                 | [Triggers](#triggers)               |
+| `policies`        | Where notifications and escalations go, and how Promptless publishes | [Policies](#policies)               |
+| `style`           | Where your organization's style rules live                           | [Style](#style)                     |
+
+Every section is optional. A key the schema doesn't define, at any level of the file, fails validation.
+
+### Example configuration
+
+This file defines one doc collection, two scoped context sources, two triggers, and a default policy with one rule:
+
+```yaml
+doc_collections:
+  acme/documentation:
+    docs_framework: docusaurus
+    docs_root_url: https://docs.acme.com
+    config_file_path: docusaurus.config.js
+    filter:
+      - docs/
+
+context_sources:
+  jira:
+    source_type: jira
+    project_keys:
+      - DOCS
+      - ENG
+  linear:
+    source_type: linear
+    team_keys:
+      - engineering
+
+# Built-in triggers (api, github_mention, gitlab_mention, jira_mention,
+# msteams_mention, slack_mention, web) are always on for connected
+# integrations. Their keys are rejected here and valid in policies rules.
+triggers:
+  main-repos:
+    trigger_type: github_pr
+    match:
+      - repos:
+          - acme/backend
+          - acme/frontend
+        trigger_on:
+          - opened
+          - first_approval
+        trigger_directories:
+          - src/
+
+  support-channel:
+    trigger_type: slack_listen
+    match:
+      - channels:
+          - customer-support
+
+policies:
+  default:
+    notification:
+      slack_channel: docs-updates
+    publishing:
+      auto_create_pr: true
+      auto_merge: false
+
+  rules:
+    - if:
+        trigger: slack_mention
+      then:
+        publishing:
+          suppress_source_pr_comments: true
+```
+
+## Doc collections
+
+A doc collection is a documentation repository, or a body of content in a component content management system (CCMS), where Promptless publishes updates. A Git collection's key is the repository path: `owner/repo` on GitHub, or the project's full path on GitLab, including every namespace segment (for example, `acme/platform/developer-docs`). The key is also the collection's name. An organization can have one doc collection per repository.
+
+Each doc collection accepts these fields:
+
+| Field              | Description                                                                                                                                                                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `platform`         | Platform: `github` (default), `github_oss`, `github_enterprise`, `gitlab`, `heretto`, or `contentful`. The **Form** editor shows `github_oss` as **Open source**.                                                                                                              |
+| `host`             | Bare instance hostname, with no scheme or path. Required for `github_enterprise`. Optional for `gitlab`: omit it for gitlab.com, or set it for self-hosted GitLab. Required for `heretto`, as your Heretto tenant host. Not valid for `github`, `github_oss`, or `contentful`. |
+| `default_branch`   | Branch that docs PRs and docs MRs target. On GitHub, defaults to the repository's default branch. On GitLab, defaults to `main`. Not valid for `heretto` or `contentful`.                                                                                                      |
+| `root_folder_id`   | Heretto only, and required there. The ID of the Content Library folder the collection covers, with every folder inside it.                                                                                                                                                     |
+| `space_id`         | Contentful only, and required there. The Contentful space ID.                                                                                                                                                                                                                  |
+| `environment_id`   | Contentful only. The Contentful environment. Defaults to `master`.                                                                                                                                                                                                             |
+| `content_types`    | Contentful only. The content type IDs Promptless can change. Empty or omitted means every content type.                                                                                                                                                                        |
+| `docs_framework`   | Documentation framework, such as `docusaurus`, `mkdocs`, or `starlight`.                                                                                                                                                                                                       |
+| `docs_root_url`    | URL of the published documentation site.                                                                                                                                                                                                                                       |
+| `config_file_path` | Path to the framework's configuration file, such as `docusaurus.config.js`.                                                                                                                                                                                                    |
+| `vale_config_path` | Path to a Vale configuration file. Promptless lints with it.                                                                                                                                                                                                                   |
+| `doc_detective`    | Doc Detective settings. Including the key marks the collection as using Doc Detective, even before the repository has Doc Detective files. Set `config_path` only when your config file isn't at the repository root.                                                          |
+| `filter`           | Directory prefixes and file paths Promptless can modify. See [Path scope (filter)](#path-scope-filter).                                                                                                                                                                        |
+
+```yaml
+doc_collections:
+  acme/docs:
+    docs_framework: docusaurus
+    docs_root_url: https://docs.acme.com
+    filter:
+      - docs/
+      - guides/
+```
+
+### GitLab projects
+
+A GitLab collection sets `platform: gitlab` and uses the project path as its key. Omit `host` for gitlab.com, or set it to your instance hostname for self-hosted GitLab. Promptless opens merge requests on GitLab projects the same way it opens pull requests on GitHub.
+
+```yaml
+doc_collections:
+  acme/docs:                 # gitlab.com project
+    platform: gitlab
+    docs_framework: docusaurus
+  acme/handbook:             # self-hosted GitLab project
+    platform: gitlab
+    host: gitlab.acme.com
+    docs_framework: mkdocs
+```
+
+### Heretto and Contentful collections
+
+A Heretto or Contentful collection keeps your content in the CCMS. Promptless writes each change there, and your writers review it in the CCMS. Its key is a name you choose in the same `owner/name` form, such as `acme/help-center`. Heretto takes `host`, which must match your Heretto connection, and `root_folder_id`. Contentful takes `space_id`, which must match a connected space, and optionally `environment_id` and `content_types`. Other platforms reject these fields. Two Heretto collections can't cover the same folder. Two Contentful collections can't cover the same environment with the same content types.
+
+```yaml
+doc_collections:
+  acme/heretto-docs:
+    platform: heretto
+    host: acme.heretto.com
+    root_folder_id: 0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d
+  acme/help-center:
+    platform: contentful
+    space_id: abc123xyz
+    environment_id: master
+    content_types:
+      - helpArticle
+```
+
+See [Connect Heretto](/docs/for-docs/connect/heretto) and [Connect Contentful](/docs/for-docs/connect/contentful) for setup.
+
+### Path scope (filter)
+
+The `filter` field limits which files Promptless can modify:
+
+| `filter` entry   | Files Promptless can modify                                               |
+| ---------------- | ------------------------------------------------------------------------- |
+| Empty or omitted | Any file in the repository                                                |
+| Directory path   | Any file in that directory tree. `docs` and `docs/` match the same files. |
+| File path        | Only that file                                                            |
+
+```yaml
+doc_collections:
+  acme/docs:
+    filter:
+      - docs/           # All files under docs/
+      - CHANGELOG.md    # Only this specific file
+```
+
+## Context sources
+
+Promptless reads your connected integrations for context on documentation work. A context source entry limits what Promptless reads from one integration, such as which Jira projects or Notion databases it can query. Promptless reads the whole integration when it has no entry, or an entry with no scope fields. Add an entry only when you want to restrict scope.
+
+Each entry needs a `source_type`, which sets the scope fields it accepts:
+
+| `source_type`  | Scope fields               | Restricts Promptless to                                                    |
+| -------------- | -------------------------- | -------------------------------------------------------------------------- |
+| `jira`         | `project_keys`             | These Jira project keys                                                    |
+| `confluence`   | `space_keys`               | These Confluence space keys                                                |
+| `linear`       | `team_keys`                | These Linear team identifiers                                              |
+| `notion`       | `database_ids`, `page_ids` | These Notion databases or pages                                            |
+| `google_drive` | `drive_ids`, `folder_ids`  | These shared drives or folders                                             |
+| `slite`        | None                       | No restriction. Promptless reads the whole Slite workspace when connected. |
+
+An entry's key is a lowercase slug of letters, numbers, and hyphens, up to 64 characters, such as `google-drive`.
+
+```yaml
+context_sources:
+  jira:
+    source_type: jira
+    project_keys:
+      - DOCS
+      - PLATFORM
+  confluence:
+    source_type: confluence
+    space_keys:
+      - ENGINEERING
+  linear:
+    source_type: linear
+    team_keys:
+      - engineering
+      - product
+  notion:
+    source_type: notion
+    database_ids:
+      - abc123def456
+  google-drive:
+    source_type: google_drive
+    drive_ids:
+      - 0AExampleDriveIdUk9PVA
+    folder_ids:
+      - 1BExampleFolderIdXyZ
+  slite:
+    source_type: slite
+```
+
+## Triggers
+
+A trigger starts documentation work when an event matches one of its match clauses. Each trigger in the `triggers` section is one you configure. [Built-in triggers](#built-in-triggers), such as Slack mentions, are always on and don't appear in the file.
+
+Each trigger accepts these fields:
+
+| Field          | Required            | Description                                                                                                                                                                                          |
+| -------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trigger_type` | Yes                 | The kind of event the trigger matches. See [Trigger types](#trigger-types).                                                                                                                          |
+| `match`        | Yes                 | A list of one or more match clauses. The trigger activates when any clause matches, and every field set in that clause must match.                                                                   |
+| `instructions` | For `schedule` only | Standing instructions Promptless receives on each run. Required for `schedule` and optional for `jira_new_issue`, `jira_label_added`, and `jira_status_change`. Other trigger types don't accept it. |
+
+A trigger's key is a lowercase slug of letters, numbers, and hyphens, up to 64 characters. Policy rules refer to the trigger by this key.
+
+```yaml
+triggers:
+  github-prs:
+    trigger_type: github_pr
+    match:
+      - repos:
+          - acme/backend
+          - acme/api
+        trigger_on:
+          - opened
+          - first_approval
+        trigger_directories:
+          - src/
+          - lib/
+
+  slack-support:
+    trigger_type: slack_listen
+    match:
+      - channels:
+          - support
+          - customer-questions
+```
+
+For GitHub triggers, `repos: all` watches every repository the GitHub App can reach, across every GitHub organization or account it's installed on. Add `repo_owners` to limit it to repositories owned by the accounts you list, or `repo_topics` to limit it by GitHub topic.
+
+### Trigger types
+
+Provider-backed triggers require their integration to be connected. See [Provider connection and trigger availability](#provider-connection-and-trigger-availability).
+
+| `trigger_type`       | Starts work when                                                     | **Form** editor label         |
+| -------------------- | -------------------------------------------------------------------- | ----------------------------- |
+| `github_pr`          | A GitHub pull request opens, is approved, merges, or gets a new push | **GitHub pull requests**      |
+| `github_commit`      | Commits are pushed to a GitHub branch                                | **GitHub commits**            |
+| `gitlab_mr`          | A GitLab merge request opens or merges                               | **GitLab merge requests**     |
+| `slack_listen`       | A conversation in a Slack channel you name                           | **A Slack channel**           |
+| `msteams_listen`     | A conversation in a Microsoft Teams channel you name                 | **A Microsoft Teams channel** |
+| `clickup`            | A ClickUp task reaches a status                                      | **A ClickUp status**          |
+| `launchdarkly_flag`  | A LaunchDarkly feature flag changes                                  | **A LaunchDarkly flag**       |
+| `jira_new_issue`     | A Jira issue is created                                              | **A new Jira issue**          |
+| `jira_label_added`   | A label is added to a Jira issue                                     | **A Jira label**              |
+| `jira_status_change` | A Jira issue moves into a status                                     | **A Jira status**             |
+| `schedule`           | A scheduled time comes due                                           | **A recurring schedule**      |
+
+Each type's match clause fields follow.
+
+<details>
+  <summary>github\_pr</summary>
+
+  Triggers when pull requests are opened, approved, or merged in specified repositories. With `updated`, it also re-reviews an open pull request on each new push.
+
+  **Match clause fields:**
+
+  | Field                 | Description                                                                               |
+  | --------------------- | ----------------------------------------------------------------------------------------- |
+  | `repos`               | Required. The literal `all` or a list of repositories (`owner/repo` format)               |
+  | `excluded_repos`      | Repositories to exclude from monitoring                                                   |
+  | `trigger_on`          | Required. `opened`, `first_approval`, `merge`, or `updated`                               |
+  | `trigger_directories` | Only trigger when changes touch these directories                                         |
+  | `branches`            | Only trigger for pull requests targeting these branches                                   |
+  | `repo_topics`         | Only trigger for repositories with these GitHub topics                                    |
+  | `repo_owners`         | Only trigger for repositories owned by these owners (the `owner` segment of `owner/repo`) |
+</details>
+
+<Aside type="caution">
+  A match clause that lists `updated` in `trigger_on` must name an explicit `repos` list. It can't use `repos: all`. Other clauses in the same trigger are unaffected. Set `updated` in the **YAML** editor.
+</Aside>
+
+<details>
+  <summary>github\_commit</summary>
+
+  Triggers when commits are pushed to specified branches.
+
+  **Match clause fields:**
+
+  | Field                 | Description                                                 |
+  | --------------------- | ----------------------------------------------------------- |
+  | `repos`               | Required. The literal `all` or a list of repositories       |
+  | `excluded_repos`      | Repositories to exclude                                     |
+  | `branches`            | Branches to monitor (omit to match only the default branch) |
+  | `trigger_directories` | Only trigger when changes touch these directories           |
+  | `repo_topics`         | Only trigger for repositories with these GitHub topics      |
+  | `repo_owners`         | Only trigger for repositories owned by these owners         |
+</details>
+
+<details>
+  <summary>gitlab\_mr</summary>
+
+  Triggers when merge requests are opened or merged in GitLab projects.
+
+  **Match clause fields:**
+
+  | Field                 | Description                                                   |
+  | --------------------- | ------------------------------------------------------------- |
+  | `repos`               | Required. The literal `all` or a list of GitLab projects      |
+  | `excluded_repos`      | Projects to exclude                                           |
+  | `trigger_on`          | Required. Events that activate the trigger: `opened`, `merge` |
+  | `trigger_directories` | Only trigger when changes touch these directories             |
+  | `branches`            | Only trigger for MRs targeting these branches                 |
+</details>
+
+<details>
+  <summary>slack\_listen</summary>
+
+  Passively monitors specified Slack channels for documentation-worthy conversations. When you configure a public channel, Promptless joins it. Private channels and channels shared with another workspace through Slack Connect need you to add Promptless in Slack before it can monitor them.
+
+  **Match clause fields:**
+
+  | Field      | Description                                                |
+  | ---------- | ---------------------------------------------------------- |
+  | `channels` | Required. List of channel names to monitor (no `#` prefix) |
+
+  <Aside type="tip">
+    Channel names are automatically updated when channels are renamed in Slack.
+  </Aside>
+</details>
+
+<details>
+  <summary>msteams\_listen</summary>
+
+  Passively monitors specified Microsoft Teams channels.
+
+  **Match clause fields:**
+
+  | Field         | Description                                                 |
+  | ------------- | ----------------------------------------------------------- |
+  | `channel_ids` | Required. List of Teams channel conversation IDs to monitor |
+</details>
+
+<details>
+  <summary>clickup</summary>
+
+  Triggers when ClickUp tasks reach specified statuses.
+
+  **Match clause fields:**
+
+  | Field      | Description                                                     |
+  | ---------- | --------------------------------------------------------------- |
+  | `statuses` | Required. List of task statuses that trigger documentation work |
+
+  Status names match case-insensitively. Requires ClickUp to be connected (see [Connect ClickUp](/docs/for-docs/connect/triggers/clickup#connect-clickup)). See [ClickUp triggers](/docs/for-docs/connect/triggers/clickup#match-a-status-change) for the full match semantics and an example.
+</details>
+
+<details>
+  <summary>launchdarkly\_flag</summary>
+
+  Triggers when a matching feature flag changes in a connected LaunchDarkly account.
+
+  **Match clause fields:**
+
+  | Field             | Description                             |
+  | ----------------- | --------------------------------------- |
+  | `project_key`     | Restrict to these LaunchDarkly projects |
+  | `environment_key` | Restrict to these environments          |
+  | `flag_key`        | Restrict to these feature flags         |
+
+  At least one of `project_key`, `environment_key`, or `flag_key` must be set in each clause. An empty field matches every value in that dimension. Requires LaunchDarkly to be connected (see [Connect LaunchDarkly](/docs/for-docs/connect/triggers/launchdarkly#connect-launchdarkly)). The integration and this trigger are in beta. See [LaunchDarkly triggers](/docs/for-docs/connect/triggers/launchdarkly#match-a-flag-change) for the full match semantics and an example.
+</details>
+
+<details>
+  <summary>jira\_new\_issue</summary>
+
+  Triggers when an issue is created in a matching project.
+
+  **Match clause fields:**
+
+  | Field         | Description                                                        |
+  | ------------- | ------------------------------------------------------------------ |
+  | `project_key` | Required. Non-empty list of Jira project keys (for example `DOCS`) |
+
+  The optional `instructions` field, a sibling of `match`, gives Promptless standing instructions on each run. A blank value fails validation. Promptless comments on the issue when the run produces a suggestion or hits a blocker you can act on. It posts nothing when the run finds no documentation change. See [Reply on the issue](/docs/for-docs/connect/triggers/jira#reply-on-the-issue).
+</details>
+
+<details>
+  <summary>jira\_label\_added</summary>
+
+  Triggers when a label is added to an issue.
+
+  **Match clause fields:**
+
+  | Field         | Description                                                                                   |
+  | ------------- | --------------------------------------------------------------------------------------------- |
+  | `new_label`   | Required. Labels whose addition activates the trigger. Matches when any listed label is added |
+  | `project_key` | Optional. Restrict to these project keys                                                      |
+
+  A label whose first token is `promptless` is reserved for the built-in `jira_mention` trigger and never matches `new_label`. Name the label something else.
+
+  Takes the same optional `instructions` field and comments on the issue the same way as `jira_new_issue`.
+</details>
+
+<details>
+  <summary>jira\_status\_change</summary>
+
+  Triggers when an issue moves into a new status.
+
+  **Match clause fields:**
+
+  | Field         | Description                                                                                             |
+  | ------------- | ------------------------------------------------------------------------------------------------------- |
+  | `new_status`  | Status names the issue moved into                                                                       |
+  | `is_done`     | Only `true` is accepted. Matches any status in Jira's done category, across projects and status renames |
+  | `project_key` | Optional. Restrict to these project keys                                                                |
+
+  At least one of `new_status`, `is_done`, or `project_key` must be set in each clause.
+
+  Takes the same optional `instructions` field and comments on the issue the same way as `jira_new_issue`.
+</details>
+
+A Jira trigger activates once per crossing. It doesn't activate again on later updates to an issue that still matches. Creating an issue crosses every edge at once, so a new issue that matches two Jira triggers dispatches once, tagged with both keys. An issue moving between two done statuses activates an `is_done: true` trigger again. See [How a configured trigger activates](/docs/for-docs/connect/triggers/jira#how-a-configured-trigger-activates) for the full explanation.
+
+<details>
+  <summary>schedule</summary>
+
+  Triggers when a scheduled time comes due and dispatches your standing instructions each time.
+
+  **Match clause fields:**
+
+  | Field      | Description                                                                                                       |
+  | ---------- | ----------------------------------------------------------------------------------------------------------------- |
+  | `cron`     | Required. Five-field cron expression (minute, hour, day of month, month, day of week). Runs at most once an hour. |
+  | `timezone` | Optional. IANA timezone name. Defaults to UTC. Keeps its wall-clock time across daylight-saving changes.          |
+
+  Unlike other trigger types, a schedule trigger also takes a top-level `instructions` field (required, non-empty) as a sibling of `match`. Because no inbound event describes the work, the instructions are the whole job. Each `match` clause is a `{cron, timezone}` pair, and multiple clauses run the same instructions on multiple cadences.
+</details>
+
+### Built-in triggers
+
+These triggers are always active when their integration is connected and don't appear in the YAML:
+
+| Key               | Activates on                                                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `slack_mention`   | @Promptless mentions in Slack channels                                                                                 |
+| `msteams_mention` | @Promptless mentions in Microsoft Teams                                                                                |
+| `github_mention`  | @Promptless mentions in GitHub issues and pull request comments                                                        |
+| `gitlab_mention`  | @Promptless or `/promptless` in GitLab merge request comments                                                          |
+| `jira_mention`    | Assigning a Jira issue to the Promptless account, @mentioning it in a comment, or adding a `promptless`-prefixed label |
+| `web`             | Requests submitted through the web dashboard                                                                           |
+| `api`             | Requests from the HTTP API                                                                                             |
+
+Built-in triggers can't be turned off. Their keys can't name a trigger under `triggers`, and you can use them in [policy rules](#rule-matching).
+
+## Policies
+
+Policies set where Promptless sends notifications and escalations, and how it publishes documentation updates. `policies.default` applies to every suggestion. Each entry in `policies.rules` applies only when its `if` block matches, and overrides the default field by field. See [Rule matching](#rule-matching).
+
+`policies.default` and each rule's `then` block accept these sections:
+
+| Section        | Controls                                                                                      | Fields                          |
+| -------------- | --------------------------------------------------------------------------------------------- | ------------------------------- |
+| `notification` | Slack and Teams channels that announce suggestions                                            | [`notification`](#notification) |
+| `escalation`   | Slack and Teams channels, and email addresses, that receive escalations                       | [`escalation`](#escalation)     |
+| `publishing`   | Whether Promptless opens and merges docs PRs and docs MRs, and what it posts on pull requests | [`publishing`](#publishing)     |
+
+```yaml
+policies:
+  default:
+    notification:
+      slack_channel: docs-notifications
+      msteams_channel: "19:0a1b2c3d@thread.tacv2"
+    escalation:
+      slack_channel: docs-escalations
+      msteams_channel: "19:4e5f6a7b@thread.tacv2"
+      email:
+        - docs-team@example.com
+    publishing:
+      auto_create_pr: true
+      auto_merge: false
+      suppress_source_pr_comments: false
+
+  rules:
+    - if:
+        trigger: github-commits
+      then:
+        publishing:
+          auto_merge: true
+
+    - if:
+        doc_collection: acme/internal-docs
+      then:
+        notification:
+          slack_channel: internal-docs-team
+```
+
+### Policy fields
+
+#### `notification`
+
+| Field             | Description                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| `slack_channel`   | Slack channel name for suggestion notifications, with no `#` prefix                               |
+| `msteams_channel` | Microsoft Teams channel conversation ID for suggestion notifications, such as `19:…@thread.tacv2` |
+
+Set either field or both. Copy the Teams conversation ID from Teams. It's the same value you paste into an `msteams_listen` trigger. Promptless can deliver to a Teams channel only after its bot has activity there.
+
+Each channel field resolves by whether and how you set it. Slack and Teams resolve separately.
+
+| Value                                  | Result                                                                                   |
+| -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Field omitted                          | Inherits the channel from `policies.default` or an earlier matching rule                 |
+| `null`                                 | Turns off notifications on that platform for the scope, overriding any inherited channel |
+| Channel name, or Teams conversation ID | Sends notifications to that channel                                                      |
+
+```yaml
+policies:
+  default:
+    notification:
+      slack_channel: docs-notifications
+
+  rules:
+    - if:
+        doc_collection: acme/internal-docs
+      then:
+        notification:
+          slack_channel: internal-docs-team
+```
+
+#### `escalation`
+
+The escalation channel receives problem reports: configuration and operational problems that need a person. Announcements about created and updated suggestions go to the `notification` channels. Promptless sends these kinds of problem reports:
+
+- A trigger problem is one Promptless hits while working on a trigger. For example, a test account is missing the feature flags Promptless needs to take a screenshot. Or a pull request references a Jira issue that Promptless can't read, because Jira isn't connected or the project isn't accessible.
+- A connection alert comes from the daily [connection check](/docs/for-docs/connect/connection-health#proactive-notifications), such as an integration that needs reconnecting.
+
+See [Route escalations to their own channel](/docs/for-docs/review/notifications#route-escalations-to-their-own-channel) for the full behavior.
+
+`escalation` accepts the same channel fields as `notification`, plus `email`:
+
+| Field             | Description                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `slack_channel`   | Slack channel name for escalations, with no `#` prefix                               |
+| `msteams_channel` | Microsoft Teams channel conversation ID for escalations, such as `19:…@thread.tacv2` |
+| `email`           | List of email addresses that receive escalations                                     |
+
+```yaml
+policies:
+  default:
+    escalation:
+      slack_channel: ops-alerts
+      msteams_channel: "19:4e5f6a7b@thread.tacv2"
+      email:
+        - oncall@acme.com
+```
+
+Set any combination of these fields. They resolve the same way as `notification`: omit a field to inherit it, and set `slack_channel` or `msteams_channel` to `null`, or `email` to `[]`, to turn it off. `msteams_channel` needs the same prior bot activity as in `notification`.
+
+Escalations reach the escalation channels even when no notification channel is set. When the resolved `escalation` section leaves out a platform's channel field, escalations go to that platform's `notification` channel. That applies to trigger problems and connection alerts alike. A `null` field sends them nowhere on that platform. `email` has no fallback. Connection alerts resolve from `policies.default` only, so rules don't change where they go. See [When problem reports go to the notification channel](/docs/for-docs/review/notifications#when-problem-reports-go-to-the-notification-channel) for an example.
+
+<Aside type="caution">
+  If `policies.default` sets no notification channel, no escalation channel, and no escalation email, connection alerts reach no one.
+</Aside>
+
+Email is for escalations only, and suggestion notifications never arrive by email. `notification` has no email setting, so Promptless emails escalations only when you set `escalation.email`. Promptless emails only the addresses you list. Set `escalation.email` in the **YAML** editor, because the **Form** editor has no email field. Email escalation needs email delivery configured for your deployment.
+
+#### `publishing`
+
+| Field                            | Default | Description                                                                         |
+| -------------------------------- | ------- | ----------------------------------------------------------------------------------- |
+| `auto_create_pr`                 | `false` | Open a docs PR on GitHub, or a docs MR on GitLab, for each suggestion automatically |
+| `auto_merge`                     | `false` | Merge the docs PRs and docs MRs that Promptless opens automatically                 |
+| `suppress_source_pr_comments`    | `false` | Skip posting comments on source pull requests                                       |
+| `suppress_pr_description_extras` | `false` | Leave the generated extras out of docs PR and docs MR descriptions                  |
+
+Even with `auto_merge` on, Promptless leaves a docs PR or docs MR open for a person to merge in some cases. One is a change that needs a reviewer's decision first, such as a choice between options or a fact to confirm. Promptless states the decision in the description. Others are an open-source repository, a protected base branch, and a merge the platform refuses. See [Control when a suggestion publishes](/docs/for-docs/review/release-timing#control-when-a-suggestion-publishes) for the full list.
+
+On GitLab, `auto_merge` merges immediately and squashes. A docs MR that can't merge right away stays open for you to merge manually. See [Automatic merge request creation](/docs/for-docs/connect/gitlab-projects#automatic-merge-request-creation).
+
+The extras that `suppress_pr_description_extras` removes are the "Open in Promptless" link, the trigger events section, and the tip. With the setting on, the body contains only the suggestion's own description, whether the dashboard default or the agent wrote it.
+
+<Aside type="note">
+  `auto_create_pr` controls only automatic docs PR creation. When it's off, Promptless leaves suggestions as drafts and doesn't open a docs PR on its own. You can still open one on demand. Ask Promptless, select **Create PR** in Slack, or create it from the dashboard. `auto_merge` applies only to docs PRs that Promptless creates automatically.
+</Aside>
+
+### Rule matching
+
+Promptless starts from `policies.default`, then applies each matching rule in order. A later rule overrides the fields an earlier one set. Each rule's `if` block takes one or both of these keys:
+
+| Key              | Matches when                                                                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `trigger`        | The event matched this trigger. Use a key from `triggers` or a [built-in trigger](#built-in-triggers) key, such as `slack_mention`. |
+| `doc_collection` | The suggestion targets this doc collection. Use the collection's key from `doc_collections`.                                        |
+
+When a rule sets both keys, both must match.
+
+<Aside type="caution">
+  Promptless resolves policies when it publishes a suggestion. If you change the configuration while Promptless is creating a suggestion, the new policy values apply when that suggestion publishes.
+</Aside>
+
+## Style
+
+The `style` section sets where your organization's style rules live. Promptless keeps one set of style rules for every connected doc collection. See [How Promptless builds your Vale rules](/docs/for-docs/teach/vale-rules).
+
+```yaml
+style:
+  rules_collection: acme/style-guide
+```
+
+| Field              | Description                                                                                                                                                                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rules_collection` | Optional. The `doc_collections` key of the GitHub or GitLab repository that owns your style rules. Promptless syncs its rules from this repository and proposes rule changes to it as suggestions. Omit it to keep the rules in your Agent Knowledge Base. |
+
+## Validation and errors
+
+The configuration editor validates your YAML before it saves. Each validation error appears as an inline marker with these details:
+
+| Detail  | Description                                                     |
+| ------- | --------------------------------------------------------------- |
+| Path    | The field that has the error                                    |
+| Line    | The line number in the YAML, when the error belongs to one line |
+| Message | What's wrong                                                    |
+
+These are the most common validation errors:
+
+| Error                                                                                                                       | Fix                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unknown key, such as a typo, an unsupported field, or a removed key such as `archiving`                                     | Correct the spelling, or remove the key.                                                                                                                                         |
+| Invalid value, such as an unknown `trigger_type`                                                                            | Use one of the values listed for the field.                                                                                                                                      |
+| Missing required field, such as `host` when `platform` is `github_enterprise`                                               | Add the field.                                                                                                                                                                   |
+| Duplicate repository key in `doc_collections`                                                                               | Keep one entry per repository.                                                                                                                                                   |
+| Malformed `doc_collections` key                                                                                             | Use exactly `owner/repo` for GitHub, GitHub OSS, and GitHub Enterprise. Use the project's full path, including nested namespaces, for GitLab. Remove any surrounding whitespace. |
+| Trigger or context source key that isn't a lowercase slug                                                                   | Rename the key using lowercase letters, numbers, and hyphens, such as `google-drive`.                                                                                            |
+| Trigger key that's reserved for a built-in trigger, such as `slack_mention`                                                 | Remove the trigger. Built-in triggers are always on. Use the key in a policy rule instead.                                                                                       |
+| Policy rule that references an undefined trigger or doc collection                                                          | Correct the key, or define the trigger or doc collection it names. Built-in trigger keys are always defined.                                                                     |
+| A `style.rules_collection` value that isn't a `doc_collections` key, or that names a collection that isn't a Git repository | Choose a GitHub or GitLab collection, or remove the setting.                                                                                                                     |
+| Provider-backed trigger added, renamed, or modified while its provider is disconnected                                      | Reconnect the provider, then save again. See [Connect a provider before you add its triggers](/docs/for-docs/connect/triggers#triggers-that-need-a-connected-provider).          |
+
+<Aside type="tip">
+  You can [push](/docs/for-docs/teach/agent-knowledge-base#clone-the-knowledge-base-with-git) an invalid `promptless.yaml` with Git. The last valid configuration then stays active. The Configuration page editor shows the error.
+</Aside>
+
+## Repository and channel renames
+
+When you rename a GitHub repository or a Slack channel, Promptless updates your configuration to match. It commits the change to your Agent Knowledge Base:
+
+| Renamed           | What Promptless updates                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub repository | The `doc_collections` key, the repository in trigger `repos` and `excluded_repos` lists, `doc_collection` in policy rules, and `style.rules_collection` |
+| Slack channel     | The channel in `slack_listen` triggers, and `slack_channel` in `notification` and `escalation` policies                                                 |
+
+A Slack channel rename leaves `msteams_channel` values unchanged.

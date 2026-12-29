@@ -1,0 +1,41 @@
+{
+  "specId": "deploy-workers-settings-analyzer-registration",
+  "description": "Guards the Workers settings labels that '## Register an analyzer' in governance/deploy/install-with-helm.mdx (Install the analyzer with Helm) and '## Rotate the analyzer credential' in governance/deploy/updates-and-recovery.mdx (Manage analyzer updates and recovery) tell an operator to use, against UI drift. Non-destructive: it reads labels and never selects Add analyzer, Refresh analyzers, Rotate credential or Revoke credential. The credential dialog's labels (Save analyzer credential, Copy credential, Done) appear only after Add analyzer or Rotate credential, so they aren't asserted. Validate only until the test-login question is settled. The Add analyzer card renders only for an organization admin, so the test account must be one.",
+  "tests": [
+    {
+      "testId": "deploy-workers-settings-analyzer-registration-labels",
+      "description": "Register an analyzer step 1 opens the Workers settings page. Step 2 uses the Add analyzer card, its Analyzer name field and its Add analyzer button. The analyzer then appears on the Analyzers card. Rotate the analyzer credential step 1 selects Rotate credential on the analyzer. The probe accepts an organization with no analyzers (the card says 'Add an analyzer to connect your cluster.') or with analyzers, where each entry shows Trace analyzer and Rotate credential. Revoke credential shows only for an active credential, so it isn't required.",
+      "before": "login.spec.json",
+      "steps": [
+        {
+          "description": "Step 1: open the Workers settings page that the page links. Opening it changes nothing.",
+          "goTo": "https://app.gopromptless.ai/pig/settings/workers"
+        },
+        {
+          "description": "The page's title is Workers",
+          "find": {
+            "selector": "h2",
+            "elementText": "Workers",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Let the analyzer list load",
+          "find": {
+            "selector": "h2",
+            "elementText": "Analyzers",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "The Add analyzer card (heading, Analyzer name field, Add analyzer and Refresh analyzers buttons) and the Analyzers card are there. Either state of the analyzer list passes, and its labels are checked when it has entries. Nothing is pressed.",
+          "runBrowserScript": {
+            "script": "const norm = (t) => (t || '').replace(/\\s+/g, ' ').trim(); const visible = (el) => !!(el.offsetParent || el.getClientRects().length); const heading = (t) => Array.from(document.querySelectorAll('h1, h2, h3')).some((h) => visible(h) && norm(h.textContent) === t); const button = (t) => Array.from(document.querySelectorAll('button')).find((b) => visible(b) && norm(b.textContent) === t); const field = (t) => Array.from(document.querySelectorAll('label')).some((l) => visible(l) && norm(l.textContent).replace(/\\s*\\*$/, '') === t); const list = document.querySelector('[aria-label=\"Worker installations\"]'); const state = list ? 'analyzers' : (norm(document.body.innerText).includes('Add an analyzer to connect your cluster.') ? 'empty' : 'unknown'); const listLabels = list ? ['Trace analyzer', 'Rotate credential'].filter((t) => !norm(list.innerText).includes(t)) : []; return ['workers=' + (heading('Workers') ? 'ok' : 'missing'), 'analyzers=' + (heading('Analyzers') ? 'ok' : 'missing'), 'addCard=' + (heading('Add analyzer') && field('Analyzer name') && button('Add analyzer') && button('Refresh analyzers') ? 'ok' : 'missing'), 'state=' + state, 'list=' + (listLabels.length ? 'missing:' + listLabels.join('|') : 'ok')].join(' ');",
+            "output": "/^workers=ok analyzers=ok addCard=ok state=(empty|analyzers) list=ok$/",
+            "timeout": 15000
+          }
+        }
+      ]
+    }
+  ]
+}
