@@ -174,8 +174,6 @@ const forDocsTeach = group('Teach Promptless your docs', [
     { slug: 'docs/for-docs/teach/custom-tasks/review-inbound-doc-prs' },
     { slug: 'docs/for-docs/teach/custom-tasks/request-source-author-review' },
     { slug: 'docs/for-docs/teach/custom-tasks/assistant-conversation-analysis' },
-    { slug: 'docs/for-docs/teach/custom-tasks/search-terms-review' },
-    { slug: 'docs/for-docs/teach/custom-tasks/analytics-report' },
   ]),
 ]);
 
