@@ -15,6 +15,7 @@ narrower:
 - '@Promptless mention'
 related-terms:
 - Promptless MCP server
+- Review Item
 scope-note: >-
   A task is a trigger event someone asked for. An event that a watched pull request or a passively listened
   channel starts is not a task. The MCP tools use task for every trigger event. Custom task names a different
