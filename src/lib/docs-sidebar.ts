@@ -218,6 +218,7 @@ const forDocsImprove = group('Improve your docs set', [
     { slug: 'docs/for-docs/improve/docs-platform-analytics' },
     { slug: 'docs/for-docs/improve/pylon' },
     { slug: 'docs/for-docs/improve/doc-detective' },
+    { slug: 'docs/for-docs/improve/broken-links' },
     { slug: 'docs/for-docs/improve/restructure-or-merge-sites' },
   ]),
   group('Move to a new docs platform', [
