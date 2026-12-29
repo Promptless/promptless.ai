@@ -84,7 +84,7 @@ The page links to Claude, ChatGPT, Gemini, and Perplexity with this prompt: "Wha
 
 ### Find agent failures. Fix the instructions behind them.
 
-Find silent failures in agent sessions and the instructions behind them. PIG proposes a fix your team can review and share.
+Find silent failures in agent sessions and the instructions behind them. Promptless Instruction Governance (PIG) proposes a fix your team can review and share.
 
 - **Real session evidence:** See where agents get stuck.
 - **Focused fixes:** Review changes to the instructions behind each failure.
@@ -149,7 +149,7 @@ Your team reviews each proposed edit, publishes the update, and checks behavior 
 
 ### Every session can improve the next.
 
-Promptless Instruction Governance (PIG) connects what agents do with the instructions they follow.
+PIG connects what agents do with the instructions they follow.
 
 - **Detect instruction failures.** Find missing steps, stale advice, and conflicting rules in real agent sessions.
 - **See what went wrong.** Open the finding and follow its cited sessions. Check the evidence before changing an instruction.
@@ -169,20 +169,20 @@ We ran PIG on Promptless's own engineering, GTM, and ops agent sessions and comp
 
 - **Raw traces (your infrastructure).** Your analyzer writes native transcripts and canonical trace objects to customer-owned storage.
 - **Analysis input (your model provider).** The analyzer sends session-derived input to the provider you configure: OpenAI, Azure OpenAI, or AWS Bedrock.
-- **Status and findings (Promptless).** Promptless receives trace status and counts, plus findings. Finding text is model-written and can describe session details.
+- **Status and findings (Promptless).** Promptless receives host enrollment details, trace status and counts, usage measurements, analyzer health, and findings. Finding text is model-written and can describe session details.
 - **Review rules (your repository).** Fixes arrive as pull requests. CODEOWNERS, required reviews, and branch protection stay yours. Your team approves and merges each fix.
 
 See the [trust and data model](https://promptless.ai/docs/governance/start-here/trust-and-data-model.md).
 
 ### Frequently asked questions
 
-**What counts as an agent instruction?** Anything your Instruction Hub stores: skills, MCP configurations, rules, agent definitions, commands, and hooks. Skills and MCP configurations reach all four targets by default; the others reach a target once you declare support for it.
+**What counts as an agent instruction?** Anything your Instruction Hub stores: skills, MCP configurations, rules, agent definitions, commands, and hooks. Skills, MCP configurations, and commands reach all four targets by default. Rules, agent definitions, and hooks reach a target once you declare support for it.
 
 **Which agents does PIG support?** PIG distributes instructions to Claude Code, Codex, Cursor, and Gemini CLI. Native trace collection is opt-in and covers Claude Code, Codex, and Cursor desktop Agent sessions, so an agent can use your hub without sending traces.
 
 **Does PIG change our instructions automatically?** No. A proposed fix is a pull request. Your team reviews and merges it under your repository rules, then publishes a new release through the hub's workflow.
 
-**Where are session traces stored and analyzed?** You deploy the analyzer in your cloud. Raw traces stay in your storage. The analyzer sends analysis input to your configured model provider, and Promptless receives trace status and findings.
+**Where are session traces stored and analyzed?** You deploy the analyzer in your cloud. Raw traces stay in your storage. The analyzer sends analysis input to your configured model provider, and Promptless receives host enrollment details, trace status, usage measurements, analyzer health, and findings.
 
 **How do we get started?** Book a demo. Then set up an Instruction Hub, deploy the analyzer, and enroll a pilot host before rolling out to more of your team.
 
