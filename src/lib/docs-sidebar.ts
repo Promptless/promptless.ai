@@ -77,6 +77,7 @@ const forDocsConnect = group('Connect your docs and tools', [
     { slug: 'docs/for-docs/connect/github-repositories' },
     { slug: 'docs/for-docs/connect/gitlab-projects' },
     { slug: 'docs/for-docs/connect/heretto' },
+    { slug: 'docs/for-docs/connect/contentful' },
   ]),
   // Nav labels name what starts the work, without repeating "trigger"; the
   // page titles keep it.
