@@ -1,3 +1,5 @@
+const DISCOVERY_URL = 'https://promptless.ai/meet';
+
 export type PricingPlanId = 'startup' | 'growth' | 'enterprise';
 
 export interface GrowthBundleOption {
@@ -39,7 +41,7 @@ export const GROWTH_PLAN: PricingPlanConfig = {
   title: 'Growth',
   summary: 'For teams with larger docs sites and broader integrations.',
   ctaLabel: 'Book demo',
-  ctaHref: 'https://cal.com/team/promptless/15m-discovery-call',
+  ctaHref: DISCOVERY_URL,
   ctaAction: 'book_demo',
 };
 
@@ -48,7 +50,7 @@ export const ENTERPRISE_PLAN: PricingPlanConfig = {
   title: 'Enterprise',
   summary: 'For teams with massive docs sites or advanced governance needs.',
   ctaLabel: 'Book demo',
-  ctaHref: 'https://cal.com/team/promptless/15m-discovery-call',
+  ctaHref: DISCOVERY_URL,
   ctaAction: 'book_demo',
 };
 
@@ -159,7 +161,7 @@ export const AGENT_STARTUP_PLAN: PricingPlanConfig = {
   title: 'Startup',
   summary: 'For teams with a small set of agent instructions to govern.',
   ctaLabel: 'Book demo',
-  ctaHref: 'https://cal.com/team/promptless/15m-discovery-call',
+  ctaHref: DISCOVERY_URL,
   ctaAction: 'book_demo',
 };
 
@@ -168,7 +170,7 @@ export const AGENT_GROWTH_PLAN: PricingPlanConfig = {
   title: 'Growth',
   summary: 'For teams with a growing set of agent instructions to govern.',
   ctaLabel: 'Book demo',
-  ctaHref: 'https://cal.com/team/promptless/15m-discovery-call',
+  ctaHref: DISCOVERY_URL,
   ctaAction: 'book_demo',
 };
 
@@ -177,7 +179,7 @@ export const AGENT_ENTERPRISE_PLAN: PricingPlanConfig = {
   title: 'Enterprise',
   summary: 'For teams governing a large set of agent instructions at scale.',
   ctaLabel: 'Book demo',
-  ctaHref: 'https://cal.com/team/promptless/15m-discovery-call',
+  ctaHref: DISCOVERY_URL,
   ctaAction: 'book_demo',
 };
 
