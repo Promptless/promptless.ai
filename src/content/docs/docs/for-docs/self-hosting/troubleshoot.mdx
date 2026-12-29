@@ -59,7 +59,7 @@ import { Steps } from '@astrojs/starlight/components';
 
 A source change passes through several stages before it becomes a docs pull request (PR). The chart renders and the migration Job prepares the database. Then the load balancer routes signed webhooks to the runtime, the runtime matches triggers, and agent Jobs call Amazon Bedrock. A healthy pod or an accepted webhook covers only part of that path. When you see a symptom, also check the stages before it.
 
-The installation sends no telemetry to Promptless, so you diagnose it from Kubernetes, the GitHub App's delivery history, and the database. To trace one request to its agent Jobs, or to export telemetry to your own collector, see [Monitor self-hosted Promptless for Docs](/docs/for-docs/self-hosting/monitor). Use the release name `docs`, and set these shell variables:
+The installation sends no logs or telemetry to Promptless, so you diagnose it from Kubernetes, the GitHub App's delivery history, and the database. Installation reports, when you share them, carry only health states and activity counts. To trace one request to its agent Jobs, or to export telemetry to your own collector, see [Monitor self-hosted Promptless for Docs](/docs/for-docs/self-hosting/monitor). Use the release name `docs`, and set these shell variables:
 
 ```bash
 export NAMESPACE='<namespace>'
@@ -165,6 +165,18 @@ The log shows `DOCS_APPLICATION_ROLE: set the application database role in the m
 
 <Steps>
   1. In your secret management system, set `DOCS_APPLICATION_ROLE` in `migration` to the PostgreSQL login name in the `runtime` connection string.
+
+  2. Run the Helm upgrade again.
+</Steps>
+
+### Cause: The migration Secret doesn't name a reporting login
+
+The log shows `DOCS_REPORT_HEALTH_ROLE: set the health login in the migration Secret`, or the same message for `DOCS_REPORT_DIAGNOSTICS_ROLE` and the diagnostics login. With `reporting.health` or `reporting.diagnostics` set to `true`, the Job reads that channel's login name from the `migration` Secret before it migrates anything.
+
+### Solution: Set the reporting login
+
+<Steps>
+  1. In your secret management system, set the key that the log names in `migration`. Its value is the channel's PostgreSQL login name, as in [Enroll a channel](/docs/for-docs/self-hosting/monitor#enroll-a-channel). To leave reporting off instead, set the channel to `false` in `customer-values.yaml`.
 
   2. Run the Helm upgrade again.
 </Steps>
@@ -591,6 +603,51 @@ The role allows the cross-Region inference profiles you listed and their foundat
   5. Confirm that `RUNTIME_BEDROCK_REGION` in `runtime` is the Region of those profiles.
 
   6. Deploy the role stack again with the corrected parameters, and send a new source event.
+</Steps>
+
+## Symptom: A reporter Job fails, or support sees no reports
+
+A reporter CronJob uploads an installation report four times an hour, as in [Share installation reports with Promptless support](/docs/for-docs/self-hosting/monitor#share-installation-reports-with-promptless-support). A failed upload affects only that Job, and the next run tries the next window. List the channel's Jobs and read the log of the failed one:
+
+```bash
+name="$RELEASE-report-$channel"
+kubectl -n "$NAMESPACE" get jobs,pods -l "promptless.ai/reporter=$name"
+kubectl -n "$NAMESPACE" logs job/<job-name>
+```
+
+### Cause: The reporter pod can't mount the channel's Secret
+
+The pod stays in `ContainerCreating`, and `kubectl describe pod` reports a missing Secret or key. The pod mounts the `RUNTIME_POSTGRES_CONN_PSYCOPG` and `<channel>-token` keys of the `docs-report-<channel>` Secret.
+
+### Solution: Create the Secret with the expected name and keys
+
+- Create the Secret as in [Enroll a channel](/docs/for-docs/self-hosting/monitor#enroll-a-channel), with the release name and the channel in its name.
+
+### Cause: The receiver rejects the upload
+
+The log shows `Upload returned HTTP <status>.` The status names the condition:
+
+| Status | Condition                                                                              | Fix                                                                                                              |
+| ------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 400    | The observation time is outside the receiver's window, or the release isn't registered | Synchronize the cluster clock. Ask support to register your installed chart version.                             |
+| 401    | The receiver doesn't recognize the token for this channel                              | Check that the Secret holds the token whose digest you sent support. If you rotated it, register the new digest. |
+| 409    | The receiver already accepted a report for this channel and quarter-hour               | No action is needed. The next run reports the next window.                                                       |
+| 503    | The receiver is unavailable                                                            | No action is needed. If later runs also fail, contact support.                                                   |
+
+### Solution: Fix the condition and wait for the next run
+
+- After you fix the condition, check the next Job's receipt, as in [Turn on reporting and check the first receipt](/docs/for-docs/self-hosting/monitor#turn-on-reporting-and-check-the-first-receipt).
+
+### Cause: The reporter can't reach the receiver
+
+The log shows `Upload failed. Check TLS and network access.` The reporter connects directly to `diagnostics.promptless.ai` on port 443 and verifies its certificate. It doesn't use a proxy, so a proxy-only egress path or TLS inspection blocks it.
+
+### Solution: Allow direct HTTPS to the receiver
+
+<Steps>
+  1. Allow direct outbound HTTPS from the cluster to `diagnostics.promptless.ai` on port 443, without TLS inspection.
+
+  2. If a Job succeeds but support sees no report, ask support to check whether it accepted the report before you assume that data is lost.
 </Steps>
 
 ## Symptom: A Slack suggestion card doesn't show the published state

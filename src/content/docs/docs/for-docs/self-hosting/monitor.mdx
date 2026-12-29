@@ -1,6 +1,6 @@
 ---
 title: Monitor self-hosted Promptless for Docs
-description: Trace a request to the agent Jobs that handled it, and export logs, traces, and metrics from your installation to your own OpenTelemetry collector.
+description: Trace requests to their agent Jobs, export telemetry to your OpenTelemetry collector, and choose which health reports to share with Promptless support.
 id: for-docs-self-hosting-monitor
 slug: docs/for-docs/self-hosting/monitor
 type: how-to
@@ -17,10 +17,14 @@ keywords:
   - investigate.py
   - agent Job logs
   - monitoring.otlpEndpoint
+  - installation reports
+  - reporting.health
+  - reporting.diagnostics
+  - diagnostics.promptless.ai
 language: en
 audiences:
   - aud-enterprise-docs-team
-intent: trace a request through a self-hosted Promptless for Docs installation to its agent Jobs, and send the installation's logs, traces, and metrics to a customer-run OpenTelemetry collector
+intent: trace a request through a self-hosted Promptless for Docs installation to its agent Jobs, send the installation's logs, traces, and metrics to a customer-run OpenTelemetry collector, and choose whether to share health reports with Promptless support
 lifecycle: published
 applies-to:
   - promptless-for-docs
@@ -44,13 +48,15 @@ sample-questions:
   - How do I send self-hosted Promptless for Docs telemetry to my OpenTelemetry collector?
   - Does self-hosted Promptless for Docs export prompts or tool output to my collector?
   - How do I stop exporting telemetry from a self-hosted installation?
+  - What do installation reports send to Promptless support?
+  - How do I let Promptless support see when my self-hosted installation is unhealthy?
 sidebar:
   label: Monitor
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Self-hosted Promptless for Docs keeps its logs and telemetry in your environment. The runtime, the maintenance CronJobs, and the agent Jobs write JSON application logs. When a request doesn't produce the result you expect, the kit's investigation command traces it through the installation database. It finds the agent sessions and Kubernetes Jobs that handled a request, such as a Slack message. For dashboards and alerts, the chart can also export logs, traces, and metrics to an OpenTelemetry (OTLP) collector that you run. Both are in release 0.9.0 and later.
+Self-hosted Promptless for Docs keeps its logs and telemetry in your environment. The runtime, the maintenance CronJobs, and the agent Jobs write JSON application logs. When a request doesn't produce the result you expect, the kit's investigation command traces it through the installation database. It finds the agent sessions and Kubernetes Jobs that handled a request, such as a Slack message. For dashboards and alerts, the chart can also export logs, traces, and metrics to an OpenTelemetry (OTLP) collector that you run. Both are in release 0.9.0 and later. To let Promptless support notice failures, you can also choose to share installation reports, which carry health states and activity counts, not logs or content.
 
 ## Before you begin
 
@@ -190,8 +196,142 @@ In both settings, the runtime's own export leaves out request payloads, query st
 
 Turning off export leaves the data that your log store, collector backends, and backups already hold. Set retention in each of them. The application records in PostgreSQL and the transcripts in your logs bucket follow their own lifecycles. Treat them as customer content, and review them before you attach them to a support request.
 
+## Share installation reports with Promptless support
+
+Logs and telemetry stay in your environment, so Promptless support learns about a failure only when someone reports it. Installation reports let support notice an unhealthy installation sooner. In release 0.10.0 and later, the chart can send these reports on two channels. The health channel reports the current state, and the diagnostics channel reports activity counts for each 15 minutes. Both channels are off by default. You can turn on either, both, or neither, and they don't affect the `monitoring` settings. Leave them off until Promptless support confirms that it can receive reports from your installation.
+
+Support keeps accepted reports for up to seven days. It gets alerts when a channel stops reporting, when a component is unavailable or work is stuck, and when failures repeat. A channel counts as stale after 45 minutes without an accepted report.
+
+### Choose what to share
+
+Each report carries the fields of its channel, plus the chart version, a schema version, and the observation time in Unix seconds:
+
+| Channel     | Helm value              | What support receives                                                                                                                                                                                                                                                                               |
+| ----------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Health      | `reporting.health`      | Whether the API and the database respond. The state of Dispatch sessions, which receive requests, and of Worker sessions, which do the work. Whether the maintenance CronJobs ran recently, and how long the oldest pending work has waited, as a range. Cache and object storage report `unknown`. |
+| Diagnostics | `reporting.diagnostics` | Counts of sessions that completed, failed to launch, failed while running, hit the agent Job deadline, or ran 30 minutes or more. It counts Dispatch and Worker sessions separately, for the last complete UTC quarter-hour. Each count is a range: none, 1–4, 5–19, 20 or more, or unknown.        |
+
+Reports leave out organization and user IDs, prompts, repository details, transcripts, provider messages, logs, and traces. Even aggregate counts show your activity patterns and outages, and the receiving service sees the source IP address and timing of each upload. Each enabled channel uploads up to 96 reports a day, each at most 32 KiB.
+
+### Preview a report
+
+Before you enroll a channel, see exactly what it would send. The preview runs the same checks inside the runtime container and prints the JSON report. It doesn't read an upload token or contact Promptless. Set `channel` to `health` or `diagnostics`:
+
+```bash
+channel=health
+version=$(helm get metadata "$RELEASE" -n "$NAMESPACE" -o json | jq -er .version)
+kubectl -n "$NAMESPACE" exec "deployment/$RELEASE" -c runtime -- \
+  python -m runtime.installation_reports.reporter "$channel" --release "$version"
+```
+
+Each run takes a fresh observation. In the runtime container, the health report checks the API on the pod's own address and reports the maintenance CronJobs as `unknown`. To share a single report without enrolling, save the output to a private file and review it. Then send it to support through your usual support channel.
+
+### Enroll a channel
+
+Enroll each channel that your security team approves. Each channel uses its own database login, Kubernetes Secret, and upload token. Before you start, allow direct outbound HTTPS on port 443 to `diagnostics.promptless.ai`, and keep the cluster clock synchronized. The reporter posts only to `/v1/health` or `/v1/diagnostics`. It verifies the certificate, and it doesn't follow redirects or use a proxy.
+
+<Steps>
+  1. Create a PostgreSQL login for the channel, such as `docs_health` or `docs_diagnostics`. Give it permission to connect to the Docs database and nothing else. It needs no role memberships, administrative privileges, owned objects, table grants, or permission to create objects. Keep it separate from the migration and application logins. The migration Job reserves the `installation_reports` schema, so don't create objects or grants there.
+
+  2. Add the login name to the `migration` Secret, under `DOCS_REPORT_HEALTH_ROLE` for health or `DOCS_REPORT_DIAGNOSTICS_ROLE` for diagnostics. On each install and upgrade, the migration Job grants that login read-only access to views of session, run, organization, and teammate metadata. Only the report fields leave the installation.
+
+  3. Save the login's connection string in a private file, and set `REPORT_DSN_FILE` to its path. Use `sslmode=verify-full` and `sslrootcert=/etc/pilot/db/ca.pem`.
+
+  4. Create the channel's Secret with a new random upload token, and print the token's SHA-256 digest:
+
+     ```bash
+     channel=health  # Or diagnostics.
+     (
+       set -eu
+       umask 077
+       token_file=$(mktemp)
+       trap 'rm -f "$token_file"' EXIT
+       python3 -c 'import secrets, sys; sys.stdout.write(secrets.token_urlsafe(32))' > "$token_file"
+       kubectl -n "$NAMESPACE" create secret generic "$RELEASE-report-$channel" \
+         --from-file="RUNTIME_POSTGRES_CONN_PSYCOPG=$REPORT_DSN_FILE" \
+         --from-file="$channel-token=$token_file"
+       shasum -a 256 < "$token_file" | cut -d ' ' -f 1
+     )
+     ```
+
+     The token stays in the Secret. Keep it and the connection string out of Helm values and support messages.
+
+  5. Send Promptless support the digest, the channel, and your installed chart version over an authenticated channel. Wait until support confirms the registration.
+</Steps>
+
+Only the channel's reporter mounts its Secret. With agent Jobs on, the health reporter also gets a short-lived service account token that can only read the maintenance CronJobs. The diagnostics reporter has no Kubernetes API access.
+
+### Turn on reporting and check the first receipt
+
+<Steps>
+  1. With automatic updates on, [pause them](/docs/for-docs/self-hosting/upgrades#pause-automatic-updates).
+
+  2. With automatic updates on, build the supervisor image from this kit and pin its digest in `supervisor-values.yaml`, as in [Turn on automatic updates](/docs/for-docs/self-hosting/deploy#turn-on-automatic-updates). Apply `supervisor-values.yaml` with the supervisor still paused, as in [Pause automatic updates](/docs/for-docs/self-hosting/upgrades#pause-automatic-updates).
+
+  3. Turn on the channel in `customer-values.yaml`. This example turns on health only:
+
+     ```yaml title="customer-values.yaml"
+     reporting:
+       health: true
+       diagnostics: false
+     ```
+
+  4. Upgrade the release, as in [Choose an upgrade procedure](/docs/for-docs/self-hosting/upgrades#choose-an-upgrade-procedure).
+
+  5. After the next run, list the channel's Jobs and the time of their last success. Runs start at minutes 2, 17, 32, and 47 of each hour, UTC:
+
+     ```bash
+     name="$RELEASE-report-$channel"
+     kubectl -n "$NAMESPACE" get cronjob "$name" -o jsonpath='{.status.lastSuccessfulTime}{"\n"}'
+     kubectl -n "$NAMESPACE" get jobs -l "promptless.ai/reporter=$name"
+     ```
+
+  6. Read the log of the successful Job:
+
+     ```bash
+     kubectl -n "$NAMESPACE" logs job/<job-name>
+     ```
+
+     The log holds the receipt, with the channel, the report's `observedAt`, and the receiver's `receivedAt`. For diagnostics, `observedAt` is the end of the reported quarter-hour.
+
+  7. Confirm the first receipt with support. Then resume automatic updates if you paused them.
+</Steps>
+
+A failed upload affects only that Job. The reporter doesn't retry or replay a missed window. For the causes of a failed Job, see [Troubleshoot](/docs/for-docs/self-hosting/troubleshoot#symptom-a-reporter-job-fails-or-support-sees-no-reports).
+
+If the migration Job fails, reporting can stop until you [recover](/docs/for-docs/self-hosting/upgrades#recover-from-a-failed-upgrade) and run the upgrade again with the same `reporting` values. A Helm rollback alone doesn't restore the database grants.
+
+### Stop sharing a channel
+
+<Steps>
+  1. Suspend the channel's CronJob, delete its Secret, and check for a Job that's still running:
+
+     ```bash
+     name="$RELEASE-report-$channel"
+     kubectl -n "$NAMESPACE" patch cronjob "$name" --type merge -p '{"spec":{"suspend":true}}'
+     kubectl -n "$NAMESPACE" delete secret "$name"
+     kubectl -n "$NAMESPACE" get jobs -l "promptless.ai/reporter=$name"
+     ```
+
+     A suspended CronJob leaves running Jobs active. Delete a running Job with `kubectl -n "$NAMESPACE" delete job <job-name>`.
+
+  2. Set the channel to `false` in `customer-values.yaml`, and upgrade the release. The upgrade removes the login's grants. When both channels are off, it also drops the `installation_reports` schema.
+
+  3. Ask support to remove the enrollment and its alerts. Accepted reports expire within seven days.
+
+  4. Remove the login name from the `migration` Secret, and have your database administrator retire the login.
+</Steps>
+
+For an immediate cutoff, block egress to `diagnostics.promptless.ai` and ask support to revoke the token's digest. Blocking the destination stops both channels. To cut off database access during a failed upgrade, have your database administrator disable the login and end its open sessions.
+
+To rotate a channel's token, keep its CronJob suspended and recreate its Secret with the command in [Enroll a channel](#enroll-a-channel). Register the new digest with support. After support confirms that the old digest is revoked and the new one is active, resume the CronJob and check the next receipt:
+
+```bash
+kubectl -n "$NAMESPACE" patch cronjob "$name" --type merge -p '{"spec":{"suspend":false}}'
+```
+
 ## See also
 
 - [Troubleshoot self-hosted Promptless for Docs](/docs/for-docs/self-hosting/troubleshoot), for the cause of a failed stage
-- [Self-hosted Promptless for Docs configuration reference](/docs/for-docs/self-hosting/configuration-reference), for the `monitoring` values and the outbound destinations
+- [Self-hosted Promptless for Docs configuration reference](/docs/for-docs/self-hosting/configuration-reference), for the `monitoring` and `reporting` values and the outbound destinations
 - [Verify a self-hosted Promptless for Docs installation](/docs/for-docs/self-hosting/verify), for an end-to-end check that starts an agent run
