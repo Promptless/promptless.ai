@@ -1,0 +1,72 @@
+# Bare "This" or "That" after several sentences can point to more than
+# one idea. Look back across a blank line in raw Markdown. Require two
+# sentence endings in one prose paragraph and a likely verb after the break.
+# ThisIsDone reports "This can be done by ...".
+extends: existence
+message: "If '%s' could point to more than one thing, name the action or object you mean."
+level: suggestion
+scope: raw
+nonword: true
+tokens:
+  - >-
+    (?x)
+    (?<= (?:\A|\n[\t\x20]*\r?\n)
+    [A-Z`] (?:[^\n|]|\n(?=[A-Za-z`])){1,900}
+    (?<!\b\w) [.!?] (?:[\t\x20]+|\r?\n) [A-Z`]
+    (?:[^\n|]|\n(?=[A-Za-z`])){1,600}
+    [.!?][)"”]? [\t\x20]*\r?\n[\t\x20]*\r?\n )
+    (?:This|That)
+    (?!\s+(?:can|could|will|would|may|might|must|should)(?:\s+(?:also|easily|simply))?\s+be\s+
+        (?:done|achieved|accomplished|performed|carried\s+out)\s+(?:by|with|using|via|through)\b)
+    (?= (?:['’]ll|(?:[\t\x20]+|\r?\n)(?:also\s+)?(?:can|could|will|would|should|may|might|must|does|allows|causes|ensures|explains|gives|includes|makes|provides|removes|requires|affects))\b )
+tests:
+  - name: two possible causes
+    input: |
+      The cache drops each entry after an hour. A worker rebuilds it
+      in the background, so requests rarely wait for the database.
+
+      This explains the drop in latency.
+    want: |
+      4:1:ExperimentalInlinePizza.ParagraphOpensWithThis:If 'This' could point to more than one thing, name the action or object you mean.
+  - name: wrapped verb
+    input: |
+      One worker checks the queue. A second worker restarts failed jobs.
+
+      That
+      could cause delays.
+    want: |
+      3:1:ExperimentalInlinePizza.ParagraphOpensWithThis:If 'That' could point to more than one thing, name the action or object you mean.
+  - name: explicit noun, block, list or single sentence
+    input: |
+      The cache stores one entry for each user and drops it after an hour. A second worker rebuilds the entry in the background, so most requests never wait for the database at all.
+
+      This background rebuild explains the drop in latency.
+
+      Run the build:
+
+      ```bash
+      make
+      ```
+
+      This creates the binary.
+
+      A worker starts the server.
+
+      The worker checks whether each of the queued jobs has already been assigned to another worker before it takes any jobs from the shared queue.
+
+      This can cause delays.
+
+      - Choose a queue. Set the maximum number of workers on the queue before you enable the service and start processing new jobs.
+
+      This can prevent delays.
+
+      The server uses a cache. The worker restarts every hour.
+
+      This secrets engine supports two formats.
+    want: ""
+  - name: reported by ThisIsDone
+    input: |
+      One worker checks the queue. A second worker restarts failed jobs.
+
+      This can be done by adding a flag.
+    want: ""

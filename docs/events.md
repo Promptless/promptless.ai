@@ -12,6 +12,10 @@ Add new events here first, then implement.
 
 ---
 
+## `demo_booked`
+
+The Discovery embed records a confirmed scheduling event once per booking ID. It includes `booking_uid`, `provider`, `meeting_type`, `source` (the originating page) and `campaign` when present. Do not count a form submission as a booking. Reconcile by provider and booking ID before combining this signal with server-side reporting.
+
 ## `email_captured`
 
 Fires every time a visitor gives us their email, regardless of context.

@@ -1,6 +1,6 @@
 ---
 title: Deploy self-hosted Promptless for Docs
-description: Install the self-hosted Promptless for Docs chart in stages, connect your GitHub App and Knowledge Base repository, and turn on agent jobs.
+description: Install the self-hosted Promptless for Docs chart in stages, connect your GitHub App and Knowledge Base, and turn on agent jobs and automatic updates.
 id: for-docs-self-hosting-deploy
 slug: docs/for-docs/self-hosting/deploy
 type: how-to
@@ -23,10 +23,15 @@ keywords:
   - native sign-in
   - Connect GitLab
   - github.enabled
+  - apply-release
+  - automatic updates
+  - release supervisor
+  - MCP server
+  - mcp.enabled
 language: en
 audiences:
   - aud-enterprise-docs-team
-intent: install self-hosted Promptless for Docs with Helm in stages, connect GitHub and the Knowledge Base repository, and turn on agent jobs
+intent: install self-hosted Promptless for Docs with Helm in stages, connect GitHub and the Knowledge Base repository, turn on agent jobs, and turn on automatic updates
 lifecycle: published
 applies-to:
   - promptless-for-docs
@@ -65,30 +70,41 @@ sample-questions:
   - Can the Knowledge Base repository be on GitHub Enterprise Server?
   - How do I connect GitLab to a self-hosted installation?
   - Can I install self-hosted Promptless without the GitHub.com App?
+  - How do I turn on automatic updates for a self-hosted installation?
+  - How do I connect an MCP client, such as Claude Code, to a self-hosted installation?
 sidebar:
   label: Deploy
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-You install self-hosted Promptless for Docs from the Helm chart in your release kit. You turn on one part at a time, and check each part before the next. First the runtime receives only signed GitHub webhooks. Then the dashboard comes up, and you sign in, install your GitHub App on your repositories, and connect your Knowledge Base repository. Last, you turn on agent jobs. Each stage runs the same `helm upgrade --install` command with an updated values file. To follow one source change to a docs pull request (PR) after you install, see [Verify a self-hosted Promptless for Docs installation](/docs/for-docs/self-hosting/verify). For how the parts fit together, see [How self-hosted Promptless for Docs works](/docs/for-docs/self-hosting/overview).
+You install self-hosted Promptless for Docs from the Helm chart in your release kit. You turn on one part at a time, and check each part before the next. First the runtime receives only signed GitHub webhooks. Then the dashboard comes up, and you sign in, install your GitHub App on your repositories, and connect your Knowledge Base repository. Then you turn on agent jobs. The kit's `commands/apply-release` command installs the chart in the first stage. Each later stage runs the same command with an updated values file. Last, you can turn on automatic updates, so a supervisor in your cluster applies each release that Promptless signs. To follow one source change to a docs pull request (PR) after you install, see [Verify a self-hosted Promptless for Docs installation](/docs/for-docs/self-hosting/verify). For how the parts fit together, see [How self-hosted Promptless for Docs works](/docs/for-docs/self-hosting/overview).
 
 ## Before you begin
 
 Do these before you deploy:
 
 - Complete [Prepare AWS for self-hosted Promptless for Docs](/docs/for-docs/self-hosting/prepare-aws). You need the extracted kit with its `mirror-images.yaml`, the namespace objects, both certificate ARNs, and the Bedrock role ARN.
-- Run the commands from the extracted `promptless-docs-<version>` directory, with `KUBECONFIG` pointing at the cluster.
-- Set `NAMESPACE`, `DASHBOARD_ORIGIN`, `API_ORIGIN`, `WEBHOOK_ORIGIN`, `BUCKET_PREFIX`, and `STATE_DIR` as in [Choose names for the installation](/docs/for-docs/self-hosting/prepare-aws#choose-names-for-the-installation).
+- Run the commands in Bash from the extracted `promptless-docs-<version>` directory, on a machine with Helm 3 and `shasum`.
+- Set `DASHBOARD_ORIGIN`, `API_ORIGIN`, `WEBHOOK_ORIGIN`, `BUCKET_PREFIX`, and `STATE_DIR` as in [Choose names for the installation](/docs/for-docs/self-hosting/prepare-aws#choose-names-for-the-installation).
 - Have access to the DNS zone for the three hostnames.
 - Collect the public IPv4 address of each person who uses the dashboard.
 - Have a GitHub organization owner available to install the GitHub App. If none of your repositories are on GitHub.com, read [Install without GitHub.com](#install-without-githubcom) first.
+
+In the shell you deploy from, export the variables that `commands/apply-release` reads, with your namespace and the release name `docs`. `IMAGE_VALUES` makes every install and upgrade use the image pins in `mirror-images.yaml`, which point at your mirrors:
+
+```bash
+export KUBECONFIG="$STATE_DIR/kubeconfig"
+export NAMESPACE=promptless-docs
+export RELEASE=docs
+export IMAGE_VALUES=mirror-images.yaml
+```
 
 ## Install the webhook listener
 
 The first install creates the schema migration Job, the `docs` runtime Deployment, and the `docs-webhook` Ingress. The load balancer controller creates an internet-facing Application Load Balancer for the Ingress. At this stage, the proxy exposes only `POST /integrations/github/events` on it.
 
-The kit's `customer-values.example.yaml` shows the values for a complete installation. Install from your mirrors in stages instead. Pass `mirror-images.yaml` as the last values file in every Helm command. It pins the runtime and dashboard images to your mirrors by digest, and the chart rejects an image without a digest.
+The kit's `examples/customer-values.example.yaml` shows the values for a complete installation. Install from your mirrors in stages instead, with `commands/apply-release` for every stage. The command runs Helm with `customer-values.yaml` and then the file in `IMAGE_VALUES`, which pins the runtime and dashboard images to your mirrors by digest. The chart rejects an image without a digest. The command also records the packaged chart's SHA-256 digest in the release. Automatic updates compare that digest with the signed release, so use the command for every change to the Docs release.
 
 <Steps>
   1. Write a values file that turns on only the webhook listener:
@@ -110,12 +126,13 @@ The kit's `customer-values.example.yaml` shows the values for a complete install
 
      The chart stops every later upgrade unless `retainClassicIngress` is a boolean, so set it now. The runtime uses `dashboardUrl` for links before the dashboard runs, so the chart requires it from the start.
 
-  2. Install the chart with the release name `docs`:
+  2. Install the chart with the release name `docs`, without automatic updates for now:
 
      ```bash
-     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
-       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     commands/apply-release install "$RELEASE" --manual-updates
      ```
+
+     The command waits up to 20 minutes for the installation to be ready. With `--manual-updates`, it installs only the Docs release. You add the supervisor in [Turn on automatic updates](#turn-on-automatic-updates), after the other stages.
 
   3. Read the migration Job's log:
 
@@ -123,7 +140,7 @@ The kit's `customer-values.example.yaml` shows the values for a complete install
      kubectl logs job/docs-migrate --namespace "$NAMESPACE"
      ```
 
-     The Job applies every schema head and checks that the database is at those heads. It then grants the application role access to the `screenshots_service` schema when it exists. If the Job fails, Helm stops before it changes the runtime.
+     The Job applies every schema head and checks that the database is at those heads. It then grants the application role access to the `screenshots_service` and `people_service` schemas when they exist. If the Job fails, Helm stops before it changes the runtime.
 
   4. List the installed objects:
 
@@ -182,7 +199,7 @@ The load balancer controller adds readiness gates to a pod only when the pod's T
 
 ## Publish and test the webhook hostname
 
-Create the webhook DNS record only after the readiness gates pass. Then test the hostname from outside the cluster's network with the kit's `check_webhook.py` probe. The probe streams the App's webhook secret from the `docs-runtime` Secret, so the secret stays out of the command line. The runtime acknowledges its synthetic `check_suite` event without starting docs work.
+Create the webhook DNS record only after the readiness gates pass. Then test the hostname from outside the cluster's network with the kit's `check_webhook.py` probe. The probe streams the App's webhook secret from the `runtime` Secret, so the secret stays out of the command line. The runtime acknowledges its synthetic `check_suite` event without starting docs work.
 
 <Steps>
   1. Read the webhook load balancer's hostname:
@@ -197,9 +214,9 @@ Create the webhook DNS record only after the readiness gates pass. Then test the
   3. From the operator's machine, run the probe:
 
      ```bash
-     kubectl get secret docs-runtime --namespace "$NAMESPACE" \
+     kubectl get secret runtime --namespace "$NAMESPACE" \
        -o 'jsonpath={.data.RUNTIME_GITHUB_APP_WEBHOOK_SECRET}' | openssl base64 -d -A | \
-       python3 tools/self-hosted-docs/check_webhook.py "$WEBHOOK_ORIGIN"
+       python3 commands/check_webhook.py "$WEBHOOK_ORIGIN"
      ```
 </Steps>
 
@@ -216,26 +233,25 @@ These lines show that TLS works, the health path is closed, and the webhook rout
 
 ## Turn on the dashboard
 
-The dashboard values add the `docs-dashboard` Deployment and a second proxy listener, which serves the dashboard hostname and the API hostname. A separate `docs-browser` Ingress gets its own load balancer, which accepts HTTPS only from the addresses in `operatorCidrs`. The GitHub App's webhook keeps using the `docs-webhook` load balancer.
+The dashboard values add the `docs-dashboard` Deployment and a second proxy listener, which serves the dashboard hostname and the API hostname. A separate `docs-browser` Ingress gets its own load balancer, which accepts HTTPS from any network unless you restrict it to a list of addresses. The GitHub App's webhook keeps using the `docs-webhook` load balancer.
 
 <Steps>
-  1. Replace the `browser` block in `customer-values.yaml`. List each user's address as an individual IPv4 `/32`, which is the only form the chart accepts. For native sign-in, also set `federationSecret` to the name of your sign-in Secret, and check that `dashboardUrl` matches `dashboard_origin` in its `config.json`.
+  1. Replace the `browser` block in `customer-values.yaml`. For native sign-in, also add the `sso` block at the top level of the file. You wrote it in [Set up native sign-in](/docs/for-docs/self-hosting/prepare-aws#set-up-native-sign-in).
 
      ```yaml title="customer-values.yaml"
      browser:
        enabled: true
        apiHostname: api.docs.example.com
        certificateArn: <dashboard-and-api-certificate-arn>
-       operatorCidrs: ["203.0.113.10/32", "203.0.113.11/32"]
-       # Only for native sign-in
-       federationSecret: docs-federation
+
      ```
+
+     **Optional:** To accept connections only from specific addresses, add `operatorCidrs` to the block, such as `operatorCidrs: ["203.0.113.10/32"]`. List the public IPv4 address of each browser and API client as a `/32`, which is the only form the chart accepts. Without the list, your sign-in method alone decides who can use the dashboard and API.
 
   2. Upgrade the release:
 
      ```bash
-     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
-       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     commands/apply-release upgrade "$RELEASE"
      ```
 
   3. Repeat [the readiness gate check](#check-the-readiness-gates) for the new `docs-browser` binding.
@@ -249,7 +265,7 @@ The dashboard values add the `docs-dashboard` Deployment and a second proxy list
 
   5. In your DNS zone, point both the dashboard hostname and the API hostname at that load balancer hostname.
 
-  6. From an allowed address, request the GitHub callback without sign-in state:
+  6. Request the GitHub callback without sign-in state:
 
      ```bash
      curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "$API_ORIGIN/integrations/github/callback"
@@ -262,22 +278,24 @@ The dashboard values add the `docs-dashboard` Deployment and a second proxy list
 
 The first person to sign in sets up the organization that the installation serves. They then install the GitHub App on the repositories it works with.
 
-With Clerk, the first person creates or selects the Clerk organization. If your network applies its own Content Security Policy or filters browser traffic, allow the [ports and frames that Clerk documents](https://clerk.com/docs/guides/secure/best-practices/csp-headers) for sign-up checks. To sign in with Clerk:
+With Clerk, people register from the invitation that you sent when you [created the Clerk application](/docs/for-docs/self-hosting/prepare-aws#create-the-clerk-application). If your network applies its own Content Security Policy or filters browser traffic, allow the [ports and frames that Clerk documents](https://clerk.com/docs/guides/secure/best-practices/csp-headers) for sign-up checks. To sign in with Clerk:
 
 <Steps>
-  1. From an allowed address, open `/sign-up` on your dashboard hostname, such as `https://docs.example.com/sign-up`, and register. People who already have an account use `/sign-in`.
+  1. Accept the invitation from Clerk's email, and register. People who already have an account use `/sign-in` on your dashboard hostname, such as `https://docs.example.com/sign-in`.
 
   2. Complete Clerk's verification.
 
-  3. Select or create the organization for this installation.
+  3. Select the organization for this installation.
 
   4. Open `/onboarding` on your dashboard hostname.
+
+  5. In a private browser window, open `/sign-up` on your dashboard hostname, and check that you can't register without an invitation.
 </Steps>
 
-With native sign-in, the organization is the one in your sign-in configuration, and your identity provider's groups decide who can open it. To sign in with native sign-in:
+With native sign-in, the organization is the one in your `sso` values, and your identity provider's groups decide who can open it. To sign in with native sign-in:
 
 <Steps>
-  1. From an allowed address, open your dashboard hostname, such as `https://docs.example.com`.
+  1. Open your dashboard hostname, such as `https://docs.example.com`.
 
   2. Select **Sign in with your organization**. Sign in at your identity provider with an account in a group that you mapped to the Admin role.
 
@@ -303,7 +321,7 @@ export ORG_ID=<organization-id>
 export INSTALLATION_ID=<github-installation-id>
 ```
 
-- The organization ID starts with `org_`. With Clerk, copy it from the organization in the Clerk Dashboard. With native sign-in, it's the `organization_id` in your sign-in configuration.
+- The organization ID starts with `org_`. With Clerk, copy it from the organization in the Clerk Dashboard. With native sign-in, it's `sso.organizationId` in `customer-values.yaml`.
 - The installation ID is the number at the end of the App's installation settings URL in GitHub, `https://github.com/organizations/<github-organization>/settings/installations/<github-installation-id>`. Only the command-line steps for connecting the installation and binding the repository use it.
 
 ### Connect the installation
@@ -318,7 +336,7 @@ If the App is already installed on your GitHub organization, **Connect GitHub** 
      ```bash
      kubectl exec -i deploy/docs -c runtime --namespace "$NAMESPACE" -- \
        python - --org-id "$ORG_ID" --owner <github-organization> --installation-id "$INSTALLATION_ID" \
-       < tools/self-hosted-docs/connect_existing_github.py
+       < commands/connect_existing_github.py
      ```
 
      The helper prints `Connected <github-organization> installation <github-installation-id> to <organization-id>`.
@@ -380,7 +398,7 @@ kubectl exec deploy/docs -c runtime --namespace "$NAMESPACE" -- \
 
 ### Set this in YAML
 
-If you keep configuration as code, commit `promptless.yaml` to `main` in the Knowledge Base repository. You can commit it before you bind the repository, and binding loads it. The kit's `tools/self-hosted-docs/promptless.yaml` sets up the same first workflow. Adapt its repository names and docs directory before you commit it. For every field, see the [configuration file reference](/docs/for-docs/teach/configuration-reference).
+If you keep configuration as code, commit `promptless.yaml` to `main` in the Knowledge Base repository. You can commit it before you bind the repository, and binding loads it. The kit's `examples/promptless.yaml` sets up the same first workflow. Adapt its repository names and docs directory before you commit it. For every field, see the [configuration file reference](/docs/for-docs/teach/configuration-reference).
 
 ```yaml title="promptless.yaml"
 doc_collections:
@@ -411,13 +429,13 @@ Open the Configuration page, and check that it shows the doc collection and trig
 
 With agent jobs on, the runtime starts a Kubernetes Job for each agent run on the tainted runner nodes. The chart also adds the maintenance CronJobs. For the list of CronJobs, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference#maintenance-jobs).
 
-The runtime reads the bucket and Region keys in `docs-runtime` once jobs are on, and the pod doesn't start without them.
+The runtime reads the bucket and Region keys in `runtime` once jobs are on, and the pod doesn't start without them.
 
 <Steps>
-  1. Confirm that `docs-runtime` has the storage and Region keys:
+  1. Confirm that the `runtime` Secret has the storage and Region keys:
 
      ```bash
-     kubectl get secret docs-runtime --namespace "$NAMESPACE" -o json | \
+     kubectl get secret runtime --namespace "$NAMESPACE" -o json | \
        jq '.data | keys | map(select(test("BUCKET|REGION")))'
      ```
 
@@ -435,8 +453,7 @@ The runtime reads the bucket and Region keys in `docs-runtime` once jobs are on,
   3. Upgrade the release:
 
      ```bash
-     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
-       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     commands/apply-release upgrade "$RELEASE"
      ```
 
   4. List the service accounts and CronJobs:
@@ -448,7 +465,7 @@ The runtime reads the bucket and Region keys in `docs-runtime` once jobs are on,
 
 ## Turn on trigger backfill
 
-Optional. Git backfill runs a saved GitHub PR trigger over pull requests from a past window. For how it works, see [Catch up on changes that merged before you connected](/docs/for-docs/connect/triggers/backfill). Backfill needs an operator secret that you add to `docs-runtime`. If your cluster uses network policies, allow backfill Jobs to reach the `docs-backfill` Service on port 8082 in the namespace.
+Optional. Git backfill runs a saved GitHub PR trigger over pull requests from a past window. For how it works, see [Catch up on changes that merged before you connected](/docs/for-docs/connect/triggers/backfill). Backfill needs an operator secret that you add to the `runtime` Secret. If your cluster uses network policies, allow backfill Jobs to reach the `docs-backfill` Service on port 8082 in the namespace.
 
 <Steps>
   1. Generate a high-entropy secret for this installation:
@@ -457,17 +474,17 @@ Optional. Git backfill runs a saved GitHub PR trigger over pull requests from a 
      openssl rand -hex 32 | tr -d '\n' > "$STATE_DIR/operator-secret"
      ```
 
-  2. Add it to `docs-runtime` as `RUNTIME_INTERNAL_OPERATOR_SECRET`, through your secret manager or with this patch:
+  2. Add it to the `runtime` Secret as `RUNTIME_INTERNAL_OPERATOR_SECRET`, through your secret manager or with this patch:
 
      ```bash
      jq -n --rawfile value "$STATE_DIR/operator-secret" '{stringData: {RUNTIME_INTERNAL_OPERATOR_SECRET: $value}}' | \
-       kubectl patch secret docs-runtime --namespace "$NAMESPACE" --type merge --patch-file /dev/stdin
+       kubectl patch secret runtime --namespace "$NAMESPACE" --type merge --patch-file /dev/stdin
      rm "$STATE_DIR/operator-secret"
      ```
 
   3. In `customer-values.yaml`, set `jobs.backfillEnabled: true`.
 
-  4. Upgrade the release with the same `helm upgrade --install` command.
+  4. Upgrade the release with `commands/apply-release upgrade "$RELEASE"`.
 
   5. In the dashboard, select **Configure docs workflows**, and select **Backfill suggestions…** on the trigger.
 
@@ -477,6 +494,174 @@ Optional. Git backfill runs a saved GitHub PR trigger over pull requests from a 
 
   8. **Optional:** After the first run, preview the same window again, and check that **Skip previously submitted PRs** is selected. The preview then leaves out the pull requests that the first run submitted.
 </Steps>
+
+## Turn on the API
+
+Optional. Turn on the API when your own tools, such as a CI pipeline, need to submit tasks to the installation and read its results. The installation then serves the `/v1` task, account, doc collection, and suggestion endpoints of the [Promptless API](/docs/for-docs/automate/api-triggers) on your API hostname. The webhook hostname doesn't serve them. Organization admins create and revoke API keys in the installation's dashboard. When the API is off, the default, the installation serves none of these endpoints, so leave it off until a tool needs it.
+
+The API needs the dashboard and agent jobs, so [turn on the dashboard](#turn-on-the-dashboard) and [agent jobs](#turn-on-agent-jobs) first.
+
+<Steps>
+  1. Check that the chart in your kit has the API setting:
+
+     ```bash
+     helm show values ./promptless-docs-pilot-*.tgz | grep -A1 '^externalApi:'
+     ```
+
+     The output shows `externalApi:` and `enabled: false`. If it shows nothing, ask Promptless for a newer release.
+
+  2. Add the setting to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     externalApi:
+       enabled: true
+     ```
+
+  3. If you restrict access with `browser.operatorCidrs`, add the public IPv4 address of each machine that calls the API, each as a `/32`.
+
+  4. Upgrade the release with `commands/apply-release upgrade "$RELEASE"`.
+
+  5. Sign in to the dashboard as a user with the Admin role, and [create an API key](/docs/for-docs/automate/api-triggers#create-an-api-key) for each tool under **Settings** > **API Access**.
+</Steps>
+
+Clients use your API hostname, such as `https://api.docs.example.com`, as the base URL. To check a key from a client, see [Check the API](/docs/for-docs/self-hosting/verify#check-the-api).
+
+## Turn on email notifications
+
+Optional. With email on, Promptless sends email from your own Resend account and sending domain. Workspace administrators get an email when someone connects GitHub. People also get an email when someone mentions them in a suggestion comment or assigns them a suggestion. Promptless can also email escalations, including notices from the daily integration check, to the addresses you list in `promptless.yaml`. With email off, Promptless sends no email, and the dashboard still shows each integration's health.
+
+Email needs the dashboard and agent jobs, so [turn on the dashboard](#turn-on-the-dashboard) and [agent jobs](#turn-on-agent-jobs) first. You also need a Resend domain that you verified, and outbound HTTPS from the cluster to `api.resend.com`. With Clerk sign-in, the email jobs also call the Clerk API.
+
+<Steps>
+  1. In Resend, create an API key that can send from your verified domain.
+
+  2. Write the key to a file named `RUNTIME_RESEND_API_KEY`, in a private directory such as `"$STATE_DIR/secrets/email"`.
+
+  3. In the same directory, write the sender address to a file named `RUNTIME_ESCALATION_EMAIL_FROM`. Use an address on your verified domain, such as `Promptless <docs@notify.example.com>`.
+
+  4. Create the `email` Secret from the directory, or deliver both keys through your secret manager:
+
+     ```bash
+     kubectl create secret generic email --namespace "$NAMESPACE" --from-file="$STATE_DIR/secrets/email"
+     rm -r "$STATE_DIR/secrets/email"
+     ```
+
+  5. Add the setting to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     email:
+       enabled: true
+     ```
+
+     If your Secret has another name, also set `email.existingSecret`.
+
+  6. From the kit directory, upgrade the release. If the supervisor updates the release automatically, suspend it first, and resume it after the upgrade.
+
+     ```bash
+     commands/apply-release upgrade "$RELEASE"
+     ```
+
+     If the runtime pod stays in `ContainerCreating`, the `email` Secret or one of its keys is missing.
+
+  7. List the CronJobs:
+
+     ```bash
+     kubectl get cronjobs --namespace "$NAMESPACE"
+     ```
+
+     The list includes `comment-mention-delivery` and `suggestion-assignment-delivery`.
+</Steps>
+
+When you turn email on, the delivery jobs also send the mention and assignment emails from the time email was off. They skip an assignment when its suggestion has closed.
+
+### Check email delivery
+
+<Steps>
+  1. In the dashboard, mention a second workspace member in a comment on a suggestion.
+
+  2. Assign the same person an open suggestion.
+
+  3. Within a few minutes, check that the person received both emails from your sender address, and that the links open your dashboard.
+
+  4. In Resend, check the delivery record of each email.
+</Steps>
+
+### Send escalations by email
+
+- List the addresses under `escalation.email` in `promptless.yaml`. Promptless emails escalations only to the addresses you list. See [Route escalations to their own channel](/docs/for-docs/review/notifications#route-escalations-to-their-own-channel).
+
+To stop sending email, set `email.enabled: false` and upgrade the release. Mentions and assignments then wait until you turn email on again. After you rotate the Resend key in the `email` Secret, restart the runtime with `kubectl rollout restart deployment/"$RELEASE" --namespace "$NAMESPACE"`.
+
+## Turn on the MCP server
+
+Optional. Turn on the Model Context Protocol (MCP) server so that people can hand docs work to Promptless from an MCP client, such as Claude Code. The client connects to your API hostname, and each person approves the connection once in the installation's dashboard. The installation runs its own OAuth authorization server on the API hostname, so client registrations and tokens stay in your database. When the MCP server is off, the default, the installation serves none of the MCP or OAuth routes, and the webhook hostname never serves them.
+
+The MCP server needs the dashboard and agent jobs, so [turn on the dashboard](#turn-on-the-dashboard) and [agent jobs](#turn-on-agent-jobs) first.
+
+<Steps>
+  1. Check that the chart in your kit has the MCP setting:
+
+     ```bash
+     helm show values ./promptless-docs-pilot-*.tgz | grep -A1 '^mcp:'
+     ```
+
+     The output shows `mcp:` and `enabled: false`. If it shows nothing, ask Promptless for a newer release.
+
+  2. Add the setting to `customer-values.yaml`:
+
+     ```yaml title="customer-values.yaml"
+     mcp:
+       enabled: true
+     ```
+
+  3. If you restrict access with `browser.operatorCidrs`, add the public IPv4 address of each machine that runs an MCP client, each as a `/32`. The client calls the API hostname, and approval opens the dashboard hostname in that machine's browser. Both hostnames use the browser load balancer.
+
+  4. **Optional:** Add `RUNTIME_REDIS_URL` to the `runtime` Secret, with the address of a Redis instance that the runtime can reach. Promptless then asks its clarifying questions through input forms in clients that support them. Without it, the client asks those questions in the conversation.
+
+  5. If the installation runs the update supervisor, pause it, and wait until no supervisor Job or pod is running:
+
+     ```bash
+     kubectl -n supervisor patch cronjob supervisor --type merge -p '{"spec":{"suspend":true}}'
+     kubectl -n supervisor get jobs,pods
+     ```
+
+  6. From the kit of the version that the installation runs, apply the change to the existing release:
+
+     ```bash
+     commands/apply-release upgrade "$RELEASE"
+     ```
+
+     The command reads `KUBECONFIG`, `NAMESPACE`, and `RELEASE`, the Helm release name, from your shell.
+
+  7. If you paused the supervisor, resume it. It keeps your values when it applies later releases.
+
+     ```bash
+     kubectl -n supervisor patch cronjob supervisor --type merge -p '{"spec":{"suspend":false}}'
+     ```
+
+  8. Check that the API hostname publishes the OAuth metadata for the MCP server:
+
+     ```bash
+     curl -sS "$API_ORIGIN/.well-known/oauth-protected-resource/mcp" | jq '{resource, authorization_servers}'
+     ```
+
+     The output shows `$API_ORIGIN/mcp` as `resource`, and your API origin under `authorization_servers`.
+</Steps>
+
+### Connect an MCP client
+
+Users connect a client as [Use Promptless from your coding agent or chat app](/docs/for-docs/automate/mcp) describes, with your API hostname in place of `api.gopromptless.ai`. Each server URL serves its own set of tools, and a connection works only on the URL it was approved for:
+
+| Server URL                                           | Tools                                                                                        |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `https://api.docs.example.com/mcp`                   | Task, suggestion, and screenshot tools, for a client that works in a local copy of your docs |
+| `https://api.docs.example.com/mcp/with-direct-edits` | Task and suggestion tools, plus tools that search, read, and edit documentation files        |
+| `https://api.docs.example.com/mcp/headless`          | Tools for a coding agent that works with nobody watching                                     |
+| `https://api.docs.example.com/mcp/only-screenshots`  | Screenshot tools only                                                                        |
+
+The installation leaves out the account, integration, and Promptless support tools. Approval doesn't create an organization or start docs setup, so each person connects to an organization they already belong to. The approval page can ask them to open the dashboard for the organization first. They sign in to the dashboard once, and then start the client's sign-in again.
+
+To check a connection, ask the client `Which documentation repositories is Promptless connected to?` It lists the doc collections of the organization that the person chose.
 
 ## Connect GitHub Enterprise Server
 
@@ -514,8 +699,7 @@ The runtime connects to a Git host that you don't list only when it resolves to 
   3. Upgrade the release:
 
      ```bash
-     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
-       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     commands/apply-release upgrade "$RELEASE"
      ```
 
      Run the same command again after you change `privateGit` or the CA bundle.
@@ -531,8 +715,8 @@ The kit's `setup_github_app.py` helper registers a private App on your server fr
   2. Run the helper with your server's origin and organization login:
 
      ```bash
-     python3 tools/self-hosted-docs/setup_github_app.py \
-       --kubeconfig "$KUBECONFIG" --namespace "$NAMESPACE" \
+     python3 commands/setup_github_app.py \
+       --kubeconfig "$KUBECONFIG" --namespace "$NAMESPACE" --release "$RELEASE" \
        --org-id "$ORG_ID" --organization <enterprise-organization> \
        --state-dir "$STATE_DIR" --github-origin https://github.example.internal
      ```
@@ -593,13 +777,12 @@ When you connect a group, the runtime installs a webhook on each project where t
   3. Upgrade the release:
 
      ```bash
-     helm upgrade --install docs ./promptless-docs-pilot-*.tgz --namespace "$NAMESPACE" \
-       -f customer-values.yaml -f mirror-images.yaml --wait --timeout 20m
+     commands/apply-release upgrade "$RELEASE"
      ```
 
   4. In GitLab, create a group access token for Promptless with the `api` scope and the Maintainer role, as in [Connect a GitLab group](/docs/for-docs/connect/integrations/gitlab#connect-a-gitlab-group). Check that your branch rules let the token push to and open merge requests on your docs projects.
 
-  5. In the dashboard, open **Integrations**. For a GitLab.com group, select **Connect GitLab**. For a self-managed instance, select **Connect Self-hosted GitLab**, and enter its **Instance hostname**.
+  5. In the dashboard, open **Integrations**. On the **GitLab access token** card, select **Connect with access token**. In **Instance hostname**, enter `gitlab.com` or your self-managed instance's hostname.
 
   6. Enter the **Group path** and the token in **Access token**, and select **Connect**.
 
@@ -639,6 +822,89 @@ The project needs a `main` branch that the token can push to. Give the token the
   2. If `main` didn't already have `promptless.yaml`, set up a first workflow on the Configuration page, as in [Add a doc collection and a trigger](#add-a-doc-collection-and-a-trigger).
 </Steps>
 
+## Turn on automatic updates
+
+Optional. Automatic updates keep the installation on the latest release that Promptless signs and promotes on its `stable` channel. A supervisor runs as a CronJob in its own `supervisor` namespace. Every five minutes, it checks the channel for a signed release for your installation. When it finds a newer one, it copies the release's image digests into your ECR mirrors. Then it upgrades the Docs release, one release at a time, and checks the upgraded workloads. The supervisor uses outbound connections only. Without automatic updates, you upgrade to each release yourself, as in [Upgrade and recover self-hosted Promptless for Docs](/docs/for-docs/self-hosting/upgrades).
+
+The supervisor applies a release when its schema heads match your database. It also applies a schema change that the release signer certified as safe while the current version runs. When a release needs a migration with downtime, the supervisor stops and reports it, and you upgrade by hand. The release signer can deploy software that accesses your installation's data, so verify the release public key with Promptless through a channel you trust.
+
+The kit's `commands/apply-release install "$RELEASE"`, without `--manual-updates`, installs Docs and the supervisor in one command. This guide adds the supervisor as the last stage, because you pause it before each manual change to the Docs release.
+
+To turn on automatic updates, you need:
+
+- An installation that runs from your ECR mirrors, through `mirror-images.yaml`. The mirrors are private repositories in your AWS account.
+- Database backups that you can restore.
+- The supervisor role from [Create the supervisor role](/docs/for-docs/self-hosting/prepare-aws#create-the-supervisor-role). Promptless trusts it to download releases after you send Promptless its ARN.
+- From Promptless, through a trusted channel: the release public key, and the source repository URIs of the runtime and dashboard images. You also need the kit bucket, release Region, and download role ARN from your release handoff.
+- Docker Buildx, crane, and `yq` v4, signed in to your registry. You also need a private repository in your registry for the supervisor image, which your cluster nodes can pull from.
+
+<Steps>
+  1. In the kit directory, copy the example supervisor values:
+
+     ```bash
+     cp examples/supervisor-values.example.yaml supervisor-values.yaml
+     ```
+
+  2. In `supervisor-values.yaml`, set the values from your release handoff and the supervisor role's ARN. Give each repository URI without a tag or digest. For every supervisor value, see the [configuration reference](/docs/for-docs/self-hosting/configuration-reference#supervisor-values).
+
+     ```yaml title="supervisor-values.yaml"
+     # The kit bucket and Region from your release handoff.
+     bucket: <kit-bucket>
+     region: <release-region>
+     delivery:
+       roleArn: <download-role-arn>
+       runtimeRepository: <runtime-source-repository>
+       dashboardRepository: <dashboard-source-repository>
+     # The supervisor role in your account.
+     roleArn: <supervisor-role-arn>
+     image: ""
+     ```
+
+  3. Save the release public key that you verified with Promptless as `release-public.pem` in the kit directory.
+
+  4. Set `SUPERVISOR_IMAGE_TAG` to a unique tag in your supervisor repository, and build and push the image from the kit's `supervisor` directory:
+
+     ```bash
+     export SUPERVISOR_IMAGE_TAG=<supervisor-repository-uri>:<unique-tag>
+     docker buildx build --platform linux/amd64 -t "$SUPERVISOR_IMAGE_TAG" --push supervisor
+     ```
+
+  5. Pin the supervisor image by digest in `supervisor-values.yaml`:
+
+     ```bash
+     digest=$(crane digest "$SUPERVISOR_IMAGE_TAG")
+     export SUPERVISOR_IMAGE="${SUPERVISOR_IMAGE_TAG%:*}@$digest"
+     yq -i '.image = strenv(SUPERVISOR_IMAGE)' supervisor-values.yaml
+     ```
+
+  6. In your cluster's access policies, limit the `supervisor` namespace to trusted administrators. The supervisor's service account can read every Secret and manage workloads and RBAC roles in the Docs namespace. Run one supervisor for each installation.
+
+  7. Install the supervisor:
+
+     ```bash
+     commands/apply-release install-supervisor "$RELEASE"
+     ```
+
+     The command installs the `supervisor` Helm release in the `supervisor` namespace, and leaves the Docs release unchanged.
+
+  8. After the next five-minute poll, read the supervisor's status:
+
+     ```bash
+     kubectl -n supervisor get cronjob,jobs
+     kubectl -n supervisor get configmap supervisor-status -o json | jq .data
+     ```
+
+     The `phase` is `Ready`, with the reason `AlreadyInstalled`, when the installation runs the channel's latest release. It's `Blocked` until Promptless publishes a release for your installation. If the channel already has a newer release for your installation, the poll starts the upgrade. For the other phases, see [Check automatic updates](/docs/for-docs/self-hosting/upgrades#check-automatic-updates).
+</Steps>
+
+With automatic updates on, [pause automatic updates](/docs/for-docs/self-hosting/upgrades#pause-automatic-updates) before any manual change to the Docs release, such as a later stage on this page. Run the change from the extracted kit of the installed release, with `IMAGE_VALUES=mirror-images.yaml` exported. `helm list --namespace "$NAMESPACE"` shows the installed chart version. A kit of an earlier release rolls the chart and images back.
+
+### Choose who approves each release
+
+To approve each release yourself, replace the whole `delivery` section in `supervisor-values.yaml` with `delivery: {mode: customer}`. Your release authority then imports each kit into your mirrors and signs the release with your own release key. It publishes the release to a private, versioned S3 bucket that you own. Set `bucket` and `region` to that bucket, and save your key's public half as `release-public.pem`. The kit's `guides/supervisor.md` describes the bucket permissions and how to sign and publish a release.
+
+To stop at an exact version, set `pinnedVersion`, such as `pinnedVersion: "0.9.0"`. The supervisor still upgrades through each release on the way, one at a time. With `allowOnlineMigrations: true`, the default, the supervisor also applies the schema expansions that the release signer certified. Set it to `false` to apply only releases whose schema heads match your database. To change these values after you install the supervisor, see [Pause automatic updates](/docs/for-docs/self-hosting/upgrades#pause-automatic-updates).
+
 ## Install without GitHub.com
 
 Optional. If your source, docs, and Knowledge Base repositories are all in GitLab or on GitHub Enterprise Server, you can install without the GitHub.com App. Set `github.enabled` to `false` in `customer-values.yaml` from the first install:
@@ -652,7 +918,7 @@ The chart then leaves out the GitHub.com routes. The webhook listener serves `PO
 
 Make these changes as you install:
 
-- When you prepare AWS, skip [Register the GitHub App](/docs/for-docs/self-hosting/prepare-aws#register-the-github-app), and leave the six GitHub App keys out of `docs-runtime`. Keep `RUNTIME_GITHUB_OAUTH_STATE_SECRET`, which the runtime always needs.
+- When you prepare AWS, skip [Register the GitHub App](/docs/for-docs/self-hosting/prepare-aws#register-the-github-app), and leave the six GitHub App keys out of the `runtime` Secret. Keep `RUNTIME_GITHUB_OAUTH_STATE_SECRET`, which the runtime always needs.
 - In [Publish and test the webhook hostname](#publish-and-test-the-webhook-hostname), create the DNS record but skip the probe, which tests the GitHub.com route. You check webhook delivery after you connect your Git host.
 - In [Turn on the dashboard](#turn-on-the-dashboard), skip the request to the GitHub callback.
 - In [Sign in and connect GitHub](#sign-in-and-connect-github), sign in and record the organization ID, but don't connect GitHub.
