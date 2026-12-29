@@ -54,3 +54,4 @@ New, non-migration architecture decisions go here in `adrs/` using the MADR temp
 - [0013 — Close the docs page types, make the docs checks block with a backlog, and add a term base](0013-page-types-gates-and-term-base.md) — proposed; partially superseded by [0014](0014-plain-docs-checks.md)
 - [0014 — Run the docs checks as plain Vale and manni checks, with no backlog](0014-plain-docs-checks.md) — proposed
 - [0015 — Generate the CLI reference from the CLI's help](0015-generate-cli-reference.md) — proposed
+- [0016 — Capture Ask AI conversations in PostHog](0016-assistant-tracing.md) — accepted
