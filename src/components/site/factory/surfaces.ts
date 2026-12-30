@@ -113,8 +113,6 @@ interface Check {
   label: string;
   /** For phones, where there is less room. */
   short?: string;
-  /** When the factory is making agent instructions. */
-  forAgents?: string;
   fill: string;
 }
 
@@ -122,7 +120,7 @@ interface Check {
 export const CHECKS: Check[] = [
   { id: 'style', label: 'Links and style', short: 'Links', fill: COLOR.coral },
   { id: 'terms', label: 'Term base', fill: COLOR.yellow },
-  { id: 'tests', label: 'Doc tests', short: 'Tests', forAgents: 'Tests', fill: COLOR.deepBlue },
+  { id: 'tests', label: 'Doc tests', fill: COLOR.deepBlue },
   { id: 'evals', label: 'Evals', fill: COLOR.periwinkle },
 ];
 
