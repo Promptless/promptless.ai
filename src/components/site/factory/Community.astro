@@ -1,0 +1,283 @@
+---
+// The docs community that Promptless builds on: a wall of tools and guides that people who write docs have made, with the
+// people behind some of them. The rows drift past each other while on screen, and a row stops while someone points at it.
+// Without JavaScript, or with less motion, the names stand still and wrap, so all of them show.
+import { Image } from 'astro:assets';
+import turbopuffer from '../../../assets/site/people/turbopuffer.png';
+import { LOGOS, WALL } from './community';
+
+const used = [...new Set(WALL.flat().flatMap((item) => (typeof item === 'string' ? [] : item.at)))];
+/** Where a logo sits around the edge of a photo, in percent of its size. */
+const around = (i: number, count: number) => {
+  const angle = ((24 + (i - (count - 1) / 2) * 48) * Math.PI) / 180;
+  return `left: ${(50 + 50 * Math.cos(angle)).toFixed(1)}%; top: ${(50 + 50 * Math.sin(angle)).toFixed(1)}%`;
+};
+---
+
+<section class="pl-community" data-section-tracked="community" data-play-in-view aria-labelledby="pl-community-title">
+  <svg width="0" height="0" aria-hidden="true">
+    {used.filter((id) => LOGOS[id]).map((id) => <symbol id={`pl-logo-${id}`} viewBox={LOGOS[id].box ?? '0 0 24 24'}>{LOGOS[id].paths.map(([fill, d]) => <path d={d} fill={fill} />)}</symbol>)}
+  </svg>
+  <div class="pl-factory-inner">
+    <h2 id="pl-community-title">Your factory is built on years of work by the docs community</h2>
+    <p>Docs teams were building their own frameworks, linters and tests long before agents came along. Promptless knows how to put them to work on your docs.</p>
+  </div>
+  <div class="pl-community-rows">
+    {
+      WALL.map((row) => (
+        <div class="pl-community-row" data-community-row>
+          <ul>
+            {row.map((item) =>
+              typeof item === 'string' ? (
+                <li>{item}</li>
+              ) : (
+                <li class="is-credit">
+                  <span class="pl-community-photo" aria-hidden="true">
+                    <Image src={item.photo} alt="" width={176} height={176} loading="lazy" />
+                    {item.at.map((id, i) => (
+                      <span class:list={{ 'is-promptless': LOGOS[id]?.round }} style={around(i, item.at.length)}>
+                        {id === 'turbopuffer' ? <Image src={turbopuffer} alt="" width={56} height={56} loading="lazy" /> : <svg><use href={`#pl-logo-${id}`} /></svg>}
+                      </span>
+                    ))}
+                  </span>
+                  <span>
+                    <b>
+                      {item.tools.map(({ name, href }, i) => (
+                        <>
+                          {i > 0 && ' and '}
+                          <a href={href} target="_blank" rel="noopener" data-track-action="view_docs_tool" data-track-funnel="evaluation" data-track-location="home_community" data-track-campaign={item.id}>{name}</a>
+                        </>
+                      ))}
+                    </b>
+                    {item.what}, <span class="pl-community-by">by {item.by}</span>
+                  </span>
+                </li>
+              )
+            )}
+          </ul>
+        </div>
+      ))
+    }
+  </div>
+</section>
+
+<script>
+  const SPEED = 16;
+
+  document.querySelectorAll<HTMLElement>('[data-community-row]').forEach((row) => {
+    const names = row.querySelector('ul');
+    if (!names || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const wall = row.parentElement;
+    wall?.setAttribute('data-live', '');
+
+    // Enough copies that the row still fills the screen when the first one has gone.
+    const fill = () => {
+      const width = names.getBoundingClientRect().width;
+      row.style.setProperty('--shift', `${-width}px`);
+      row.style.setProperty('--lasts', `${width / SPEED}s`);
+      while (row.children.length < Math.ceil(window.innerWidth / width) + 1) {
+        const copy = names.cloneNode(true) as HTMLElement;
+        copy.setAttribute('aria-hidden', 'true');
+        copy.querySelectorAll('a').forEach((link) => link.setAttribute('tabindex', '-1'));
+        row.append(copy);
+      }
+    };
+    new ResizeObserver(fill).observe(names);
+
+    // Someone who tabs to a link gets the row moved to where it shows.
+    names.addEventListener('focusin', ({ target }) => {
+      const [drift] = row.getAnimations();
+      if (!(target instanceof HTMLElement) || !target.matches(':focus-visible') || !drift) return;
+      const width = names.getBoundingClientRect().width;
+      const middle = target.getBoundingClientRect().left - names.getBoundingClientRect().left + target.offsetWidth / 2;
+      const gone = Math.max(0, middle - window.innerWidth / 2);
+      const back = getComputedStyle(row).animationDirection === 'reverse';
+      drift.currentTime = ((back ? width - gone : gone) / SPEED) * 1000;
+    });
+  });
+</script>
+
+<style>
+  .pl-community {
+    padding: clamp(3.25rem, 5vw, 4.5rem) 0;
+    overflow: clip;
+    background: var(--fac-white);
+    color: var(--fac-navy);
+  }
+
+  .pl-community > svg {
+    position: absolute;
+  }
+
+  section.pl-community .pl-factory-inner {
+    padding-bottom: clamp(2.25rem, 3.6vw, 3rem);
+    text-align: center;
+  }
+
+  .pl-community .pl-factory-inner h2 {
+    max-width: 21em;
+    margin-inline: auto;
+  }
+
+  .pl-community .pl-factory-inner p {
+    max-width: 47rem;
+    margin: 1.1rem auto 0;
+    font-size: clamp(1.12rem, 1.5vw, 1.25rem);
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+
+  .pl-community-rows {
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .pl-community ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.35rem 3.25rem;
+    margin: 0;
+    padding: 0 1.25rem;
+    list-style: none;
+  }
+
+  .pl-community li {
+    margin: 0;
+    color: #8793cf;
+    font-family: var(--fac-display);
+    font-size: clamp(1.7rem, 3vw, 2.6rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+
+  /* Drifting */
+  [data-live] .pl-community-row {
+    display: flex;
+    width: max-content;
+    animation: pl-community-drift var(--lasts, 120s) linear infinite;
+  }
+
+  [data-live] .pl-community-row:nth-child(even) {
+    animation-direction: reverse;
+  }
+
+  .pl-community[data-off-screen] .pl-community-row,
+  .pl-community-row:hover,
+  .pl-community-row:focus-within {
+    animation-play-state: paused;
+  }
+
+  [data-live] ul {
+    flex: none;
+    flex-wrap: nowrap;
+    padding: 0 3.25rem 0 0;
+    white-space: nowrap;
+  }
+
+  @keyframes pl-community-drift {
+    to {
+      transform: translateX(var(--shift));
+    }
+  }
+
+  /* A tool, with the person who made it */
+  .pl-community li.is-credit {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 0.35rem 0;
+    color: var(--fac-navy);
+    font-family: inherit;
+    font-size: clamp(0.95rem, 1.3vw, 1.08rem);
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: 0;
+    white-space: normal;
+  }
+
+  [data-live] li.is-credit > span:last-child {
+    white-space: nowrap;
+  }
+
+  .is-credit b {
+    display: block;
+    font-family: var(--fac-display);
+    font-size: clamp(1.45rem, 2.4vw, 2.05rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+
+  .is-credit b a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .is-credit b a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 5px;
+  }
+
+  .is-credit b a:focus-visible {
+    border-radius: 0.3rem;
+    outline: 3px solid var(--fac-blue);
+    outline-offset: 4px;
+  }
+
+  @media (max-width: 40rem) {
+    .pl-community-by {
+      display: block;
+    }
+
+    .pl-community li.is-credit {
+      gap: 1.25rem;
+    }
+  }
+
+  .pl-community-photo {
+    position: relative;
+    flex: none;
+    width: clamp(4.25rem, 6.2vw, 5.5rem);
+    aspect-ratio: 1;
+  }
+
+  .pl-community-photo > :global(img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px #d5ddf8;
+    object-fit: cover;
+  }
+
+  .pl-community-photo > span {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 36%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--fac-white);
+    box-shadow: 0 0 0 2px #d5ddf8;
+    transform: translate(-50%, -50%);
+  }
+
+  .pl-community-photo > span.is-promptless {
+    background: var(--fac-blue);
+  }
+
+  .pl-community-photo > span svg {
+    width: 58%;
+    height: 58%;
+  }
+
+  .pl-community-photo > span :global(img) {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+  }
+</style>

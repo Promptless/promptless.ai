@@ -7,46 +7,44 @@ routePath: /
 
 Promptless learns your content strategy, rebuilds your docs around it, and writes documentation tests. That way, 80–95% of doc updates merge without needing human review.
 
-It watches pull requests, Slack threads, tickets, meetings, and session traces. Every update goes through checks for links and style, terms, doc tests, and evals. Then it merges, or goes to someone on your team to decide if it's a pricing change or a new page.
+It watches pull requests, Slack threads, tickets, meetings, and session traces. Every update goes through checks for links and style, your term base, doc tests, and evals. Then it merges, or goes to someone on your team to decide if it's a pricing change or a new page.
 
-[Book a readiness review](https://promptless.ai/meet#book).
+[Book a readiness review](https://promptless.ai/meet#book), or tell your agent: "Build our Docs Factory with promptless.ai/setup.md"
 
 ## Serving Fortune 500 enterprises and fast-growing startups alike
 
-Customer logos on the page: Megaport, Mezmo, Vitess, Helm, Aptible, Runpod, Flatfile, Latitude, Mautic, Vellum, Coactive, Rain, Miter, and Basis.
+Customer logos on the page: Together AI, Canvas Medical, Megaport, Vitess, Helm, Runpod, Mezmo, Skyflow, Rain, Mautic, Coactive, and Miter.
 
-## Keep any one of these current
+## Your software factory needs a trusted Docs Factory
 
-- **Customer-facing docs**, for the docs lead. The docs site your customers read.
-- **Internal docs**, for whoever runs the wiki. Your team wiki.
-- **[Agent instructions](https://promptless.ai/solutions/agent-instructions.md)**, for the engineering or AI platform lead. Skills, Subagents, Hooks, and `AGENTS.md`.
+When agents write your code, doc updates pile up, and every one of them waits for a person to review it. A Docs Factory puts four layers in front of human review: your existing docs, static checks, doc tests, and Agent Lens.
 
-## From a change to a merged update in 12 minutes
+- Only 5–20% of doc updates need human review, and even fewer for internal wikis.
+- On our own docs, 81% of updates now merge without human review. It used to be 0%.
 
-A real one: Helm's docs still said Go 1.13. [See the pull request](https://github.com/helm/helm-www/pull/2322).
+## Take a real vacation. Your factory keeps shipping and saves the work that needs you.
 
-| Time | What happened |
-| --- | --- |
-| 0:00 | Helm's code moves to a newer Go. In `go.mod`, `go 1.26.0` becomes `go 1.27.0`. |
-| 2:34 | Promptless opens the docs fix, with its source. "Go version 1.13 or later" becomes "Go 1.27 or later", citing `go.mod:3`. |
-| 9:32 | A Helm maintainer trims a line. |
-| 12:29 | Merged. |
+**Without a Docs Factory, you come back to 38 updates to review.** Your phone buzzes on the beach for two weeks. "9 docs updates are ready for you to review." "Sorry to bother you on vacation! Is the refunds page still right?" On your first day back, Sam writes: "We planned the March launch while you were out. Can you write the docs by Friday?"
 
-## 120+ more, all public
+**With a Docs Factory, you come back to the big decisions.** Before you leave, you say: "I'm on vacation until the 19th. Ship whatever passes my checks, but save the big updates for me." On your first day back, Promptless has shipped 61 updates and has two ideas for making your factory better: testing your guides every night, and catching old product names. Sam writes: "You're back! We didn't want to plan the March launch without you." You lead the plan, from the new setup guide to launching your docs in Brazil.
 
-Promptless updates, merged by the maintainers of [Vitess](https://github.com/vitessio/website/pulls?q=is%3Apr+is%3Amerged+author%3Aapp%2Fpromptless) and [Helm](https://github.com/helm/helm-www/pulls?q=is%3Apr+is%3Amerged+author%3Apromptless-for-oss).
+## Built for every type of documentation
+
+- **Customer-facing docs:** What your customers read, in Mintlify, GitBook, ReadMe, Docusaurus, or Fern: quickstarts, guides, API reference, changelogs, and help centers.
+- **Internal wikis:** What your team reads, in Notion, Confluence, Google Drive, or GitHub: onboarding, runbooks, decisions, and how you ship.
+- **[Agent instructions](https://promptless.ai/solutions/agent-instructions.md):** What your agents read, whether they're Claude, Codex, Cursor, Gemini, or Devin: `AGENTS.md`, Skills, Subagents, Hooks, and rules.
 
 ## What customers say
 
-Over 50% of Vellum's new doc updates came from Promptless. [Read the case study](https://promptless.ai/customers/vellum.md), or [see all case studies](https://promptless.ai/customers.md).
-
-> "I love your product. It works incredibly well and basically pays for itself right away."
->
-> Eduardo Soubihe, CTO, Latitude.sh
+280,000+ pull requests, Slack threads, and other events checked for our customers' docs.
 
 > "My team literally calls me a 10x tech writer."
 >
 > Mo King, Senior Technical Writer, Runpod
+
+> "I love your product. It works incredibly well and basically pays for itself right away."
+>
+> Eduardo Soubihe, CTO, Latitude.sh
 
 > "This is the most 'make something people want' feature I have ever seen."
 >
@@ -56,32 +54,49 @@ Over 50% of Vellum's new doc updates came from Promptless. [Read the case study]
 >
 > Nicholas DeWald, Head of Developer Docs, Prove
 
-## Watch how Promptless works
+## From a change to a merged update in 12 minutes
 
-[How Promptless works](https://promptless.ai/videos/promptless-explainer.mp4), a 75-second silent video: Promptless watches your workspace for product changes and drafts the doc update before anyone asks. It learns your content strategy, style guide, information architecture, and audiences, and every draft stays yours to review and edit.
+When Helm moved to Go 1.27, its developer setup guide was still recommending Go 1.13. You can [read the pull request that fixed it](https://github.com/helm/helm-www/pull/2322).
 
-## Every layer lets more updates merge without a reviewer
+| Minute | What happened |
+| --- | --- |
+| 0 | Helm moves to a newer Go. |
+| 2 | Promptless opens the docs fix. "Go version 1.13 or later" becomes "Go 1.27 or later". |
+| 9 | A maintainer trims a line. |
+| 12 | It's merged. |
 
-1. **Your existing docs:** the strongest signal for every update
-2. **Content strategy:** goals, personas, user journeys
-3. **Agent instructions:** skills, subagents, scripts
-4. **Static checks:** links, style, terms
-5. **Verification loops:** code samples, API flows, screenshots
-6. **Evals and judges:** agent usability, retrieval
+## 1,006 pages in nine languages
 
-80–95% merge once checks pass. 5–20% wait for your team.
+Promptless translated Helm's docs, and the maintainers merged every pull request.
 
-## You decide what merges, in plain words
+- [Russian](https://github.com/helm/helm-www/pull/2014): 125 pages
+- [Korean](https://github.com/helm/helm-www/pull/2015): 112 pages
+- [Greek](https://github.com/helm/helm-www/pull/2012): 111 pages
+- [Chinese](https://github.com/helm/helm-www/pull/2019): 111 pages
+- [German](https://github.com/helm/helm-www/pull/2017): 110 pages
+- [Spanish](https://github.com/helm/helm-www/pull/2013): 110 pages
+- [Japanese](https://github.com/helm/helm-www/pull/2020): 110 pages
+- [Portuguese](https://github.com/helm/helm-www/pull/2016): 110 pages
+- [French](https://github.com/helm/helm-www/pull/2018): 107 pages
 
-An example of a team's own rules:
+## Your factory is built on years of work by the docs community
 
-- **Merge on its own:** Fixes to typos, broken links and formatting. A code sample, when its doc test passes. A screenshot a doc test retook.
-- **Wait for us:** Anything about pricing, plans or limits. A new page, or one that's deleted or moved. If you aren't sure, wait.
+Docs teams were building their own frameworks, linters and tests long before agents came along. Promptless knows how to put them to work on your docs.
 
-## The same layers make your agents smarter
+- **[Vale](https://vale.sh/):** Linter for style guides, by Joseph Kato
+- **[Diátaxis](https://diataxis.fr/):** Framework for page types, by Daniele Procida
+- **[Seven-Action Model](https://7act.org/):** What readers come to do, by Fabrizio Ferri Benedetti
+- **[Content levels](https://www.writethedocs.org/conf/portland/2023/speakers/#speaker-ryan-young-is-it-layer-cake-thinking-in-content-levels-ryan-young):** From overview to detail, by Ryan Young
+- **[Doc Detective](https://docs.doc-detective.com/) and [manni](https://manni.dev/):** Tests for docs, by Manny Silva, who works at Promptless
+- **[Agent-Friendly Docs Spec](https://agentdocsspec.com/):** Docs that agents can use, by Dachary Carey
 
-- **Agents that write your docs:** Claude Code, Codex, Cursor
-- **Agents that read your docs:** Support bots, your users' agents
+The page also names Sphinx, markdownlint, Read the Docs, Asciidoctor, proselint, mdBook, The Good Docs Project, textlint, Write the Docs, Docusaurus, cSpell, LanguageTool, Redocly CLI, write-good, DITA Open Toolkit, Antora, lychee, the Google developer style guide, MkDocs, Spectral, remark-lint, alex, and reStructuredText.
+
+## Powered by the best agent for documentation
+
+We built [DoGBench](https://dogbench.ai) with maintainers from Helm, PostHog, and Mautic to find out how well agents write docs. Each agent gets a real change to a real project, and it's graded on whether an experienced technical writer would accept the update.
+
+Promptless came first out of ten. It's the same agent that runs your factory.
 
 ## Works with your stack
 
@@ -89,11 +104,23 @@ An example of a team's own rules:
 
 - [SOC 2 Type II](https://promptless.ai/docs/for-docs/start-here/security/compliance.md)
 - [Never trains on your data](https://promptless.ai/docs/for-docs/start-here/security/data-handling.md)
-- [Self-hosted in your AWS account](https://promptless.ai/docs/for-docs/self-hosting/overview.md)
+- [Cloud and self-hosted options available](https://promptless.ai/docs/for-docs/self-hosting/overview.md)
 
 ## Are your docs ready for a Docs Factory?
 
-One call. You leave with a scorecard for your team. [Book a readiness review](https://promptless.ai/meet#book).
+We'll go through your docs with you on a call and send you a scorecard to share with your team. If your docs are a mess, we can rebuild them with you. [Book a readiness review](https://promptless.ai/meet#book).
+
+A sample scorecard:
+
+| Layer | Status | Why |
+| --- | --- | --- |
+| Existing docs | In place | Your guides answer most of what customers ask support. |
+| Content strategy | In progress | Your team knows who the docs are for, but nobody has written it down. |
+| Static checks | In progress | Every link works. Three of your features go by two names. |
+| Doc tests | Not yet | Nobody has followed the setup guide since March. |
+| Agent Lens | Not yet | An agent can find your prices, but it gets stuck signing up. |
+
+Or tell your agent: "Build our Docs Factory with promptless.ai/setup.md"
 
 ## Ask your favorite AI about Promptless
 

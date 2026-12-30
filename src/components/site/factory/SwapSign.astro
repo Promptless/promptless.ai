@@ -1,82 +1,122 @@
 ---
-// The sign over what comes out of the factory. Pressing it swaps in the next kind
-// of content everywhere on the page. DocsFactory.astro handles the press.
+// The sign over what comes out of the factory. The big plate names what it is making, and the other kinds wait under it.
+// Each swap rolls them up one place. Pressing a name goes straight to it. DocsFactory.astro handles the swaps.
 import { SURFACES } from './surfaces';
+
+const lower = (name: string) => name[0].toLowerCase() + name.slice(1);
 ---
 
-<button type="button" class="pl-factory-sign" data-factory-swap data-track-action="swap_surface" data-track-funnel="evaluation" data-track-location="docs_factory">
-  <span class="pl-factory-sign-names">
-    {SURFACES.map(({ id, name }) => <span data-for={id} class="pl-factory-flip">{name}</span>)}
-  </span>
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"></path>
-  </svg>
-  <span class="sr-only">. Swap to another kind of content</span>
-</button>
+<div class="pl-factory-sign" role="group" aria-label="What the factory makes">
+  <span class="pl-factory-plate" aria-hidden="true"></span>
+  {
+    SURFACES.map(({ id, name }, i) => (
+      <button type="button" data-factory-swap={id} aria-pressed={i === 0 ? 'true' : 'false'} aria-label={name} data-track-action="swap_surface" data-track-funnel="evaluation" data-track-location="docs_factory" data-track-campaign={id}>
+        <span class="is-made">{name}</span>
+        <span class="is-other">or {lower(name)}</span>
+      </button>
+    ))
+  }
+</div>
 
 <style>
   .pl-factory-sign {
-    display: inline-flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.6em;
-    margin: 0;
-    padding: 0 0.85em;
-    min-height: 48px;
-    border: 0;
-    border-radius: 0.35em;
-    background: var(--fac-paper);
-    color: var(--fac-navy);
+    position: relative;
+    height: var(--sign-height);
     font-family: var(--fac-display);
-    font-size: 20px;
-    font-weight: 700;
+  }
+
+  .pl-factory-plate {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--plate-height);
+    border-radius: 0 var(--plate-corner) var(--plate-corner) 0;
+    background: var(--fac-paper);
+    transition: background-color 300ms ease;
+  }
+
+  /* Every name is laid out on the plate, then moved to the place it waits in. */
+  .pl-factory-sign button {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    align-items: center;
+    height: var(--plate-height);
+    margin: 0;
+    padding: 0 var(--plate-pad);
+    border: 0;
+    background: none;
+    color: var(--fac-lavender);
+    font: inherit;
+    font-size: var(--plate-size);
+    font-weight: 800;
     line-height: 1;
+    letter-spacing: -0.01em;
+    text-align: left;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 200ms ease;
+    transform-origin: 0 50%;
   }
 
-  .pl-factory-sign svg {
-    flex: none;
-    width: 1.2em;
-    height: 1.2em;
-    transition: transform 200ms ease;
+  .pl-factory-sign button > span {
+    grid-area: 1 / 1;
   }
 
-  .pl-factory-sign:hover svg {
-    transform: rotate(180deg);
+  .pl-factory-sign button[aria-pressed='true'] {
+    color: var(--fac-navy);
+    transition: translate 620ms cubic-bezier(0.3, 1.35, 0.5, 1), scale 620ms cubic-bezier(0.3, 1.35, 0.5, 1), color 200ms ease 120ms;
   }
 
-  .pl-factory-sign:focus-visible {
-    outline: 3px solid var(--fac-navy);
-    outline-offset: 3px;
-    box-shadow: 0 0 0 3px var(--fac-white);
+  .pl-factory-sign button[aria-pressed='true'] .is-other,
+  .pl-factory-sign button[aria-pressed='false'] .is-made {
+    visibility: hidden;
   }
 
-  .pl-factory-sign-names {
-    perspective: 400px;
+  .pl-factory-sign button[aria-pressed='false']:hover {
+    color: var(--fac-white);
   }
 
-  .pl-factory-flip {
-    display: inline-block;
-    transform-origin: 50% 0;
-    animation: pl-factory-flip 380ms ease-out;
+  .pl-factory-sign button:focus-visible {
+    outline: 3px solid var(--fac-white);
+    outline-offset: -2px;
+    border-radius: 0.4em;
   }
 
-  @keyframes pl-factory-flip {
+  /* Shorter than the plate around the same middle, so the places to press never overlap. */
+  .pl-factory-sign button[aria-pressed='false'] {
+    top: calc((var(--plate-height) - var(--other-height)) / 2);
+    height: var(--other-height);
+    font-weight: 600;
+    scale: var(--other-scale);
+  }
+
+  :global([data-surface='docs']) [data-factory-swap='internal'],
+  :global([data-surface='internal']) [data-factory-swap='agents'],
+  :global([data-surface='agents']) [data-factory-swap='docs'] {
+    translate: var(--next);
+    transition: translate 620ms cubic-bezier(0.3, 1.35, 0.5, 1), color 160ms ease;
+  }
+
+  /* The one that just left the plate comes back in at the end of the line. */
+  :global([data-surface='docs']) [data-factory-swap='agents'],
+  :global([data-surface='internal']) [data-factory-swap='docs'],
+  :global([data-surface='agents']) [data-factory-swap='internal'] {
+    translate: var(--last);
+    animation: pl-factory-wait 620ms ease-out;
+  }
+
+  @keyframes pl-factory-wait {
     from {
-      transform: rotateX(-90deg);
+      opacity: 0;
+      translate: var(--last-from);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .pl-factory-flip {
-      animation: none;
-    }
-
-    .pl-factory-sign,
-    .pl-factory-sign svg {
-      transition: none;
+    .pl-factory-sign button,
+    .pl-factory-plate {
+      animation: none !important;
+      transition: none !important;
     }
   }
 </style>

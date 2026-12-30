@@ -3,7 +3,7 @@ title: Book a 15-minute demo
 description: Book a demo and see Promptless in action.
 routePath: /demo
 ---
-Watch the Promptless demo video and book time with the team.
+See [what it's like to direct a Docs Factory](https://promptless.ai/#demo), and book time with the team.
 
 ## See Promptless-drafted docs shipping in Vitess and Helm
 

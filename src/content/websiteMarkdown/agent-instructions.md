@@ -20,6 +20,10 @@ Promptless automatically improves your team's Skills, Subagents, Hooks, and `AGE
 - Wall-clock time: down 32%
 - Human interruptions: down 42%
 
+## Your agents repeat whatever your docs say
+
+Say a help page tells people they can restore a deleted file for 30 days, and the real limit is 90. Your support bot turns customers away after 30 days, and your customers' own agents don't even try. Once the page is right, both of them are too.
+
 ## The Promptless difference
 
 - **Secure and on-prem by default.** Your agent sessions never leave your systems. All analysis happens on your infrastructure.

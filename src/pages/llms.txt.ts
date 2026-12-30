@@ -93,7 +93,7 @@ async function buildSections(): Promise<LlmsSection[]> {
       links: [
         await marketingPage('/', {
           description:
-            'What a Docs Factory is and the three kinds of content it maintains, with testimonials from Runpod, Bazel, Vellum, Latitude.sh, and Prove, and public Promptless pull requests in Vitess and Helm.',
+            'What a Docs Factory is and the three kinds of content it maintains, with testimonials from Runpod, Latitude.sh, Bazel, and Prove, and public Promptless pull requests in Vitess and Helm.',
         }),
         await marketingPage('/solutions/agent-instructions', {
           description:
@@ -155,7 +155,7 @@ async function buildSections(): Promise<LlmsSection[]> {
         await marketingPage('/', {
           label: 'Testimonials',
           description:
-            'Runpod, Bazel, Vellum, Latitude.sh, and Prove, on the homepage, next to its customer logos: Megaport, Mezmo, Vitess, Helm, Aptible, Runpod, Flatfile, Latitude, Mautic, Vellum, Coactive, Rain, Miter, and Basis.',
+            'Runpod, Latitude.sh, Bazel, and Prove, on the homepage, next to its customer logos: Together AI, Canvas Medical, Megaport, Vitess, Helm, Runpod, Mezmo, Skyflow, Rain, Mautic, Coactive, and Miter.',
         }),
         link(
           'Promptless pull requests in Vitess',

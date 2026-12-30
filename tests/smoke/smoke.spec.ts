@@ -202,10 +202,6 @@ test('/customers lists the case studies, and each story shows its publication da
   assert.equal((storyHtml.match(/href="\/customers"[^>]*>← All case studies<\/a>/g) ?? []).length, 2);
   assert.match(storyHtml, /<meta property="og:image" content="https:\/\/promptless\.ai\/og\/customers\/vellum\.png\?v=[a-f0-9]{16}"/i);
 
-  // The homepage's newest case study figure links its story.
-  const home = await (await fetch(`${preview.baseUrl}/`)).text();
-  assert.match(home, /href="\/customers\/vellum"[^>]*data-track-location="home_case_studies"/);
-
   for (const route of ['/customers.md', '/customers/vellum.md']) {
     const response = await fetch(`${preview.baseUrl}${route}`);
     assert.equal(response.status, 200, `Expected ${route} to be available.`);
@@ -725,7 +721,8 @@ test('homepage shows one kind of content at a time and links to today\'s solutio
   const surfaces = factory.match(/data-surfaces="([^"]+)"/)?.[1].split(' ') ?? [];
   assert.equal(factory.match(/data-surface="([^"]+)"/)?.[1], surfaces[0]);
   for (const surface of surfaces) assert.match(homeHtml, new RegExp(`data-for="${surface}"`));
-  assert.equal(homeHtml.match(/<button(?=[^>]*type="button")(?=[^>]*data-factory-swap)[^>]*>/g)?.length, 1);
+  assert.equal(homeHtml.match(/<button(?=[^>]*type="button")(?=[^>]*data-factory-swap)[^>]*>/g)?.length, surfaces.length);
+  assert.match(homeHtml, /<a(?=[^>]*href="https:\/\/dogbench\.ai")(?=[^>]*data-track-location="home_best_agent")[^>]*>/);
 
   assert.match(homeHtml, /<a(?=[^>]*href="\/solutions\/agent-instructions")(?=[^>]*data-track-location="what_it_maintains")[^>]*>/);
   assert.match(homeHtml, /<a(?=[^>]*href="#docs")(?=[^>]*data-track-location="what_it_maintains")[^>]*>/);
@@ -733,7 +730,11 @@ test('homepage shows one kind of content at a time and links to today\'s solutio
   assert.match(homeHtml, /<a(?=[^>]*href="\/meet#book")(?=[^>]*data-track-location="hero")[^>]*>/);
 
   assert.equal(homeHtml.match(/data-customer-logo-carousel="factory"/g)?.length, 1);
-  assert.match(homeHtml, /<video[^>]*data-loop-video[^>]*src="\/videos\/promptless-explainer\.mp4"/);
+  assert.match(homeHtml, /id="demo"/);
+  assert.match(homeHtml, /<summary(?=[^>]*data-track-action="open_setup_prompt")(?=[^>]*data-track-location="hero")[^>]*>/);
+  for (const location of ['hero', 'home_readiness']) {
+    assert.match(homeHtml, new RegExp(`<button(?=[^>]*data-track-action="copy_setup_prompt")(?=[^>]*data-track-location="${location}")[^>]*>`));
+  }
   assert.match(homeHtml, /data-section-tracked="testimonials"/);
   assert.match(homeHtml, /<a(?=[^>]*href="\/meet#book")(?=[^>]*data-track-location="home_readiness")[^>]*>/);
   assert.match(homeHtml, /data-track-action="ask_ai"/);
@@ -753,6 +754,7 @@ test('agent instructions page carries its hero, figures and full story', async (
   assert.match(html, /data-track-location="agent_governance_midpage"/);
   assert.match(html, /data-track-location="agent_governance_footer"/);
   for (const section of [
+    'smarter-agents',
     'agent-differentiation',
     'agent-impact-examples',
     'agent-mid-cta',
