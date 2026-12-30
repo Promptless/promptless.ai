@@ -235,7 +235,7 @@ export default defineConfig({
         },
         // og:image / twitter:image are injected per page by the Head override
         // (src/components/starlight/Head.astro) so each page gets its own
-        // pre-generated social card, with public/assets/social-card.png as the
+        // pre-generated social card, with public/assets/docs-factory-card.png as the
         // fallback. They are intentionally no longer set globally here.
         {
           tag: 'link',

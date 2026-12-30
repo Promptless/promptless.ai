@@ -60,7 +60,7 @@ Current `action` values:
 | `open_setup_prompt` | `hero` (homepage: opens or closes the box with the sentence that sets up a Docs Factory from an agent) |
 | `copy_setup_prompt` | `hero`, `home_readiness` (the homepage's last band); copies that sentence |
 | `view_docs_tool` | `home_community` (homepage: a tool or framework on the wall, with its author's surname in `campaign`) |
-| `view_solution` | `what_it_maintains` (homepage cards; `docs` or `agents` in `campaign`) |
+| `view_solution` | `what_it_maintains` (homepage card; `docs` in `campaign`) |
 | `sign_up` | `nav`, `mobile_menu`, `pricing_startup` |
 | `sign_in` | `nav`, `mobile_menu` |
 | `watch_demo` | `jobs_page` |

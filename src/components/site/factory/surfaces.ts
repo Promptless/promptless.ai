@@ -21,7 +21,7 @@ export interface Surface {
   name: string;
   description: string;
   tools: Tool[];
-  /** Where the card goes. A surface with no page yet has no link. */
+  /** An example further down the page. */
   link?: { href: string; label: string };
   /** Page and ink colors of the content on the belt. */
   page: { paper: string; ink: string };
@@ -102,7 +102,6 @@ export const SURFACES: Surface[] = [
       { name: 'Gemini', src: '/agent-score/agents/gemini.png', width: '66%' },
       { name: 'Devin', src: '/site/logos/agents/agent-devin.png', width: '62%' },
     ],
-    link: { href: '/solutions/agent-instructions', label: 'See the solution' },
     page: { paper: COLOR.coral, ink: '#FFE3DA' },
   },
 ];

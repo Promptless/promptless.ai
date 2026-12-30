@@ -1,6 +1,6 @@
 ---
 title: Direct a Docs Factory
-description: A Docs Factory keeps your customer-facing docs, team wiki or agent instructions current as your product changes. Your team directs it.
+description: A Docs Factory keeps your customer-facing docs, internal wikis, or agent instructions current as your product changes. Your team directs it.
 routePath: /
 ---
 ## Stop babysitting Claude. Direct a Docs Factory.
@@ -32,7 +32,7 @@ When agents write your code, doc updates pile up, and every one of them waits fo
 
 - **Customer-facing docs:** What your customers read, in Mintlify, GitBook, ReadMe, Docusaurus, or Fern: quickstarts, guides, API reference, changelogs, and help centers.
 - **Internal wikis:** What your team reads, in Notion, Confluence, Google Drive, or GitHub: onboarding, runbooks, decisions, and how you ship.
-- **[Agent instructions](https://promptless.ai/solutions/agent-instructions.md):** What your agents read, whether they're Claude, Codex, Cursor, Gemini, or Devin: `AGENTS.md`, Skills, Subagents, Hooks, and rules.
+- **Agent instructions:** What your agents read, whether they're Claude, Codex, Cursor, Gemini, or Devin: `AGENTS.md`, Skills, Subagents, Hooks, and rules.
 
 ## What customers say
 
