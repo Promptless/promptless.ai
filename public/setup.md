@@ -26,12 +26,15 @@ Use real findings and live availability. Here's an example with fictional detail
 >
 > I can also connect `acme/api` to `acme/docs` so merges open docs PRs for review, starting with a fix and a test for that v1 example. Want me to go ahead?
 
-## Book the call
+## Book 15 minutes with Prithvi
 
-1. Check for an existing booking. Open [Promptless's booking page](https://cal.com/team/promptless/15m-discovery-call). Use the page's scheduling tools or calendar. Match real slots against the user's time zone, preferences, and calendar availability when accessible.
-2. If they've asked you to book within a window, choose a matching slot. Otherwise offer two times with dates and a time zone. Permission to connect repos doesn't authorize a meeting.
-3. This is a team calendar. Select Prithvi if possible or request him in the notes. If the user requires him specifically, verify he's the host before booking. Once authorized, fill in the selected slot, confirmed name and email, and submit. Keep private repo details out of the invite.
-4. Check the confirmation or calendar invite. Report the date, time, time zone, and confirmed host if shown. If the outcome is unclear, check for an invite before retrying. If you can't submit, leave the form ready or give the booking link and say what's left.
+1. Check for an existing invite. Open [Promptless Discovery on SavvyCal](https://savvycal.com/promptless/discovery) directly in a browser with JavaScript. Verify the page shows **Prithvi Ramakrishnan** and **15 minutes**. The public form works without a SavvyCal account.
+2. Set the user's time zone. In week view, open the date heading labeled **Select an open slot on the calendar** to get a list of times. In month view, choose an available date. Check openings against the user's calendar if accessible.
+3. If the user authorized booking within a window, pick a matching slot. Otherwise offer two real dates and times in their time zone and wait for their choice. Permission to connect repos doesn't authorize a meeting.
+4. Select the agreed time. Under **Confirm your details**, recheck the date, time, and time zone. Fill **Your Full Name** and **Your Email Address** with the user's confirmed details. Select **Schedule** once. If the slot is gone, use another authorized time or offer fresh options.
+5. Verify the SavvyCal confirmation or calendar invite. Report the confirmed time, time zone, and host. If submission is uncertain, check for an invite before retrying.
+
+If you can't use an interactive browser, give the user [promptless.ai/meet](https://promptless.ai/meet) and keep working on setup. Leave booking pending until confirmed. The separate **Send** button on that page requests an email follow-up only.
 
 ## Connect the workspace
 
