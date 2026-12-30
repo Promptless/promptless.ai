@@ -17,10 +17,16 @@ Customer logos on the page: Together AI, Canvas Medical, Megaport, Vitess, Helm,
 
 ## Your software factory needs a trusted Docs Factory
 
-When agents write your code, doc updates pile up, and every one of them waits for a person to review it. A Docs Factory puts four layers in front of human review: your existing docs, static checks, doc tests, and Agent Lens.
+Lauren Tan (@poteto) draws a software factory as a pyramid: your codebase, static analysis, verification, and prose all check a change before it reaches human review. Docs usually have only the last part, so every update waits for a person.
 
-- Only 5–20% of doc updates need human review, and even fewer for internal wikis.
-- On our own docs, 81% of updates now merge without human review. It used to be 0%.
+A Docs Factory gives your docs the same layers:
+
+- **Existing docs:** your content strategy and readers.
+- **Static checks:** your terms, style, and links.
+- **Doc tests:** every step, tried out.
+- **Agent Lens:** real user tasks.
+
+5–20% of doc updates still go to a person.
 
 ## Take a real vacation. Your factory keeps shipping and saves the work that needs you.
 
