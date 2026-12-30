@@ -5,7 +5,8 @@
 // developer, Python Software Foundation fellow), Fabrizio Ferri Benedetti (turbopuffer now, Elastic before, OpenTelemetry
 // docs maintainer at the CNCF), Ryan Young (Stripe), Joseph Kato (Amazon), Dachary Carey (NVIDIA) and Manny Silva
 // (Promptless, and Google and Apple before). The photos are the ones they use on their own GitHub profiles, except Ryan
-// Young's, which is from their Write the Docs 2023 speaker page. Logos are from Simple Icons.
+// Young's and Daniele Procida's, which are from their speaker pages at Write the Docs 2023 and EuroPython 2023. Logos are
+// from Simple Icons.
 import type { ImageMetadata } from 'astro';
 import careyImg from '../../../assets/site/people/carey.jpg';
 import ferriImg from '../../../assets/site/people/ferri.jpg';
