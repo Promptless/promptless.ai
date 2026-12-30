@@ -41,7 +41,7 @@ const CREDITS = {
     at: ['stripe'],
   },
   silva: {
-    tools: [{ name: 'Doc Detective', href: 'https://docs.doc-detective.com/' }, { name: 'manni', href: 'https://manni.dev/' }],
+    tools: [{ name: 'Doc Detective', href: 'https://docs.doc-detective.com/' }, { name: 'manni', href: 'https://hawkeyexl.github.io/manni/' }],
     what: 'Tests for docs',
     by: 'Manny Silva',
     photo: silvaImg,

@@ -87,7 +87,7 @@ Docs teams were building their own frameworks, linters and tests long before age
 - **[Diátaxis](https://diataxis.fr/):** Framework for page types, by Daniele Procida
 - **[Seven-Action Model](https://7act.org/):** What readers come to do, by Fabrizio Ferri Benedetti
 - **[Content levels](https://www.writethedocs.org/conf/portland/2023/speakers/#speaker-ryan-young-is-it-layer-cake-thinking-in-content-levels-ryan-young):** From overview to detail, by Ryan Young
-- **[Doc Detective](https://docs.doc-detective.com/) and [manni](https://manni.dev/):** Tests for docs, by Manny Silva, who works at Promptless
+- **[Doc Detective](https://docs.doc-detective.com/) and [manni](https://hawkeyexl.github.io/manni/):** Tests for docs, by Manny Silva, who works at Promptless
 - **[Agent-Friendly Docs Spec](https://agentdocsspec.com/):** Docs that agents can use, by Dachary Carey
 
 The page also names Sphinx, markdownlint, Read the Docs, Asciidoctor, proselint, mdBook, The Good Docs Project, textlint, Write the Docs, Docusaurus, cSpell, LanguageTool, Redocly CLI, write-good, DITA Open Toolkit, Antora, lychee, the Google developer style guide, MkDocs, Spectral, remark-lint, alex, and reStructuredText.
