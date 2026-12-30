@@ -97,7 +97,7 @@ Deep Analysis
 
 doc collection
 doc collections
-:   A set of documentation, such as a GitHub repository or a GitLab project, that Promptless maintains and publishes updates to. Each doc collection has its own settings, such as its default branch and path scope.
+:   A set of documentation that Promptless maintains and publishes updates to. It is a Git repository, or a folder or space in a supported component content management system (CCMS). Each doc collection has its own settings, such as its default branch and path scope.
 
 docs-as-code
 docs as code
