@@ -1,7 +1,7 @@
 ---
 // The top of the homepage: a factory in a valley at dusk. The team is in the lit window upstairs, updates pass their checks
 // in the windows below, and finished docs sail off as paper boats. The picture is a painted 3D scene that loops, in one
-// shape for wide screens and one for phones. Places a visitor can point at are listed in valley.ts.
+// shape for most windows and one for phones and other tall ones. Places a visitor can point at are listed in valley.ts.
 import BookReview from './BookReview.astro';
 import Menu from './Menu.astro';
 import SetupPrompt from './SetupPrompt.astro';
@@ -14,13 +14,15 @@ const AGENTS = [
   { src: '/agent-score/agents/codex.png', size: '1.6rem' },
   { src: '/site/logos/agents/agent-cursor.png', size: '1.1rem' },
 ];
+/** Where the tall picture shows, which is where the factory would no longer fit across the wide one. The same as in the styles. */
+const TALL = '(max-width: 30rem), (max-aspect-ratio: 7/10)';
 const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => `--${name}-x:${x}%;--${name}-y:${y}%;--${name}-w:${w}%;--${name}-h:${h}%;`;
 ---
 
 <section id="_top" class="pl-valley" data-section-tracked="overview" aria-labelledby="pl-valley-title">
   <div class="pl-valley-view" data-valley>
     <picture>
-      <source media="(max-width: 62rem)" srcset="/site/valley/valley-tall.webp" width="960" height="1800" />
+      <source media={TALL} srcset="/site/valley/valley-tall.webp" width="960" height="1800" />
       <img
         src="/site/valley/valley.webp"
         width="2160"
@@ -33,7 +35,7 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
     <ul class="pl-valley-spots" aria-label="What happens in the factory">
       {
         SPOTS.map(({ id, title, words, logos, wide, tall }) => (
-          <li class:list={[`is-${id}`, { 'is-wide-only': !tall }]} style={place('wide', wide) + place('tall', tall ?? wide)} data-spot>
+          <li class={`is-${id}`} style={place('wide', wide) + place('tall', tall)} data-spot>
             <button type="button" aria-label={title} aria-describedby={`pl-spot-${id}`} data-track-action="open_factory_spot" data-track-funnel="evaluation" data-track-location="hero" data-track-campaign={id}>
               <span data-spot-marker><SpotIcon {id} /></span>
             </button>
@@ -87,7 +89,7 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
     // The still picture is there first. The loop fades in over it once it can play, and rests while it is off screen.
     const video = view.querySelector('video');
     if (!video || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const phone = window.matchMedia('(max-width: 62rem)');
+    const tall = window.matchMedia(view.querySelector('source')?.media ?? '');
     let onScreen = false;
     const play = () => {
       if (onScreen) video.play().catch(() => undefined);
@@ -95,11 +97,11 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
     };
     const load = () => {
       view.removeAttribute('data-moving');
-      video.src = (phone.matches ? video.dataset.tall : video.dataset.wide) ?? '';
+      video.src = (tall.matches ? video.dataset.tall : video.dataset.wide) ?? '';
       play();
     };
     video.addEventListener('playing', () => view.setAttribute('data-moving', ''));
-    phone.addEventListener('change', load);
+    tall.addEventListener('change', load);
     new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting;
       if (video.src) play();
@@ -130,9 +132,9 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
 
   /* The picture and the header fill the window together, with a little to spare. Its lower part is the scene, and above that is only
      sky, so a wide window crops the sky and a tall one makes the picture (--box) wider than the page. --sky is what is left above
-     the roof, for the words. --below is how much more water the picture has, which gets dark behind the next section. */
+     the roof, for the words, so a short window gets a picture that is taller than it is. --below is how much more water the picture has, which gets dark behind the next section. */
   .pl-valley {
-    --view: max(52vw, 100svh - 5rem);
+    --view: max(52vw, 100svh - 5rem, 36rem);
     --box: max(100vw, var(--view) * 4 / 3);
     --sky: calc(var(--view) - var(--box) * 0.309);
     --below: calc(var(--box) / 8);
@@ -146,7 +148,7 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
   .pl-valley-view :is(picture, video, ul) {
     position: absolute;
     bottom: 0;
-    left: calc((100vw - var(--box)) * 0.66);
+    left: calc((100vw - var(--box)) * 0.7);
     width: var(--box);
     max-width: none;
     aspect-ratio: 4 / 3;
@@ -471,7 +473,9 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    box-sizing: border-box;
     height: var(--sky);
+    padding: 0 1.25rem;
     text-align: center;
     pointer-events: none;
   }
@@ -485,7 +489,7 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
     color: inherit;
     font-family: var(--fac-title);
     /* Grows slower than the window, so on a big screen it still belongs with the words and buttons under it. */
-    font-size: min(2.4rem + 2.5vw, var(--sky) * 0.205, 5.75rem);
+    font-size: min(8.9vw, 2.4rem + 2.5vw, var(--sky) * 0.205, 5.75rem);
     font-optical-sizing: auto;
     font-weight: 400;
     line-height: 0.99;
@@ -566,16 +570,16 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
   }
 
   /* The tall picture. The words come first, and the picture's own sky goes up behind them. */
-  @media (max-width: 62rem) {
+  @media (max-width: 30rem), (max-aspect-ratio: 7/10) {
     .pl-valley {
       --below: 25vw;
-      padding-bottom: 86vw;
+      padding-bottom: 88vw;
     }
 
     .pl-valley-pitch {
       position: relative;
       height: auto;
-      min-height: calc(100svh - 5rem - 86vw);
+      min-height: calc(100svh - 5rem - 88vw);
       padding: 1rem 1.25rem 0;
     }
 
@@ -604,15 +608,20 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
       --sky-fade: linear-gradient(var(--dusk), rgb(20 28 84 / 0) 26%);
     }
 
-    .pl-valley-spots .is-wide-only {
-      display: none;
-    }
-
     .pl-valley-spots li {
       top: var(--tall-y);
       left: var(--tall-x);
       width: var(--tall-w);
       height: var(--tall-h);
+    }
+
+    /* The factory is small here, so the markers leave the notes room between the roof and one row under the windows. */
+    .pl-valley-spots .is-funnel button {
+      align-items: flex-end;
+    }
+
+    .pl-valley-spots .is-team button > span {
+      margin: -1.9em 0 0 -0.4em;
     }
 
     .pl-valley h1 {
@@ -623,19 +632,29 @@ const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => 
       max-width: 40rem;
       font-size: 1.06rem;
     }
+  }
 
-    /* A box opens in the middle of the screen, whichever button it belongs to. */
+  /* A box opens in the middle of the screen, whichever button it belongs to. The notes have less room between the markers. */
+  @media (max-width: 62rem) {
     .pl-valley-actions {
       --menu-position: static;
     }
-  }
 
-  /* On a phone there is just room for a note between the row of markers and the window above it, and the two buttons stack. */
-  @media (max-width: 41rem) {
     .pl-valley-note {
-      padding: 0.65em 1.05em 0.75em;
+      padding: 0.5em 1.05em 0.6em;
     }
 
+    .pl-valley-note strong {
+      margin-bottom: 0.1em;
+    }
+
+    .pl-valley-note .pl-valley-logos {
+      margin-top: 0.45em;
+    }
+  }
+
+  /* The two buttons stack. */
+  @media (max-width: 41rem) {
     .pl-valley-actions,
     .pl-valley-actions .is-outline {
       --menu-position: relative;

@@ -7,6 +7,10 @@
 const GAP = 14;
 /** How close to a corner of the note the point that shows its marker may get, in pixels. */
 const CORNER = 24;
+/** Space a note keeps from the markers of other places. */
+const CLEAR = 4;
+/** How wide a note gets where the shape it has in the styles doesn't fit. */
+const NARROW = '15.5em';
 /** Space a note keeps from the edges of the window. */
 const MARGIN = 12;
 /** How long a note waits before it closes, for a pointer that cuts a corner on the way to it. */
@@ -16,8 +20,11 @@ const SWITCH_MS = 140;
 /** How long the picture has to itself before the first marker, and the time from one marker to the next. */
 const ALONE_MS = 1000;
 const BETWEEN_MS = 180;
-/** What makes a place for a note worse, per square pixel (and for `far`, per pixel). Covering the picture counts as 1. */
-const COST = { outside: 1000, control: 400, far: 4 };
+/**
+ * What makes a place for a note worse, per square pixel (and for `far`, per pixel). Covering the picture counts as 1.
+ * `apart` is for a note that is not next to its marker, since a pointer can't get to it.
+ */
+const COST = { outside: 1000, control: 400, far: 4, apart: 30_000 };
 
 interface Box {
   left: number;
@@ -47,8 +54,21 @@ function choices(marker: Box, width: number, height: number, bounds: Box, otherM
   ];
 }
 
+/** More places next to the marker, each just clear of another one, for a small window. */
+function tightChoices(marker: Box, width: number, height: number, otherMarkers: Box[]): Box[] {
+  const box = (left: number, top: number): Box => ({ left, top, right: left + width, bottom: top + height });
+  const between = (first: number, last: number, starts: number[]) => [first, last, ...starts.filter((start) => start > first && start < last)];
+  const lefts = between(marker.right + GAP - width, marker.left - GAP, otherMarkers.flatMap((other) => [other.right + CLEAR, other.left - CLEAR - width]));
+  const tops = between(marker.bottom + GAP - height, marker.top - GAP, otherMarkers.flatMap((other) => [other.bottom + CLEAR, other.top - CLEAR - height]));
+  return [
+    ...lefts.flatMap((left) => [box(left, marker.bottom + GAP), box(left, marker.top - GAP - height)]),
+    ...tops.flatMap((top) => [box(marker.left - GAP - width, top), box(marker.right + GAP, top)]),
+  ];
+}
+
 /** Makes a note only as wide as its longest line, so it has the same space on both sides. */
-function fit(note: HTMLElement) {
+function fit(note: HTMLElement, maxWidth = '') {
+  note.style.maxWidth = maxWidth;
   note.style.width = '';
   const range = document.createRange();
   const ends = [...note.children].map((part) => {
@@ -58,10 +78,15 @@ function fit(note: HTMLElement) {
   note.style.width = `${Math.ceil(Math.max(...ends) - note.getBoundingClientRect().left + parseFloat(getComputedStyle(note).paddingRight))}px`;
 }
 
+/** Which side of its marker a note is on, if it is next to it. */
+function sideOf(marker: Box, box: Box) {
+  const sides = { over: marker.top - box.bottom, under: box.top - marker.bottom, left: marker.left - box.right, right: box.left - marker.right };
+  return (Object.keys(sides) as (keyof typeof sides)[]).find((name) => Math.abs(sides[name] - GAP) < 1);
+}
+
 /** Points a note at its marker, unless it had to go further away. */
 function pointAt(marker: Box, note: HTMLElement, box: Box) {
-  const sides = { over: marker.top - box.bottom, under: box.top - marker.bottom, left: marker.left - box.right, right: box.left - marker.right };
-  const side = (Object.keys(sides) as (keyof typeof sides)[]).find((name) => Math.abs(sides[name] - GAP) < 1);
+  const side = sideOf(marker, box);
   const vertical = side === 'over' || side === 'under';
   const middle = vertical ? (marker.left + marker.right) / 2 - box.left : (marker.top + marker.bottom) / 2 - box.top;
   note.toggleAttribute('data-side', Boolean(side));
@@ -91,7 +116,6 @@ export function openNotes(view: HTMLElement, keepClear: HTMLElement[]) {
   /** Puts the note on the side of its marker where it covers the least. */
   const place = (spot: HTMLElement) => {
     const note = noteOf(spot);
-    fit(note);
     const picture = view.getBoundingClientRect();
     // The header stays at the top of the window, and the picture starts right under it.
     const header = picture.top + window.scrollY;
@@ -99,18 +123,32 @@ export function openNotes(view: HTMLElement, keepClear: HTMLElement[]) {
       left: MARGIN,
       top: Math.max(picture.top, header) + MARGIN,
       right: document.documentElement.clientWidth - MARGIN,
-      bottom: Math.min(picture.bottom, window.innerHeight) - MARGIN,
+      bottom: Math.min(picture.bottom, window.innerHeight - MARGIN),
     };
     const otherMarkers = spots.filter((other) => other !== spot).map((other) => markerOf(other).getBoundingClientRect());
     const controls = [...otherMarkers, ...keepClear.map((control) => control.getBoundingClientRect())];
     const places = spots.map((other) => other.getBoundingClientRect());
     const marker = markerOf(spot).getBoundingClientRect();
-    const cost = (box: Box) =>
+    const trouble = (box: Box) =>
       (area(box) - overlap(box, bounds)) * COST.outside +
       controls.reduce((sum, control) => sum + overlap(box, control) * COST.control, 0) +
+      (sideOf(marker, box) ? 0 : COST.apart);
+    const cost = (box: Box) =>
+      trouble(box) +
       places.reduce((sum, other) => sum + overlap(box, other), 0) +
       (Math.hypot(box.left + box.right - marker.left - marker.right, box.top + box.bottom - marker.top - marker.bottom) / 2) * COST.far;
-    const best = choices(marker, note.offsetWidth, note.offsetHeight, bounds, otherMarkers).reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    const cheapest = (boxes: Box[]) => boxes.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    const usual = () => choices(marker, note.offsetWidth, note.offsetHeight, bounds, otherMarkers);
+    const tight = () => tightChoices(marker, note.offsetWidth, note.offsetHeight, otherMarkers);
+    fit(note);
+    let best = cheapest(usual());
+    if (trouble(best)) best = cheapest([best, ...tight()]);
+    if (trouble(best)) {
+      fit(note, NARROW);
+      const narrow = cheapest([...usual(), ...tight()]);
+      if (trouble(narrow) < trouble(best)) best = narrow;
+      else fit(note);
+    }
     const origin = spot.getBoundingClientRect();
     note.style.left = `${best.left - origin.left}px`;
     note.style.top = `${best.top - origin.top}px`;
