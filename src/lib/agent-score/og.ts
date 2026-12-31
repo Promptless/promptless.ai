@@ -17,12 +17,12 @@ import type { SiteResponse } from './types';
 
 const WIDTH = 1200;
 const HEIGHT = 630;
-const BG_TOP = '#15171d';
-const BG_BOTTOM = '#090a0f';
-const ACCENT = '#a6b0ff';
+const BG_TOP = '#1a2362';
+const BG_BOTTOM = '#141c54';
+const ACCENT = '#b4beff';
 const FG = '#ffffff';
-const MUTED = '#a7aab5';
-const SUBTLE = '#747987';
+const MUTED = '#b3bbe8';
+const SUBTLE = '#98a2dc';
 
 let assetsPromise: Promise<{ regular: Buffer; semibold: Buffer; bold: Buffer; logo: string }> | null = null;
 
@@ -50,7 +50,7 @@ function ringSvg(score: number, color: string): string {
   const c = 2 * Math.PI * r;
   const offset = c * (1 - Math.max(0, Math.min(100, score)) / 100);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#252832" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#323d8a" stroke-width="${stroke}"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round"
       stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
   </svg>`;

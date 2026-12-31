@@ -24,10 +24,10 @@ docs/
 
 ```
 src/
-+-- pages/              # Astro page routes (index, demo, pricing, jobs, blog/, changelog/, free-tools/, agent-score/)
++-- pages/              # Astro page routes (index, solutions/, demo, pricing, jobs, blog/, changelog/, free-tools/, agent-score/)
 |   +-- agent-score/    # Agent Score landing (static) + on-demand [...site] report, .md twin, og.png
 +-- components/
-|   +-- site/           # Marketing page components (Hero, DemoBooking, PricingCards, VideoEmbed, etc.)
+|   +-- site/           # Marketing page components (DemoBooking, PricingCards, VideoEmbed, etc.); factory/ is the top of the homepage
 |   +-- agent-score/    # Agent Score landing sections, report sections, scan form, client scripts
 |   +-- starlight/      # Starlight component overrides (Header, Footer, Sidebar, etc.)
 |   +-- shared/         # Cross-cutting components (AnalyticsClickTracker, AnnouncementBanner, TopHeader)

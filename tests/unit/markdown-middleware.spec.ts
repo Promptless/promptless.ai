@@ -25,6 +25,7 @@ test('markdown middleware rewrites website routes to their markdown variants', a
     ['/', `${SITE}/index.md`],
     ['/demo', `${SITE}/demo.md`],
     ['/pricing', `${SITE}/pricing.md`],
+    ['/solutions/agent-instructions', `${SITE}/solutions/agent-instructions.md`],
     ['/free-tools', `${SITE}/free-tools.md`],
     ['/free-tools/broken-link-report', `${SITE}/free-tools/broken-link-report.md`],
     ['/agent-score', `${SITE}/agent-score.md`],

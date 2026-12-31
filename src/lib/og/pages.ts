@@ -53,12 +53,13 @@ function routePathToSlug(routePath: string): string {
 // Standalone marketing / site pages. These render through StarlightPage but are
 // not in the content-driven route manifest (which covers docs, blog, changelog
 // and customer stories only), so they are listed explicitly here. Titles/descriptions mirror what
-// each page passes to StarlightPage today.
+// each page passes to StarlightPage today. The homepage uses the site-wide card in Head.astro.
 const STANDALONE_PAGES: Array<{ routePath: string; title: string; description?: string }> = [
   {
-    routePath: '/',
-    title: 'Promptless improves your docs and AI workforce automatically.',
-    description: 'It eliminates drift in the docs and instructions your teams and their agents rely on.',
+    routePath: '/solutions/agent-instructions',
+    title: 'Promptless for Agent Instructions',
+    description:
+      'Promptless improves your team’s Skills, Subagents, Hooks, and AGENTS.md with every session trace across your agent fleet.',
   },
   {
     routePath: '/pricing',

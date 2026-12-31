@@ -20,7 +20,7 @@ import { signedInPaths } from './signed-in-paths.js';
 import { isRetiredPath, retiredResponse } from './src/lib/retired-routes.js';
 
 /** Pages with a `.md` twin, beyond the sections below. Paths have no trailing slash. */
-export const MARKDOWN_PAGES = new Set(['/', '/demo', '/pricing', '/free-tools', '/agent-score', '/docs', '/blog', '/changelog', '/customers']);
+export const MARKDOWN_PAGES = new Set(['/', '/demo', '/pricing', '/solutions/agent-instructions', '/free-tools', '/agent-score', '/docs', '/blog', '/changelog', '/customers']);
 
 /** Sections whose pages each have a `.md` twin. */
 export const MARKDOWN_SECTIONS = ['/free-tools/', '/agent-score/', '/docs/', '/blog/', '/changelog/', '/customers/'];
@@ -79,6 +79,7 @@ export const config = {
     '/',
     '/demo',
     '/pricing',
+    '/solutions/agent-instructions',
     '/free-tools',
     '/free-tools/:path*',
     '/agent-score',
