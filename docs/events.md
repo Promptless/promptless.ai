@@ -16,6 +16,8 @@ Add new events here first, then implement.
 
 The Discovery embed records a confirmed scheduling event once per booking ID. It includes `booking_uid`, `provider`, `meeting_type`, `source` (the originating page) and `campaign` when present. Do not count a form submission as a booking. Reconcile by provider and booking ID before combining this signal with server-side reporting.
 
+The homepage opens SavvyCal in its own tab, where this event can't fire. Those bookings carry `campaign: readiness_review`, the visitor's `posthog_distinct_id` and the rest of `discoveryMetadata` in their SavvyCal metadata instead.
+
 ## `email_captured`
 
 Fires every time a visitor gives us their email, regardless of context.
@@ -23,12 +25,12 @@ Fires every time a visitor gives us their email, regardless of context.
 | Property | Type | Description |
 |----------|------|-------------|
 | `intent` | string | Why they gave it: `demo`, `newsletter`, `free_tool` |
-| `location` | string | Where: `hero`, `demo_page`, `blog`, `free_tools` |
-| `campaign` | string | Campaign slug or empty |
+| `location` | string | Where: `hero`, `home_readiness` (the homepage's last band), `demo_page`, `blog`, `free_tools` |
+| `campaign` | string | Campaign slug or empty. `readiness_review` on the homepage |
 | `meeting` | string | `/lavacon` only: `follow_up`, the follow-up call tile that opens the form. Events before 2026-10-27 can also carry `booth`. |
 | `$set: { email }` | string | Always set to identify the person |
 
-**Sources**: AgentInstructionsHero.astro, DemoBooking.astro, BlogRequestDemo.astro,
+**Sources**: booking-request.ts (the homepage), AgentInstructionsHero.astro, DemoBooking.astro, BlogRequestDemo.astro,
 BlogNewsletterCTA.astro, BrokenLinkReportForm.astro
 
 Replaces the old `demo_requested`, `blog_demo_requested`, and
@@ -56,7 +58,8 @@ Current `action` values:
 | action | locations |
 |--------|-----------|
 | `book_demo` | `hero`, `home_readiness` (the homepage's last band), `nav`, `mobile_menu`, `pricing_growth`, `pricing_enterprise`, `docs_welcome`, `docs_get_started`, `customers_listing`, `agent_governance_footer` |
-| `swap_surface` | `docs_factory` (homepage: the names on the sign outside the factory; `campaign` is the kind of content: `docs`, `internal`, or `agents`) |
+| `open_factory_spot` | `hero` (homepage: a press on a marker in the picture of the factory; `campaign` is the place: `funnel`, `strategy`, `checks`, `tests`, `lens`, `held`, `team`, or `out`. Pointing at a marker opens its note too, without an event) |
+| `open_booking_form` | `hero`, `home_readiness` (homepage: opens or closes the box that asks for an email; its Book button is `book_demo`) |
 | `open_setup_prompt` | `hero` (homepage: opens or closes the box with the sentence that sets up a Docs Factory from an agent) |
 | `copy_setup_prompt` | `hero`, `home_readiness` (the homepage's last band); copies that sentence |
 | `view_docs_tool` | `home_community` (homepage: a tool or framework on the wall, with its author's surname in `campaign`) |

@@ -709,33 +709,30 @@ test('website routes are canonicalized to /, /meet, and /pricing', async () => {
   }
 });
 
-test('homepage shows one kind of content at a time and leads to a readiness review or setup', async () => {
+test('homepage explains the places in its picture and leads to a readiness review or setup', async () => {
   const homeResponse = await fetch(`${preview.baseUrl}/`);
   assert.equal(homeResponse.status, 200);
   const homeHtml = await homeResponse.text();
 
-  // The factory starts on the first kind of content and swaps on a press. The
-  // smoke harness doesn't run the client-side script.
-  const factory = homeHtml.match(/<div(?=[^>]*\sdata-factory[\s>])[^>]*>/)?.[0];
-  assert.ok(factory);
-  const surfaces = factory.match(/data-surfaces="([^"]+)"/)?.[1].split(' ') ?? [];
-  assert.equal(factory.match(/data-surface="([^"]+)"/)?.[1], surfaces[0]);
-  for (const surface of surfaces) assert.match(homeHtml, new RegExp(`data-for="${surface}"`));
-  assert.equal(homeHtml.match(/<button(?=[^>]*type="button")(?=[^>]*data-factory-swap)[^>]*>/g)?.length, surfaces.length);
+  // Every marker in the picture at the top has a note that its button points to.
+  const spots = [...homeHtml.matchAll(/<button(?=[^>]*data-track-action="open_factory_spot")[^>]*aria-describedby="([^"]+)"[^>]*>/g)].map((match) => match[1]);
+  assert.ok(spots.length > 0);
+  for (const spot of spots) assert.match(homeHtml, new RegExp(`id="${spot}"`));
+
   assert.match(homeHtml, /<a(?=[^>]*href="https:\/\/dogbench\.ai")(?=[^>]*data-track-location="home_best_agent")[^>]*>/);
 
   assert.match(homeHtml, /<a(?=[^>]*href="#docs")(?=[^>]*data-track-location="what_it_maintains")[^>]*>/);
   assert.match(homeHtml, /id="docs"/);
-  assert.match(homeHtml, /<a(?=[^>]*href="\/meet#book")(?=[^>]*data-track-location="hero")[^>]*>/);
 
   assert.equal(homeHtml.match(/data-customer-logo-carousel="factory"/g)?.length, 1);
   assert.match(homeHtml, /id="demo"/);
   assert.match(homeHtml, /<summary(?=[^>]*data-track-action="open_setup_prompt")(?=[^>]*data-track-location="hero")[^>]*>/);
   for (const location of ['hero', 'home_readiness']) {
+    assert.match(homeHtml, new RegExp(`<form(?=[^>]*action="https://submit-form\\.com/)(?=[^>]*data-book-review="${location}")[^>]*>`));
+    assert.match(homeHtml, new RegExp(`<button(?=[^>]*data-track-action="book_demo")(?=[^>]*data-track-location="${location}")[^>]*>`));
     assert.match(homeHtml, new RegExp(`<button(?=[^>]*data-track-action="copy_setup_prompt")(?=[^>]*data-track-location="${location}")[^>]*>`));
   }
   assert.match(homeHtml, /data-section-tracked="testimonials"/);
-  assert.match(homeHtml, /<a(?=[^>]*href="\/meet#book")(?=[^>]*data-track-location="home_readiness")[^>]*>/);
   assert.match(homeHtml, /data-track-action="ask_ai"/);
   assert.match(homeHtml, /data-track-location="homepage_ask_ai"/);
 });

@@ -7,9 +7,18 @@ routePath: /
 
 Promptless learns your content strategy, rebuilds your docs around it, and writes documentation tests. That way, 80–95% of doc updates merge without needing human review.
 
-It watches pull requests, Slack threads, tickets, meetings, and session traces. Every update goes through checks for links and style, your term base, doc tests, and evals. Then it merges, or goes to someone on your team to decide if it's a pricing change or a new page.
+[Book a readiness review](https://savvycal.com/promptless/discovery), or tell your agent: "Build our Docs Factory with promptless.ai/setup.md"
 
-[Book a readiness review](https://promptless.ai/meet#book), or tell your agent: "Build our Docs Factory with promptless.ai/setup.md"
+The picture shows a factory in a mountain valley at dusk. Pull requests, Slack threads, and support tickets blow in on the wind. Your docs team is in the lit window upstairs. Finished docs sail away as paper boats, and one red boat waits at the dock. The places you can point at:
+
+- **Your team:** Govern the factory and set controls relevant to your team.
+- **Signals:** PRs, Slack threads, meeting transcripts, session traces, and more. The logos are GitHub, Slack, Jira, Notion, Linear, Claude, Zoom, Intercom, PostHog, and Datadog.
+- **Content strategy alignment:** Every draft starts with an understanding of your audiences, personas, and user journeys.
+- **Static checks:** Your term base, links, and style get checked on every update.
+- **Doc tests:** Procedures get deterministically tested, and the factory writes the tests.
+- **Agent Lens:** Your factory builds evals to test if agents can actually follow your documentation to complete critical journeys.
+- **Any docs surface:** Customer-facing docs, internal docs, or agent instructions.
+- **Review controls:** You set the rules for what Promptless holds for your team's review.
 
 ## Serving Fortune 500 enterprises and fast-growing startups alike
 
@@ -85,9 +94,9 @@ Promptless translated Helm's docs, and the maintainers merged every pull request
 - [Portuguese](https://github.com/helm/helm-www/pull/2016): 110 pages
 - [French](https://github.com/helm/helm-www/pull/2018): 107 pages
 
-## Your factory is built on years of work by the docs community
+## Your factory runs on tools and frameworks that docs teams already trust
 
-Docs teams were building their own frameworks, linters and tests long before agents came along. Promptless knows how to put them to work on your docs.
+Docs teams were building open-source frameworks, linters and tests long before agents came along. Promptless builds on that work, and we support the projects and communities behind it.
 
 - **[Vale](https://vale.sh/):** Linter for style guides, by Joseph Kato
 - **[Diátaxis](https://diataxis.fr/):** Framework for page types, by Daniele Procida
@@ -114,7 +123,7 @@ Promptless came first out of ten. It's the same agent that runs your factory.
 
 ## Are your docs ready for a Docs Factory?
 
-We'll go through your docs with you on a call and send you a scorecard to share with your team. If your docs are a mess, we can rebuild them with you. [Book a readiness review](https://promptless.ai/meet#book).
+We'll go through your docs with you on a call and send you a scorecard to share with your team. If your docs are a mess, we can rebuild them with you. [Book a readiness review](https://savvycal.com/promptless/discovery).
 
 A sample scorecard:
 

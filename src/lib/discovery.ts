@@ -1,6 +1,18 @@
 export const discoveryLink = 'promptless/discovery';
 export const discoveryUrl = `https://savvycal.com/${discoveryLink}`;
 
+/**
+ * The booking page with an email filled in, and where the visitor came from recorded on the booking.
+ * https://docs.savvycal.com/prefilling-data-on-scheduling-links
+ * https://docs.savvycal.com/storing-custom-metadata-on-events
+ */
+export function bookingPage(email: string, metadata: Record<string, string>) {
+  const page = new URL(discoveryUrl);
+  page.searchParams.set('email', email);
+  for (const [key, value] of Object.entries(metadata)) page.searchParams.set(`metadata[${key}]`, value);
+  return page.href;
+}
+
 type Tracking = {
   get_distinct_id?: () => string;
   get_session_id?: () => string;

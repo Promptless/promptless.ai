@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bookingListener, discoveryLink, discoveryMetadata } from '../../src/lib/discovery';
+import { bookingListener, bookingPage, discoveryLink, discoveryMetadata } from '../../src/lib/discovery';
 
 test('preserves attribution and content intent without copying arbitrary parameters', () => {
   const page = new URL('https://promptless.ai/meet?utm_campaign=pig-launch&utm_source=skill-issue&content=agent-instructions&email=secret@example.com');
@@ -28,4 +28,11 @@ test('counts completed Discovery bookings once and keeps extra contact data out 
     listen(new CustomEvent('savvycal.scheduled', { detail: { id, link, email: 'sarah@example.com' } }));
   }
   assert.deepEqual(events, [['demo_booked', { provider: 'savvycal', booking_uid: 'one', meeting_type: 'discovery', source: '/meet' }]]);
+});
+
+test('the booking page gets the exact email and where the visitor came from', () => {
+  const page = new URL(bookingPage('sam+docs@example.com', { campaign: 'readiness_review', source: '/' }));
+  assert.equal(page.origin + page.pathname, `https://savvycal.com/${discoveryLink}`);
+  assert.deepEqual([...page.searchParams], [['email', 'sam+docs@example.com'], ['metadata[campaign]', 'readiness_review'], ['metadata[source]', '/']]);
+  assert.ok(!page.search.includes('+'));
 });
