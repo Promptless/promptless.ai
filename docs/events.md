@@ -16,6 +16,8 @@ Add new events here first, then implement.
 
 The Discovery embed records a confirmed scheduling event once per booking ID. It includes `booking_uid`, `provider`, `meeting_type`, `source` (the originating page) and `campaign` when present. Do not count a form submission as a booking. Reconcile by provider and booking ID before combining this signal with server-side reporting.
 
+The homepage opens SavvyCal in its own tab, where this event can't fire. Those bookings carry `campaign: readiness_review`, the visitor's `posthog_distinct_id` and the rest of `discoveryMetadata` in their SavvyCal metadata instead.
+
 ## `email_captured`
 
 Fires every time a visitor gives us their email, regardless of context.
@@ -23,12 +25,12 @@ Fires every time a visitor gives us their email, regardless of context.
 | Property | Type | Description |
 |----------|------|-------------|
 | `intent` | string | Why they gave it: `demo`, `newsletter`, `free_tool` |
-| `location` | string | Where: `hero`, `demo_page`, `blog`, `free_tools` |
-| `campaign` | string | Campaign slug or empty |
+| `location` | string | Where: `hero`, `home_readiness` (the homepage's last band), `demo_page`, `blog`, `free_tools` |
+| `campaign` | string | Campaign slug or empty. `readiness_review` on the homepage |
 | `meeting` | string | `/lavacon` only: `follow_up`, the follow-up call tile that opens the form. Events before 2026-10-27 can also carry `booth`. |
 | `$set: { email }` | string | Always set to identify the person |
 
-**Sources**: HeroV2.astro, DemoBooking.astro, BlogRequestDemo.astro,
+**Sources**: booking-request.ts (the homepage), AgentInstructionsHero.astro, DemoBooking.astro, BlogRequestDemo.astro,
 BlogNewsletterCTA.astro, BrokenLinkReportForm.astro
 
 Replaces the old `demo_requested`, `blog_demo_requested`, and
@@ -55,19 +57,26 @@ Current `action` values:
 
 | action | locations |
 |--------|-----------|
-| `book_demo` | `hero`, `nav`, `mobile_menu`, `pricing_growth`, `pricing_enterprise`, `docs_welcome`, `docs_get_started`, `customers_listing`, `agent_governance_footer` |
+| `book_demo` | `hero`, `home_readiness` (the homepage's last band), `nav`, `mobile_menu`, `pricing_growth`, `pricing_enterprise`, `docs_welcome`, `docs_get_started`, `customers_listing`, `agent_governance_footer` |
+| `open_factory_spot` | `hero` (homepage: a press on a marker in the picture of the factory; `campaign` is the place: `funnel`, `strategy`, `checks`, `tests`, `lens`, `held`, `team`, or `out`. Pointing at a marker opens its note too, without an event) |
+| `open_booking_form` | `hero`, `home_readiness` (homepage: opens or closes the box that asks for an email; its Book button is `book_demo`) |
+| `open_setup_prompt` | `hero` (homepage: opens or closes the box with the sentence that sets up a Docs Factory from an agent) |
+| `copy_setup_prompt` | `hero`, `home_readiness` (the homepage's last band); copies that sentence |
+| `view_docs_tool` | `home_community` (homepage: a tool or framework on the wall, with its author's surname in `campaign`) |
+| `view_solution` | `what_it_maintains` (homepage card; `docs` in `campaign`) |
 | `sign_up` | `nav`, `mobile_menu`, `pricing_startup` |
 | `sign_in` | `nav`, `mobile_menu` |
 | `watch_demo` | `jobs_page` |
 | `use_free_tool` | `free_tools` |
-| `view_commits` | `demo_social_proof` |
-| `read_customer_story` | `home_case_studies` (homepage Case studies cards), `customers_listing` (the `/customers` page); the story's URL is in `link_url` |
+| `view_commits` | `home_real_change` (homepage: the pull request behind the timeline), `home_public_updates` (homepage: a translation, such as `helm-ja` in `campaign`), `demo_social_proof` |
+| `read_security_docs` | `home_stack` (homepage) |
+| `hero_toolchain` | `home_stack` (homepage logos on the belt; the tool in `campaign`) |
+| `read_customer_story` | `customers_listing` (the `/customers` page); the story's URL is in `link_url` |
 | `ask_ai` | `homepage_ask_ai` (provider in `campaign`: `claude`, `chatgpt`, `gemini`, or `perplexity`) |
 | `wtd_sign_up` | `hero_callout` |
 | `banner_cta` | `announcement_banner` |
-| `view_event` | `nav` (homepage announcement slot; event slug in `campaign`, e.g. `lavacon-2026`) |
 | `choose_meeting` | `lavacon_hero_follow_up` (the `/lavacon` tile that opens the booking form for a follow-up call; events before 2026-10-27 can also carry `lavacon_hero_booth`) |
-| `view_dogbench` | `footer` (Content column link), `footer_card` (homepage-only card); both open dogbench.ai |
+| `view_dogbench` | `footer` (Content column link), `home_best_agent` (homepage: the card beside "Powered by the best agent for documentation"); both open dogbench.ai |
 | `select_docs_product` | `nav`, `mobile_menu`, `docs_sidebar`, `footer` (product ID in `campaign`: `for_docs` or `agent_instructions`) |
 | `book_demo` (Agent Score) | `agent_score_landing`, `agent_score_report` (the Promptless block at the end of each Agent Score page) |
 | `read_blog_post` | `agent_score_landing`, `agent_score_report` (links to the "We scored 100" post) |
@@ -88,13 +97,13 @@ Also fires `gtag('event', 'cta_click', ...)` for Google Analytics.
 
 ## `section_viewed`
 
-Fires when a homepage section enters the viewport (50%+ visible). Once per
+Fires when a tracked section enters the viewport (50%+ visible). Once per
 section per page load.
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `section` | string | Section name: `overview`, `testimonials`, `demo`, `how-promptless-works`, `capabilities`, `ask-ai`, `agent-differentiation`, `agent-impact-examples`, `agent-mid-cta`, `agent-learning-loop`, `agent-governance`, `agent-faq`, or `agent-final-cta` |
-| `page` | string | Pathname (always `/` for homepage) |
+| `section` | string | Section name: `overview`, `docs-factory`, `directing`, `what-it-maintains`, `testimonials`, `community`, `best-agent`, `stack`, `readiness`, `smarter-agents`, `improvement-stats`, `how-promptless-works`, `capabilities`, `ask-ai`, `agent-differentiation`, `agent-impact-examples`, `agent-mid-cta`, `agent-learning-loop`, `agent-governance`, `agent-faq`, or `agent-final-cta` |
+| `page` | string | Pathname |
 
 **Component**: Inline IntersectionObserver in `posthog.astro`. Elements opt in
 with `data-section-tracked="<name>"` — a data attribute (not id) so the desktop
@@ -125,13 +134,9 @@ Fires when a visitor starts playing an embedded video.
 |----------|------|-------------|
 | `video_id` | string | Video identifier (YouTube video ID or slug) |
 | `video_title` | string | Human-readable title |
-| `location` | string | Page where the video appears: `demo`, `homepage` |
+| `location` | string | Page where the video appears: `demo` |
 
-**Component**: `LoopVideo.astro` on the homepage and `VideoEmbed.astro`
-elsewhere. Not yet implemented. The homepage video is a self-hosted, muted
-loop (`/videos/promptless-explainer.mp4`) that autoplays in view, so count a
-play only when the visitor presses play or unmutes, not on autoplay. Its
-native `<video>` element exposes `play`, `timeupdate`, and `ended` events.
+**Component**: `VideoEmbed.astro`. Not yet implemented.
 
 ---
 
@@ -145,9 +150,7 @@ Fires at 25%, 50%, 75%, 100% watch milestones.
 | `percent` | number | `25`, `50`, `75`, `100` |
 | `seconds_watched` | number | Elapsed watch time |
 
-**Component**: `LoopVideo.astro` (homepage, native `<video>` events) and
-`VideoEmbed.astro` (other pages, YouTube IFrame Player API). Not yet
-implemented.
+**Component**: `VideoEmbed.astro` (YouTube IFrame Player API). Not yet implemented.
 
 ---
 

@@ -1,0 +1,683 @@
+---
+// The top of the homepage: a factory in a valley at dusk. The team is in the lit window upstairs, updates pass their checks
+// in the windows below, and finished docs sail off as paper boats. The picture is a painted 3D scene that loops, in one
+// shape for wide screens and one for phones. Places a visitor can point at are listed in valley.ts.
+import BookReview from './BookReview.astro';
+import Menu from './Menu.astro';
+import SetupPrompt from './SetupPrompt.astro';
+import SpotIcon from './SpotIcon.astro';
+import { SPOTS } from './valley';
+
+/** `size` evens them out, since the files leave different amounts of room around the logo. */
+const AGENTS = [
+  { src: '/agent-score/agents/claude.png', size: '1.15rem' },
+  { src: '/agent-score/agents/codex.png', size: '1.6rem' },
+  { src: '/site/logos/agents/agent-cursor.png', size: '1.1rem' },
+];
+const place = (name: string, { x, y, w, h }: (typeof SPOTS)[number]['wide']) => `--${name}-x:${x}%;--${name}-y:${y}%;--${name}-w:${w}%;--${name}-h:${h}%;`;
+---
+
+<section id="_top" class="pl-valley" data-section-tracked="overview" aria-labelledby="pl-valley-title">
+  <div class="pl-valley-view" data-valley>
+    <picture>
+      <source media="(max-width: 62rem)" srcset="/site/valley/valley-tall.webp" width="960" height="1560" />
+      <img
+        src="/site/valley/valley.webp"
+        width="2160"
+        height="1620"
+        fetchpriority="high"
+        alt="A factory in a mountain valley at dusk, by the water. In the big lit window upstairs are the shadows of two people: one points at a plan of four machines on the wall, and the other holds a page. In the windows below, pages stop at four machines in turn. Finished docs sail out of the door and away as paper boats. On the dock, somebody holds a lantern over one red boat that waits."
+      />
+    </picture>
+    <video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-wide="/site/valley/valley.mp4" data-tall="/site/valley/valley-tall.mp4"></video>
+    <ul class="pl-valley-spots" aria-label="What happens in the factory">
+      {
+        SPOTS.map(({ id, title, words, logos, wide, tall }) => (
+          <li class:list={[`is-${id}`, { 'is-wide-only': !tall }]} style={place('wide', wide) + place('tall', tall ?? wide)} data-spot>
+            <button type="button" aria-label={title} aria-describedby={`pl-spot-${id}`} data-track-action="open_factory_spot" data-track-funnel="evaluation" data-track-location="hero" data-track-campaign={id}>
+              <span data-spot-marker><SpotIcon {id} /></span>
+            </button>
+            <div id={`pl-spot-${id}`} class="pl-valley-note" role="tooltip" data-spot-note>
+              <strong>{title}</strong>
+              <p>{words}</p>
+              {logos && <p class="pl-valley-logos">{logos.map(({ name, src, size }) => <span><img src={src} alt={name} width="18" height="18" loading="lazy" style={`width: ${size}`} /></span>)}</p>}
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+
+  <div class="pl-valley-pitch">
+    <h1 id="pl-valley-title" data-keep-clear><span>Stop babysitting Claude.</span> <span>Direct a Docs Factory.</span></h1>
+    <p data-keep-clear>
+      Promptless learns your content strategy, rebuilds your docs around it, and writes documentation tests.
+      That way, <strong>80–95%</strong> of doc updates merge without needing human review.
+    </p>
+    <div class="pl-valley-actions" data-keep-clear>
+      <Menu action="open_booking_form" location="hero">
+        <Fragment slot="button">Book a readiness review</Fragment>
+        <BookReview location="hero" />
+      </Menu>
+      <Menu class="is-outline" action="open_setup_prompt" location="hero">
+        <Fragment slot="button">
+          <span class="pl-valley-agents" aria-hidden="true">{AGENTS.map(({ src, size }) => <span><img src={src} alt="" width="16" height="16" style={`width: ${size}; height: ${size}`} /></span>)}</span>
+          Set up with your agent
+        </Fragment>
+        <p id="pl-valley-tell">Tell your agent:</p>
+        <SetupPrompt location="hero" introducedBy="pl-valley-tell" />
+      </Menu>
+    </div>
+  </div>
+</section>
+<div class="pl-valley-shallows" aria-hidden="true"></div>
+
+<script>
+  import { bringIn, openNotes } from './spots';
+
+  document.querySelectorAll<HTMLElement>('[data-valley]').forEach((view) => {
+    openNotes(view, [...document.querySelectorAll<HTMLElement>('[data-keep-clear]')]);
+
+    // The picture fades in when all of it is there, and then the markers come in.
+    const drawn = view.querySelector('img')?.decode().catch(() => undefined);
+    void drawn?.then(() => {
+      view.setAttribute('data-drawn', '');
+      bringIn(view);
+    });
+
+    // The still picture is there first. The loop fades in over it once it can play, and rests while it is off screen.
+    const video = view.querySelector('video');
+    if (!video || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const phone = window.matchMedia('(max-width: 62rem)');
+    let onScreen = false;
+    const play = () => {
+      if (onScreen) video.play().catch(() => undefined);
+      else video.pause();
+    };
+    const load = () => {
+      view.removeAttribute('data-moving');
+      video.src = (phone.matches ? video.dataset.tall : video.dataset.wide) ?? '';
+      play();
+    };
+    video.addEventListener('playing', () => view.setAttribute('data-moving', ''));
+    phone.addEventListener('change', load);
+    new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+      if (video.src) play();
+      else if (onScreen) load();
+    }).observe(view);
+  });
+</script>
+
+<style>
+  .pl-valley {
+    --amber: #ffd78a;
+    --dusk: #141c54;
+    position: relative;
+    background: var(--dusk);
+    color: var(--fac-white);
+    overflow: hidden;
+  }
+
+  .pl-valley ul,
+  .pl-valley li,
+  .pl-valley p {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* The picture and the header fill the window together, with a little to spare. Its lower part is the scene, and above that is only
+     sky, so a wide window crops the sky and a tall one makes the picture (--box) wider than the page. --sky is what is left above
+     the roof, for the words. */
+  .pl-valley,
+  .pl-valley-shallows {
+    --view: max(52vw, 100svh - 5rem);
+    --box: max(100vw, var(--view) * 4 / 3);
+    --sky: calc(var(--view) - var(--box) * 0.309);
+  }
+
+  .pl-valley-view {
+    position: relative;
+    height: var(--view);
+    overflow: hidden;
+  }
+
+  .pl-valley-view :is(picture, video, ul) {
+    position: absolute;
+    bottom: 0;
+    left: calc((100vw - var(--box)) * 0.66);
+    width: var(--box);
+    max-width: none;
+    aspect-ratio: 4 / 3;
+  }
+
+  /* The bottom of the picture again, upside down, so the water goes on and gets dark behind the next section. */
+  .pl-valley-shallows {
+    position: relative;
+    height: 0;
+  }
+
+  .pl-valley-shallows::before {
+    content: '';
+    position: absolute;
+    inset: -1px 0 auto;
+    height: 13rem;
+    background:
+      linear-gradient(0deg, rgb(12 17 54 / 0.7), rgb(17 23 72 / 0.88) 45%, var(--fac-navy)),
+      url('/site/valley/valley.webp') calc((100vw - var(--box)) * 0.66) 100% / var(--box) auto no-repeat;
+    transform: scaleY(-1);
+  }
+
+  .pl-valley-view img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+  }
+
+  @media (scripting: enabled) {
+    .pl-valley-view picture {
+      opacity: 0;
+      transition: opacity 700ms ease;
+    }
+
+    .pl-valley-view[data-drawn] picture {
+      opacity: 1;
+    }
+  }
+
+  .pl-valley-view video {
+    opacity: 0;
+    transition: opacity 600ms ease;
+  }
+
+  .pl-valley-view[data-moving] video {
+    opacity: 1;
+  }
+
+  /* The sky runs up into the header. */
+  .pl-valley-view::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(var(--dusk), rgb(20 28 84 / 0.35) 14%, rgb(20 28 84 / 0) 34%), linear-gradient(0deg, rgb(12 17 54 / 0.7), rgb(12 17 54 / 0) 7%);
+    pointer-events: none;
+  }
+
+  .pl-valley-view ul {
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .pl-valley-spots li {
+    position: absolute;
+    top: var(--wide-y);
+    left: var(--wide-x);
+    width: var(--wide-w);
+    height: var(--wide-h);
+    font-size: clamp(0.96rem, 0.95vw, 1.45rem);
+    translate: -50% 0;
+  }
+
+  .pl-valley-spots button {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0.6rem;
+    font: inherit;
+    background: none;
+    color: var(--fac-white);
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .pl-valley-spots button > span {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.8em;
+    height: 1.8em;
+    border: 1.5px solid var(--amber);
+    border-radius: 50%;
+    background: #1b2260;
+    color: var(--amber);
+    box-shadow: 0 0 0.9em rgb(255 196 96 / 0.38);
+    opacity: 0;
+    transform: scale(0.4);
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, scale 140ms ease, opacity 260ms ease, transform 520ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+
+  /* The markers come in one at a time (bringIn in spots.ts). */
+  .pl-valley-spots [data-in] button > span {
+    opacity: 1;
+    transform: none;
+  }
+
+  .pl-valley-spots button > span::before {
+    content: '';
+    position: absolute;
+    inset: -1.5px;
+    border: 1.5px solid var(--amber);
+    border-radius: 50%;
+    opacity: 0;
+  }
+
+  .pl-valley-spots button :global(svg) {
+    width: 1.06em;
+    height: 1.06em;
+  }
+
+  .pl-valley-spots .is-funnel button {
+    align-items: center;
+  }
+
+  .pl-valley-spots .is-team button {
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+
+  /* On the corner of the window, half outside it. */
+  .pl-valley-spots .is-team button > span {
+    margin: -0.7em 0 0 -0.9em;
+  }
+
+  .pl-valley-spots .is-out button {
+    justify-content: flex-end;
+  }
+
+  .pl-valley-spots .is-held button {
+    align-items: flex-start;
+  }
+
+  /* A hint of the red boat it belongs to. */
+  .pl-valley-spots .is-held {
+    --amber: #ff9c89;
+  }
+
+  .pl-valley-spots .is-held button > span {
+    box-shadow: 0 0 0.9em rgb(255 140 118 / 0.3);
+  }
+
+  /* An open note goes over everything else in the picture. */
+  .pl-valley-spots:has([data-open]) {
+    z-index: 3;
+  }
+
+  .pl-valley-spots [data-open] {
+    z-index: 1;
+  }
+
+  .pl-valley-spots [data-open] button > span {
+    border-color: var(--amber);
+    background: var(--amber);
+    color: var(--fac-navy);
+    scale: 1.12;
+  }
+
+  /* Around the marker, since the button is as big as the place. */
+  .pl-valley-spots button:focus-visible {
+    outline: none;
+  }
+
+  .pl-valley-spots button:focus-visible > span {
+    outline: 2.5px solid var(--fac-white);
+    outline-offset: 3px;
+  }
+
+  /* spots.ts puts it next to its marker, as wide as its longest line, and says which side it is on. */
+  .pl-valley-note {
+    --paper: var(--fac-cream);
+    position: absolute;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: 20.5em;
+    padding: 0.95em 1.25em 1.1em;
+    border-radius: 0.95em;
+    background: var(--paper);
+    box-shadow: 0 0.2em 0.6em rgb(8 12 44 / 0.3), 0 1.2em 2.8em rgb(8 12 44 / 0.45);
+    color: #454c78;
+    isolation: isolate;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: auto;
+    cursor: text;
+    transition: opacity 140ms ease, visibility 140ms;
+  }
+
+  .pl-valley-note strong {
+    display: block;
+    margin-bottom: 0.2em;
+    color: var(--fac-navy);
+    font-family: var(--fac-title);
+    font-size: 1.32em;
+    font-weight: 550;
+    line-height: 1.15;
+    letter-spacing: -0.012em;
+  }
+
+  .pl-valley-note p {
+    font-size: 0.94em;
+    line-height: 1.45;
+    text-wrap: balance;
+  }
+
+  .pl-valley-note .pl-valley-logos {
+    display: flex;
+    gap: 0.3em;
+    margin-top: 0.8em;
+  }
+
+  .pl-valley-logos span {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.65em;
+    height: 1.65em;
+    border-radius: 50%;
+    background: var(--fac-white);
+    box-shadow: 0 0 0 1px rgb(20 28 84 / 0.1), 0 1px 3px rgb(20 28 84 / 0.12);
+    overflow: hidden;
+  }
+
+  .pl-valley-logos img {
+    height: auto;
+    margin: 0;
+  }
+
+  /* Fills the gap to the marker (GAP in spots.ts), so the pointer never leaves on its way to the note. */
+  .pl-valley-note[data-side]::before {
+    content: '';
+    position: absolute;
+    cursor: default;
+  }
+
+  .pl-valley-note[data-side='over']::before { inset: 100% 0 -14px; }
+  .pl-valley-note[data-side='under']::before { inset: -14px 0 100%; }
+  .pl-valley-note[data-side='left']::before { inset: 0 -14px 0 100%; }
+  .pl-valley-note[data-side='right']::before { inset: 0 100% 0 -14px; }
+
+  /* The corner that points at the marker. */
+  .pl-valley-note[data-side]::after {
+    content: '';
+    position: absolute;
+    top: var(--tail);
+    left: var(--tail);
+    z-index: -1;
+    width: 13px;
+    height: 13px;
+    border-radius: 3px;
+    background: var(--paper);
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+
+  .pl-valley-note[data-side='over']::after { top: calc(100% - 2px); }
+  .pl-valley-note[data-side='under']::after { top: 2px; }
+  .pl-valley-note[data-side='left']::after { left: calc(100% - 2px); }
+  .pl-valley-note[data-side='right']::after { left: 2px; }
+
+  .pl-valley-spots [data-open] .pl-valley-note {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .pl-valley-spots [data-open] .pl-valley-note {
+      animation: pl-valley-note 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+
+    .pl-valley-note[data-side='over'] { --from: 0 6px; }
+    .pl-valley-note[data-side='under'] { --from: 0 -6px; }
+    .pl-valley-note[data-side='left'] { --from: 6px 0; }
+    .pl-valley-note[data-side='right'] { --from: -6px 0; }
+  }
+
+  @keyframes pl-valley-note {
+    from {
+      translate: var(--from, none);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* A ring goes out once as a marker lands. */
+    .pl-valley-spots [data-in] button > span::before {
+      animation: pl-valley-ring 1100ms 160ms ease-out;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pl-valley-spots button > span {
+      transform: none;
+    }
+  }
+
+  @keyframes pl-valley-ring {
+    from {
+      opacity: 0.9;
+      transform: none;
+    }
+
+    to {
+      opacity: 0;
+      transform: scale(1.9);
+    }
+  }
+
+  /* The words sit in the middle of the sky. The layer lets the pointer through to the places in the picture. */
+  .pl-valley-pitch {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: var(--sky);
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .pl-valley-pitch > * {
+    pointer-events: auto;
+  }
+
+  .pl-valley h1 {
+    margin: 0;
+    color: inherit;
+    font-family: var(--fac-title);
+    /* Grows slower than the window, so on a big screen it still belongs with the words and buttons under it. */
+    font-size: min(2.4rem + 2.5vw, var(--sky) * 0.205, 5.75rem);
+    font-optical-sizing: auto;
+    font-weight: 400;
+    line-height: 0.99;
+    letter-spacing: -0.032em;
+    text-wrap: balance;
+  }
+
+  .pl-valley h1 span {
+    display: block;
+  }
+
+  .pl-valley .pl-valley-pitch > p {
+    max-width: 48em;
+    margin-top: clamp(0.8rem, 1.5vw, 1.75rem);
+    color: #f1f1ff;
+    font-size: clamp(1rem, 0.56rem + 0.6vw, 1.35rem);
+    line-height: 1.5;
+    text-shadow: 0 0 1.2em rgb(30 30 100 / 0.7);
+    text-wrap: balance;
+  }
+
+  .pl-valley-pitch > p strong {
+    color: var(--amber);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .pl-valley-actions {
+    position: relative;
+    display: flex;
+    gap: 0.75rem;
+    margin-top: clamp(0.95rem, 1.6vw, 1.75rem);
+  }
+
+  .pl-valley-actions {
+    --menu-fill: var(--fac-white);
+    --menu-line: var(--fac-white);
+    --menu-ink: var(--fac-navy);
+    --menu-fill-hover: var(--amber);
+    --menu-line-hover: var(--amber);
+    --setup-size: 1.3rem;
+    --setup-button: 1.02rem;
+  }
+
+  .pl-valley-actions .is-outline {
+    --menu-fill: rgb(27 34 96 / 0.72);
+    --menu-line: rgb(255 255 255 / 0.75);
+    --menu-ink: var(--fac-white);
+    --menu-fill-hover: #33408f;
+    --menu-line-hover: var(--fac-white);
+    --menu-pad: 0 1.1rem 0 0.75rem;
+  }
+
+  .pl-valley-agents {
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  .pl-valley-agents span {
+    display: grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 50%;
+    background: var(--fac-white);
+    overflow: hidden;
+  }
+
+  .pl-valley-agents img {
+    margin: 0;
+  }
+
+  .pl-valley #pl-valley-tell {
+    margin: 0 0 0.5rem;
+    color: #59618f;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  /* The tall picture. The words come first, and the picture's own sky goes up behind them. */
+  @media (max-width: 62rem) {
+    .pl-valley {
+      padding-bottom: 86vw;
+      background: var(--dusk);
+    }
+
+    .pl-valley-shallows::before {
+      height: 9rem;
+      background-image:
+        linear-gradient(0deg, rgb(12 17 54 / 0.8), var(--fac-navy)),
+        url('/site/valley/valley-tall.webp');
+      background-position: 0 100%;
+      background-size: 100% auto;
+    }
+
+    .pl-valley-pitch {
+      position: relative;
+      height: auto;
+      min-height: calc(100svh - 5rem - 86vw);
+      padding: 1rem 1.25rem 0;
+    }
+
+    .pl-valley-view {
+      position: absolute;
+      inset: 0;
+      height: auto;
+    }
+
+    .pl-valley-view :is(picture, video, ul) {
+      left: 0;
+      width: 100%;
+      aspect-ratio: 960 / 1560;
+    }
+
+    /* The sky fades out behind the words, wherever the picture's top edge falls. */
+    .pl-valley-view :is(picture, video) {
+      mask-image: linear-gradient(transparent, #000 34%);
+    }
+
+    .pl-valley-view::after {
+      background: linear-gradient(var(--dusk), rgb(20 28 84 / 0) 26%), linear-gradient(0deg, rgb(12 17 54 / 0.8), rgb(12 17 54 / 0) 7%);
+    }
+
+    .pl-valley-spots .is-wide-only {
+      display: none;
+    }
+
+    .pl-valley-spots li {
+      top: var(--tall-y);
+      left: var(--tall-x);
+      width: var(--tall-w);
+      height: var(--tall-h);
+    }
+
+    .pl-valley h1 {
+      font-size: clamp(1.9rem, 8.9vw, 4rem);
+    }
+
+    .pl-valley .pl-valley-pitch > p {
+      max-width: 40rem;
+      font-size: 1.06rem;
+    }
+
+    /* A box opens in the middle of the screen, whichever button it belongs to. */
+    .pl-valley-actions {
+      --menu-position: static;
+    }
+  }
+
+  /* On a phone there is just room for a note between the row of markers and the window above it, and the two buttons stack. */
+  @media (max-width: 41rem) {
+    .pl-valley-note {
+      padding: 0.65em 1.05em 0.75em;
+    }
+
+    .pl-valley-actions,
+    .pl-valley-actions .is-outline {
+      --menu-position: relative;
+      --menu-width: 100%;
+      --menu-pad: 0 0.75rem;
+    }
+
+    .pl-valley-actions {
+      flex-direction: column;
+      width: min(21rem, 100%);
+    }
+  }
+
+  @media (max-width: 24rem) {
+    .pl-valley-actions,
+    .pl-valley-actions .is-outline {
+      --menu-pad: 0 0.5rem;
+      --menu-size: 0.94rem;
+    }
+
+    .pl-valley-agents > span + span {
+      margin-left: -0.35rem;
+    }
+  }
+
+  @media (max-width: 21rem) {
+    .pl-valley-agents {
+      display: none;
+    }
+  }
+</style>

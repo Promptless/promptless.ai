@@ -111,10 +111,10 @@ sends a parallel `gtag` event for Google Analytics.
 - `watch_demo` -- jobs_page
 - `use_free_tool` -- free_tools
 - `view_commits` -- demo_social_proof
-- `read_customer_story` -- home_case_studies, customers_listing
+- `read_customer_story` -- customers_listing
 - `ask_ai` -- homepage_ask_ai (AI provider in `campaign`)
 - `select_docs_product` -- nav, mobile_menu, docs_sidebar, footer
-- `view_dogbench` -- footer (Content column link), footer_card (homepage only)
+- `view_dogbench` -- footer (Content column link), home_best_agent (the homepage's card)
 - `share_agent_score`, `view_agent_score_json`, `view_agent_score_markdown` -- agent_score_report
 - `view_agent_score_report` -- agent_score_leaderboard
 - `view_afdocs`, `view_afdocs_author`, `view_agent_docs_spec` -- agent_score_diy, agent_score_credit

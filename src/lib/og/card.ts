@@ -35,15 +35,13 @@ const fontsDir = path.join(repoRoot, 'scripts', 'marketing-image', 'fonts');
 const logoPath = path.join(repoRoot, 'public', 'assets', 'logo_darkbg.svg');
 
 // --- Brand palette --------------------------------------------------------
-// Card design decision (flagged for design review): a dark, premium card in
-// the same family as the marketing composites, with the site's brand blue
-// (--sl-color-accent, #396df1) as the accent. Kept deliberately simple so the
-// title reads clearly in a small unfurl.
-const BG_TOP = '#15171d'; // almost black
-const BG_BOTTOM = '#0a0b0f'; // pure-ish black
-const ACCENT = '#6f8bff'; // lightened brand blue, legible on dark
+// The site's navy and its text colors (src/styles/custom.css). Kept deliberately
+// simple so the title reads clearly in a small unfurl.
+const BG_TOP = '#1a2362';
+const BG_BOTTOM = '#141c54';
+const ACCENT = '#b4beff';
 const FG = '#ffffff';
-const MUTED = '#c3c9d5';
+const MUTED = '#c9d2ff';
 
 export interface OgCardInput {
   /** Page title — the card's headline. */
