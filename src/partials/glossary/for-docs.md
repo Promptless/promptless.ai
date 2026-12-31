@@ -232,7 +232,7 @@ Promptless MCP
 :   The Promptless server that AI assistants and code editors connect to through the Model Context Protocol (MCP). It lets them submit and follow tasks, and review or edit suggestions.
 
 PROMPTLESS.md
-:   The main instruction file in your Agent Knowledge Base. It holds the standing rules Promptless follows on every task.
+:   The main instruction file in your Agent Knowledge Base. It holds the standing rules Promptless follows on every task. Its folder depends on your organization, and the dashboard marks the file Always included.
 
 @Promptless mention
 @Promptless
