@@ -268,6 +268,10 @@ release notes
 repository
 :   A Git project that holds files and their history, on GitHub, GitLab, or another Git host.
 
+Review Item
+Review Items
+:   A proposed documentation change that a task delivers for review in the Promptless dashboard instead of as a suggestion. The task links to it in `review_item_url`.
+
 review queue
 Suggestions page
 :   The list of open suggestions in the dashboard, where your team claims, assigns, filters, and triages them.

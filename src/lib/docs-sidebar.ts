@@ -173,6 +173,7 @@ const forDocsTeach = group('Teach Promptless your docs', [
     { slug: 'docs/for-docs/teach/custom-tasks/analytics-docs-gaps' },
     { slug: 'docs/for-docs/teach/custom-tasks/review-inbound-doc-prs' },
     { slug: 'docs/for-docs/teach/custom-tasks/request-source-author-review' },
+    { slug: 'docs/for-docs/teach/custom-tasks/assistant-conversation-analysis' },
   ]),
 ]);
 
@@ -217,6 +218,7 @@ const forDocsImprove = group('Improve your docs set', [
     { slug: 'docs/for-docs/improve/docs-platform-analytics' },
     { slug: 'docs/for-docs/improve/pylon' },
     { slug: 'docs/for-docs/improve/doc-detective' },
+    { slug: 'docs/for-docs/improve/broken-links' },
     { slug: 'docs/for-docs/improve/restructure-or-merge-sites' },
   ]),
   group('Move to a new docs platform', [
@@ -268,6 +270,7 @@ const forDocsSelfHost = group('Self-host Promptless for Docs', [
   ]),
   group('Operate', [
     { slug: 'docs/for-docs/self-hosting/upgrades' },
+    { slug: 'docs/for-docs/self-hosting/monitor' },
     { slug: 'docs/for-docs/self-hosting/troubleshoot' },
     { slug: 'docs/for-docs/self-hosting/configuration-reference' },
   ]),
