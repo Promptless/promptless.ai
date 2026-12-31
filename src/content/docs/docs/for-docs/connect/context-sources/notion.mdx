@@ -16,6 +16,9 @@ keywords:
   - database_ids
   - product specs
   - read-only Notion
+  - Notion service account
+  - Notion personal access token
+  - Notion API token
 language: en
 audiences:
   - aud-scaleup-docs-team
@@ -37,6 +40,7 @@ sample-questions:
   - How do I connect Notion to Promptless?
   - What can Promptless read from Notion?
   - How do I restrict Promptless to specific Notion pages or databases?
+  - Can Promptless read new top-level Notion pages without reconnecting?
   - Does Promptless store my Notion content?
 sidebar:
   hidden: false
@@ -51,7 +55,7 @@ import { Aside, Steps } from '@astrojs/starlight/components';
   See [Ask Promptless to update your configuration](/docs/for-docs/teach/ask-promptless-to-update-config).
 </Aside>
 
-Connect Notion as a context source so Promptless uses the names and rules your team settled in its Notion specs, PRDs, and databases. Through the connection, Promptless reads only the pages and databases you share with it. Within them, Promptless can:
+Connect Notion as a context source so Promptless uses the names and rules your team settled in its Notion specs, PRDs, and databases. Promptless reads the pages and databases its connection can reach. Within them, Promptless can:
 
 - Search pages and databases by keyword.
 - Read a page as Markdown.
@@ -66,13 +70,18 @@ Promptless reads Notion for context and doesn't publish your docs there. To ask 
   Self-hosted installations connect Notion differently. See [Connect context sources to self-hosted Promptless for Docs](/docs/for-docs/self-hosting/connect-context-sources).
 </Aside>
 
+Your organization has one Notion connection, and connecting one way replaces the other:
+
+- **Connect Notion** authorizes the Promptless app in your workspace. Promptless reads only the pages and data sources you share with the app. A page you add later at the top level of your workspace, even inside a shared teamspace, stays unreadable until you share it. Pages you add inside a shared page are readable.
+- **Use a service account** connects with the API token of a Notion member you create for Promptless. Promptless reads everything that member can read, including new top-level pages, with no page sharing. Choose it when your team often adds top-level pages.
+
 ## Before you start
 
 To add a Notion context source, you need:
 
-- An Admin role in your Promptless organization, to edit the [Configuration page](https://app.gopromptless.ai/configuration).
+- An Admin role in your Promptless organization, to connect a service account and to edit the [Configuration page](https://app.gopromptless.ai/configuration).
 
-## Connect Notion
+## Connect the Promptless app
 
 Skip this section if Notion is already connected on the [Integrations page](https://app.gopromptless.ai/integrations).
 
@@ -88,19 +97,42 @@ Skip this section if Notion is already connected on the [Integrations page](http
 
 To change which pages Promptless can read later, update the Promptless connection's page access in Notion. Then select **Check access** on the Notion card.
 
+## Connect a service account
+
+A Notion personal access token acts as the member who created it. Create a member for Promptless, and give it access to only the pages Promptless should read. To create the member and its token, you need:
+
+- A Notion member seat for Promptless. Guests and restricted members can't create tokens.
+- Permission for that member to create personal access tokens. On the Notion Free plan, only workspace owners can create them. On Business and Enterprise plans, a workspace owner may need to allow the member to create them.
+
+<Steps>
+  1. In Notion, add a member for Promptless, and give it access to the pages Promptless should read.
+
+  2. Sign in to Notion as that member. On Notion's [personal access tokens](https://www.notion.so/developers/tokens) page, create a token with the **Notion API** capability.
+
+  3. On the [Integrations page](https://app.gopromptless.ai/integrations), on the Notion card, select **Use a service account**. If Notion is already connected, select **Switch to a service account**.
+
+  4. In **Notion API token**, paste the token, and then select **Connect**. The Notion card shows the name and email of the member that Promptless reads Notion as.
+</Steps>
+
+Promptless checks the token with Notion before it saves it. If Notion rejects the token, or the token can't read content, the dialog shows an error. Your current Notion connection stays as it was. Create a token with the **Notion API** capability and read access, and paste the whole token.
+
+Notion tokens expire after at most a year. To replace a token before it expires, or when the Notion card shows **Needs reconnect**, create a new token as the same member. Then select **Replace token** on the Notion card and paste the new token.
+
 ## Limit Promptless to specific databases or pages
 
-Promptless can read every page and database shared with the Notion connection. To keep it to specific databases or pages, scope the Notion context source:
+Promptless can read every page and database the Notion connection can reach. To keep it to specific databases or pages, scope the Notion context source:
 
 <Steps>
   1. On the **Context sources** tab of the [Configuration page](https://app.gopromptless.ai/configuration), expand the Notion source. If it isn't listed, select **Add a context source**, and then select **Notion**.
 
-  2. In **Which Notion databases should Promptless read?**, add each database.
+  2. In **Notion databases**, add each database.
 
-  3. **Optional:** In **Specific Notion pages (optional)**, add individual pages.
+  3. **Optional:** In **Notion pages**, add individual pages.
 
   4. Select **Save changes**. For a new source, select **Add context source**.
 </Steps>
+
+With a service account, the **Notion databases** and **Notion pages** lists offer only the 100 databases and the 100 pages edited most recently. To scope the source to one that isn't listed, add its ID in YAML. Without a scope, Promptless still searches everything the member can read.
 
 To set the scope in YAML instead, use the `database_ids` and `page_ids` lists on a `notion` entry:
 
@@ -114,15 +146,16 @@ context_sources:
       - xyz789ghi012
 ```
 
-An entry with no database or page IDs, or no entry, gives Promptless everything shared with the connection. For every context source field, see the [configuration file reference](/docs/for-docs/teach/configuration-reference#context-sources).
+An entry with no database or page IDs, or no entry, gives Promptless everything the connection can reach. For every context source field, see the [configuration file reference](/docs/for-docs/teach/configuration-reference#context-sources).
 
 ## Permissions and data access
 
-Promptless reads only what you share with it in Notion:
+Promptless reads only what its connection can reach in Notion:
 
-| Permission                                        | Access | What Promptless uses it for                                                                                            |
-| ------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Pages and databases you share with the connection | Read   | Searches pages and databases, reads pages as Markdown, and queries database rows. Promptless sends only read requests. |
+| Permission                                                    | Access | What Promptless uses it for                                                                                            |
+| ------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Pages and data sources you share with the Promptless app      | Read   | Searches pages and databases, reads pages as Markdown, and queries database rows. Promptless sends only read requests. |
+| With a service account, everything the Notion member can read | Read   | The same searches and reads. Promptless sends only read requests.                                                      |
 
 ## Disconnect Notion
 
@@ -132,7 +165,7 @@ Promptless reads only what you share with it in Notion:
   2. In the confirmation dialog, select **Delete**.
 </Steps>
 
-Promptless stops using the connection. To revoke the access itself, remove the Promptless connection in your Notion workspace.
+Promptless stops using the connection. To revoke the access itself, remove the Promptless connection in your Notion workspace. For a service account, revoke its token in Notion, or remove the member.
 
 ## Example
 
