@@ -17,35 +17,18 @@ export interface Surface {
   link?: { href: string; label: string };
 }
 
-/** The colors of the factory at dusk, shared by the drawings and the sections around them. */
+/** The colors in the drawings, from src/styles/custom.css. */
 export const COLOR = {
-  blue: '#506AEA',
-  deepBlue: '#3E55D0',
-  navy: '#141C54',
-  /** The violet end of the evening sky. */
-  dusk: '#5A469F',
-  /** Paper in lamplight. */
-  cream: '#FFF8EA',
-  pale: '#ECE6FB',
-  lavender: '#C3B7F5',
-  periwinkle: '#9189EC',
-  coral: '#F88E6C',
-  yellow: '#FFCE70',
-  white: '#FFFFFF',
+  blue: 'var(--fac-blue)',
+  navy: 'var(--fac-navy)',
+  cream: 'var(--fac-cream)',
+  pale: 'var(--fac-pale)',
+  sky: 'var(--fac-sky)',
+  water: 'var(--fac-water)',
+  coral: 'var(--fac-coral)',
+  yellow: 'var(--fac-yellow)',
+  white: 'var(--fac-white)',
 } as const;
-
-/** The same colors as CSS variables, for the sections around the drawings. */
-export const COLOR_VARS = {
-  '--fac-blue': COLOR.blue,
-  '--fac-navy': COLOR.navy,
-  '--fac-dusk': COLOR.dusk,
-  '--fac-cream': COLOR.cream,
-  '--fac-pale': COLOR.pale,
-  '--fac-lavender': COLOR.lavender,
-  '--fac-coral': COLOR.coral,
-  '--fac-yellow': COLOR.yellow,
-  '--fac-white': COLOR.white,
-};
 
 export const SURFACES: Surface[] = [
   {

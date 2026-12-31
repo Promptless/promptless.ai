@@ -17,12 +17,12 @@ import type { SiteResponse } from './types';
 
 const WIDTH = 1200;
 const HEIGHT = 630;
-const BG_TOP = '#1a2362';
-const BG_BOTTOM = '#141c54';
-const ACCENT = '#b4beff';
+const BG_TOP = '#154675';
+const BG_BOTTOM = '#14406a';
+const ACCENT = '#9acbf6';
 const FG = '#ffffff';
-const MUTED = '#b3bbe8';
-const SUBTLE = '#98a2dc';
+const MUTED = '#a3c5e2';
+const SUBTLE = '#84b0d6';
 
 let assetsPromise: Promise<{ regular: Buffer; semibold: Buffer; bold: Buffer; logo: string }> | null = null;
 
@@ -33,7 +33,7 @@ async function loadAssets() {
     readFile(path.join(fonts, 'Inter-Regular.ttf')),
     readFile(path.join(fonts, 'Inter-SemiBold.ttf')),
     readFile(path.join(fonts, 'Inter-Bold.ttf')),
-    readFile(path.join(root, 'public', 'assets', 'logo_darkbg.svg')),
+    readFile(path.join(root, 'public', 'assets', 'logo_white.svg')),
   ]);
   return { regular, semibold, bold, logo: `data:image/svg+xml;base64,${logo.toString('base64')}` };
 }
@@ -50,7 +50,7 @@ function ringSvg(score: number, color: string): string {
   const c = 2 * Math.PI * r;
   const offset = c * (1 - Math.max(0, Math.min(100, score)) / 100);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#323d8a" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#265b95" stroke-width="${stroke}"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round"
       stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
   </svg>`;

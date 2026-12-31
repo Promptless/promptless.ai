@@ -78,7 +78,7 @@ const agentScoreIncludeFiles = [
   'scripts/marketing-image/fonts/Inter-Regular.ttf',
   'scripts/marketing-image/fonts/Inter-SemiBold.ttf',
   'scripts/marketing-image/fonts/Inter-Bold.ttf',
-  'public/assets/logo_darkbg.svg',
+  'public/assets/logo_white.svg',
 ];
 
 // Static redirects (src/lib/static-redirects.mjs) merged with the
@@ -239,7 +239,7 @@ export default defineConfig({
         },
         // og:image / twitter:image are injected per page by the Head override
         // (src/components/starlight/Head.astro) so each page gets its own
-        // pre-generated social card, with public/assets/docs-factory-dusk.jpg as the
+        // pre-generated social card, with public/assets/docs-factory-golden.jpg as the
         // fallback. They are intentionally no longer set globally here.
         {
           tag: 'link',

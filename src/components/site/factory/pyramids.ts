@@ -22,9 +22,9 @@ const HERS = [
 ];
 const OURS = [
   { name: 'Existing docs', size: 35, note: 'Your content strategy and readers', fill: COLOR.blue, ink: COLOR.white },
-  { name: 'Static checks', size: 33, note: 'Your terms, style and links', fill: COLOR.periwinkle, ink: COLOR.navy },
+  { name: 'Static checks', size: 33, note: 'Your terms, style and links', fill: COLOR.water, ink: COLOR.navy },
   { name: 'Doc tests', size: 32, note: 'Every step, tried out', fill: COLOR.yellow, ink: COLOR.navy },
-  { name: 'Agent Lens', size: 27, note: 'Real user tasks', fill: COLOR.lavender, ink: COLOR.navy },
+  { name: 'Agent Lens', size: 27, note: 'Real user tasks', fill: COLOR.sky, ink: COLOR.navy },
 ];
 
 const row = (i: number, name: string, size: number, note: string, noteSize: number, ink: string) => {
@@ -43,7 +43,7 @@ export const software = () =>
 
 const slab = (a: number, b: number, fill: string) =>
   `<path d="M${n(MID - half(a) + 7)} ${a}H${n(MID + half(a) - 7)}L${n(MID + half(b) - 7)} ${b}H${n(MID - half(b) + 7)}Z" fill="${fill}" stroke="${fill}" stroke-width="9" stroke-linejoin="round"/>`;
-const PAGE = `<symbol id="pl-pyr-page" viewBox="-20 -24 40 48"><path d="M-17-21H7L17-11V21H-17Z" fill="${COLOR.white}" stroke="${COLOR.navy}" stroke-width="2.5" stroke-linejoin="round"/>${line('M-10-5H9M-10 3H9M-10 11H1', COLOR.periwinkle, 3)}</symbol>`;
+const PAGE = `<symbol id="pl-pyr-page" viewBox="-20 -24 40 48"><path d="M-17-21H7L17-11V21H-17Z" fill="${COLOR.white}" stroke="${COLOR.navy}" stroke-width="2.5" stroke-linejoin="round"/>${line('M-10-5H9M-10 3H9M-10 11H1', COLOR.water, 3)}</symbol>`;
 
 /** The updates that wait at the height of a row until it lands on them. */
 const pile = (i: number) =>
@@ -68,9 +68,9 @@ export const docs = (gap: number) => {
   const words = (first: string, second: string, x: number, size: number, anchor: 'start' | 'end') => type(first, x, 393, size, COLOR.white, { anchor, weight: 600 }) + type(second, x, 393 + size * 1.24, size, COLOR.white, { anchor, weight: 600 });
   return (
     PAGE
-    + `<g class="pl-pyr-was">${line(`M${MID - HALF} ${TOP}L${MID} ${TIP}L${MID + HALF} ${TOP}`, COLOR.periwinkle, 4)}</g>`
+    + `<g class="pl-pyr-was">${line(`M${MID - HALF} ${TOP}L${MID} ${TIP}L${MID + HALF} ${TOP}`, COLOR.water, 4)}</g>`
     + OURS.map((_, i) => step('pile', i, pile(i))).join('')
-    + `<g class="pl-pyr-beside">${OURS.map((_, i) => step('tie', i, line(`M${n(half(top(i) + ROWS[i] / 2) + MID - gap + 16)} ${top(i) + ROWS[i] / 2}H${n(MID - half(top(i) + ROWS[i] / 2) - 20)}`, COLOR.periwinkle, 4, ' stroke-dasharray="0.1 13"'))).join('')}</g>`
+    + `<g class="pl-pyr-beside">${OURS.map((_, i) => step('tie', i, line(`M${n(half(top(i) + ROWS[i] / 2) + MID - gap + 16)} ${top(i) + ROWS[i] / 2}H${n(MID - half(top(i) + ROWS[i] / 2) - 20)}`, COLOR.water, 4, ' stroke-dasharray="0.1 13"'))).join('')}</g>`
     + OURS.map(({ name, size, note, fill, ink }, i) => step('slab', i, slab(top(i) + 7, top(i + 1) - 7, fill) + row(i, name, size, note, i < 3 ? 18 : 16, ink))).join('')
     + `<path d="M${n(MID - half(a) + 8)} ${a}H${n(MID + half(a) - 8)}L${MID} ${TIP - 14}Z" fill="${COLOR.white}" stroke="${COLOR.white}" stroke-width="9" stroke-linejoin="round"/>`
     + review('Human', 'review', COLOR.navy, COLOR.white)
