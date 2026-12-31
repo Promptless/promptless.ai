@@ -270,7 +270,7 @@ repository
 
 Review Item
 Review Items
-:   An interactive document in the Promptless dashboard, such as a plan, an investigation, or a proposed change, that people review at one persistent link. Reviewers comment on it and answer its questions, and the agent that wrote it revises it at the same link.
+:   An interactive document, such as a plan or proposed change, that people review in the Promptless dashboard. Reviewers comment on it and answer its questions, and its author revises it at the same persistent link.
 
 review queue
 Suggestions page
