@@ -17,7 +17,7 @@ export interface Surface {
   link?: { href: string; label: string };
 }
 
-/** The colors in the drawings. src/styles/looks.css sets them for each color scheme. */
+/** The colors in the drawings, from src/styles/custom.css. */
 export const COLOR = {
   blue: 'var(--fac-blue)',
   navy: 'var(--fac-navy)',

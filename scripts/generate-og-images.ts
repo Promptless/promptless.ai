@@ -24,7 +24,7 @@ const rendererInputPaths = [
   'scripts/marketing-image/fonts/Inter-Regular.ttf',
   'scripts/marketing-image/fonts/Inter-SemiBold.ttf',
   'scripts/marketing-image/fonts/Inter-Bold.ttf',
-  'public/assets/logo_darkbg.svg',
+  'public/assets/logo_white.svg',
 ] as const;
 
 const rendererDependencies = ['@resvg/resvg-js', 'satori', 'sharp'] as const;

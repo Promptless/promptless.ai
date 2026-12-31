@@ -32,16 +32,16 @@ const SCALE = 2;
 
 const repoRoot = process.cwd();
 const fontsDir = path.join(repoRoot, 'scripts', 'marketing-image', 'fonts');
-const logoPath = path.join(repoRoot, 'public', 'assets', 'logo_darkbg.svg');
+const logoPath = path.join(repoRoot, 'public', 'assets', 'logo_white.svg');
 
 // --- Brand palette --------------------------------------------------------
-// The site's navy and its text colors (src/styles/custom.css). Kept deliberately
+// The site's blue and its text colors (src/styles/custom.css). Kept deliberately
 // simple so the title reads clearly in a small unfurl.
-const BG_TOP = '#1a2362';
-const BG_BOTTOM = '#141c54';
-const ACCENT = '#b4beff';
+const BG_TOP = '#154675';
+const BG_BOTTOM = '#14406a';
+const ACCENT = '#9acbf6';
 const FG = '#ffffff';
-const MUTED = '#c9d2ff';
+const MUTED = '#b8dbf8';
 
 export interface OgCardInput {
   /** Page title — the card's headline. */
