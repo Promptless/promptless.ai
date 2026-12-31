@@ -137,7 +137,7 @@ export default defineConfig({
         replacesTitle: true,
       },
       favicon: '/favicon.ico',
-      customCss: ['./src/styles/custom.css', './src/styles/site.css'],
+      customCss: ['./src/styles/custom.css', './src/styles/looks.css', './src/styles/site.css'],
       plugins: [
         // The generated API reference. Register it before starlightSignedIn():
         // both add `post` route middleware, which runs in plugin order.

@@ -28,7 +28,7 @@ const pile = (x: number, bottom: number, sheets: number, order: number) =>
   `<g class="is-loop is-landing-${order}">${Array.from({ length: sheets }, (_, i) => {
     const at = x + SHIFT[i % SHIFT.length];
     const y = bottom - 17 * (i + 1);
-    return rect(at, y, 112, 15, i % 2 ? '#f0dcb8' : PAPER, 3) + line(`M${at + 10} ${y + 7.5}h${[58, 74, 44, 66][i % 4]}`, '#a9aee6', 3);
+    return rect(at, y, 112, 15, i % 2 ? '#f0dcb8' : PAPER, 3) + line(`M${at + 10} ${y + 7.5}h${[58, 74, 44, 66][i % 4]}`, 'var(--fac-sky)', 3);
   }).join('')}</g>`;
 
 /** The first day back without a factory. The desk and the wall go on past both sides, for wider cards. */
