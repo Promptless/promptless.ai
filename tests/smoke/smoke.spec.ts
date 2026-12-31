@@ -709,7 +709,7 @@ test('website routes are canonicalized to /, /meet, and /pricing', async () => {
   }
 });
 
-test('homepage shows one kind of content at a time and links to today\'s solutions', async () => {
+test('homepage shows one kind of content at a time and leads to a readiness review or setup', async () => {
   const homeResponse = await fetch(`${preview.baseUrl}/`);
   assert.equal(homeResponse.status, 200);
   const homeHtml = await homeResponse.text();
@@ -724,7 +724,6 @@ test('homepage shows one kind of content at a time and links to today\'s solutio
   assert.equal(homeHtml.match(/<button(?=[^>]*type="button")(?=[^>]*data-factory-swap)[^>]*>/g)?.length, surfaces.length);
   assert.match(homeHtml, /<a(?=[^>]*href="https:\/\/dogbench\.ai")(?=[^>]*data-track-location="home_best_agent")[^>]*>/);
 
-  assert.match(homeHtml, /<a(?=[^>]*href="\/solutions\/agent-instructions")(?=[^>]*data-track-location="what_it_maintains")[^>]*>/);
   assert.match(homeHtml, /<a(?=[^>]*href="#docs")(?=[^>]*data-track-location="what_it_maintains")[^>]*>/);
   assert.match(homeHtml, /id="docs"/);
   assert.match(homeHtml, /<a(?=[^>]*href="\/meet#book")(?=[^>]*data-track-location="hero")[^>]*>/);
