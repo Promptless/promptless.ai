@@ -289,6 +289,16 @@ test('homepage and docs pages include the llms.txt directive in html', async () 
   assert.match(await docsPage.text(), /href="\/llms\.txt"[^>]*>llms\.txt<\/a>/i);
 });
 
+test('pages ask for the fonts of their first screen before their stylesheets do', async () => {
+  const fonts = { '/': ['inter-latin', 'newsreader-latin'], '/pricing': ['inter-latin'], '/docs/for-docs/start-here/welcome': ['inter-latin'] };
+  for (const [route, names] of Object.entries(fonts)) {
+    const html = await (await fetch(`${preview.baseUrl}${route}`)).text();
+    const preloaded = [...html.matchAll(/<link rel="preload" href="([^"]+)" as="font" type="font\/woff2" crossorigin/g)].map((match) => match[1]);
+    assert.deepEqual(preloaded.sort(), names.map((name) => `/fonts/${name}.woff2`), `${route} preloads other fonts.`);
+    for (const href of preloaded) assert.equal((await fetch(`${preview.baseUrl}${href}`)).status, 200, `${href} is missing.`);
+  }
+});
+
 test('website and docs pages render in permanent dark mode', async () => {
   for (const route of ['/', '/docs/for-docs/start-here/welcome']) {
     const response = await fetch(`${preview.baseUrl}${route}`);

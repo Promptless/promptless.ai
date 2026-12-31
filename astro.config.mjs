@@ -231,7 +231,7 @@ export default defineConfig({
           tag: 'link',
           attrs: {
             rel: 'preload',
-            href: '/fonts/InterVariable.woff2',
+            href: '/fonts/inter-latin.woff2',
             as: 'font',
             type: 'font/woff2',
             crossorigin: '',
@@ -239,7 +239,7 @@ export default defineConfig({
         },
         // og:image / twitter:image are injected per page by the Head override
         // (src/components/starlight/Head.astro) so each page gets its own
-        // pre-generated social card, with public/assets/docs-factory-card.png as the
+        // pre-generated social card, with public/assets/docs-factory-dusk.jpg as the
         // fallback. They are intentionally no longer set globally here.
         {
           tag: 'link',
