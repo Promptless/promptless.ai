@@ -270,7 +270,7 @@ repository
 
 Review Item
 Review Items
-:   A proposed documentation change that a task delivers for review in the Promptless dashboard instead of as a suggestion. The task links to it in `review_item_url`.
+:   An interactive document in the Promptless dashboard, such as a plan, an investigation, or a proposed change, that people review at one persistent link. Reviewers comment on it and answer its questions, and the agent that wrote it revises it at the same link.
 
 review queue
 Suggestions page

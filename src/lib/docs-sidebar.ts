@@ -200,6 +200,13 @@ function forDocsAutomate(apiReference: SidebarItem[]): SidebarItem {
       ...apiReference,
     ]),
     { label: 'CLI reference', slug: 'docs/for-docs/automate/cli' },
+    // Review Items are available on request, so their pages sit last, in a
+    // collapsed group that no onboarding path links to. They stay visible so
+    // llms.txt, the .md twins and the docs MCP server serve them to agents.
+    group('Write Review Items', [
+      { slug: 'docs/for-docs/automate/review-items' },
+      { slug: 'docs/for-docs/automate/review-item-mdx' },
+    ]),
   ]);
 }
 
