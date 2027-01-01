@@ -14,7 +14,7 @@ related-terms:
 - suggestion
 - task
 scope-note: >-
-  Review Items are available on request. An agent writes one in MDX with the `review-artifact` CLI.
+  New organizations start with Review Items turned on. An agent writes one in MDX with the `review-artifact` CLI.
   A task that delivers a Review Item links to it in `review_item_url` and can report an empty
   suggestions list, so check `review_item_url` as well. Don't call a Review Item a suggestion, a
   docs PR, or a docs MR.
